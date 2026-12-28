@@ -1,5 +1,6 @@
 # The declared part of the quality module (ADR-0046), beside its hand-written code: the Issue record (ADR-0050).
-# No slug: there is no register surface yet (P2-QUAL U1b). Both commands are custom (handlers/issue.py).
+# The register `issues` (P2-QUAL Q2) is read by kit surfaces only. Both commands are custom (handlers/issue.py);
+# an issue has no workflow: what it offers is `actions.issue_actions`, its generic commands are in module.py.
 kit: 1
 module: quality
 delegation: excluded:reserved
@@ -8,13 +9,56 @@ projector: quality_issue
 records:
   Issue:
     noun: issue
+    plural: issues
+    slug: issues
+    view_word: quality.view
     hidden: {with_record: subject_id}
+    columns:
+      key: {label: Number}
+      title: {label: Title}
+      issue_type: {label: Type}
+      issue_status: {label: Status}
+      stage: {label: Stage}
+      severity: {label: Severity}
+      category: {label: Category}
+      area: {label: Area}
+      system: {label: System}
+      due_on: {label: Due}
+      owner_kind: {label: Owner kind}
+      raised_by: {label: Raised by}
+      description: {label: Description, envelope: description}
+      closed_on: {label: Closed}
+      about_key: {label: About, ref_key: about_id}
+      steps_key: {label: Steps, ref_key: traveler_id}
+    filters:
+      issue_type: choice
+      issue_status: choice
+      severity: choice
+      category: choice
+      about_key: choice  # a typed key: no list of records is shown
+      overdue:
+        label: Overdue
+        when: [{issue_status: Open}, {due_on: {lt: today}}]
+    lists:
+      all:
+        label: Issues
+        columns: [key, title, issue_status, issue_type, stage, severity, due_on, about_key]
+        drop: [about_key, severity, stage, issue_type]
+        order: [key]
+      open:
+        label: Open issues
+        columns: [key, title, issue_status, issue_type, stage, severity, due_on, about_key]
+        drop: [about_key, severity, stage, issue_type]
+        where: [{issue_status: Open}]
+        order: [due_on, key]
 
 events:
   Issue.Raised:
     insert: Issue
     set:
       issue_status: {const: Open}
+      raised_by: actor
+    unused: [raised_by]
   Issue.Edited:
     update: Issue
     set:
@@ -37,13 +81,16 @@ commands:
       issue_type: {label: Type, choices: [ncr, car, qsr, deficiency, calibration], required: true}
       title: {label: Title, max: 200, required: true}
       description: {label: Description, max: 1000, kind: text}
-      about_id: {label: Raised against, max: 40}
+      about_id:
+        label: Raised against
+        record: [awp.CWP, awp.IWP, awp.ScopeItem, quality.Inspection, quality.Issue, engineering.Tag,
+          documents.Document, materials.StockLot, materials.Receipt, route.Traveler]
       severity: {label: Severity, choices: [minor, major, critical]}
       category: {label: Category, choices: [A, B, C]}
       area: {label: Area, max: 64}
       system: {label: System, max: 64}
       owner_kind: {label: Owner kind, choices: [person, party]}
-      owner_ref: {label: Owner, max: 40}
+      owner_ref: {label: Owner (account or party id), max: 40}
       due_on: {label: Due}
     event: Issue.Raised
   EditIssue:
@@ -61,6 +108,6 @@ commands:
       area: {label: Area, max: 64}
       system: {label: System, max: 64}
       owner_kind: {label: Owner kind, choices: [person, party]}
-      owner_ref: {label: Owner, max: 40}
+      owner_ref: {label: Owner (account or party id), max: 40}
       due_on: {label: Due}
     event: Issue.Edited

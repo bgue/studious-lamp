@@ -1,42 +1,23 @@
-"""The kit suite's stored-subject rule over the issue (``quality/kit.yaml``), and its one link."""
+"""The kit conformance suite over the issue (``quality/kit.yaml``), and its one link."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Iterator
 from pathlib import Path
 
-from tl_adapters.db import DbTarget
+import pytest
 from tl_core.confidentiality import subject_links
-from tl_mod_quality.module import spec
-from tl_mod_quality.testing import provider
-from tl_testkit.kit.conformance import KitCase, check
-from tl_testkit.kit.world import KitWorld
+from tl_mod_quality.testing import CASE, provider
+from tl_testkit.kit.conformance import kit_tests
 
 
-def _raise(world: KitWorld) -> str:
-    about = world.record("awp.IWP")
-    made = world.call(
-        "RaiseIssue", issue_type="ncr", title="Cracked weld", severity="minor", about_id=about
-    )
-    return str(made.stream_id)
-
-
-CASE = KitCase(
-    spec=spec,
-    make=_raise,
-    answers={
-        "RaiseIssue": {"issue_type": "ncr", "title": "Cracked weld", "severity": "minor"},
-        "EditIssue": {"area": "A2"},
-    },
-    paths={},
-)
-
-
-def test_the_stored_subject_of_an_issue_is_its_column(
-    new_db: Callable[[], DbTarget], tmp_path: Path
-) -> None:
+@pytest.fixture(autouse=True)
+def test_routes(tmp_path: Path) -> Iterator[None]:
     with provider(tmp_path):
-        check(CASE, "stored_subject", new_db(), partial=True)
+        yield
+
+
+TestConformance = kit_tests(CASE)
 
 
 def test_the_issue_declares_its_link_once() -> None:

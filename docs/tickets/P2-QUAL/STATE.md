@@ -8,7 +8,7 @@ U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
 U1a p mrg f 57ecef052 issue record, two commands
 Q1 p mrg f 7b23107a8 signed steps, ready blocker
-Q2 p disp f 609c05cd8 security review: no access fault; fix round
+Q2 p mrg f 942650e62 issue register on every surface
 t2 t mrg l 417845e8c quality routes package
 G1 p todo f - after Q1; before Q3
 Q3 p todo f - outline only; spec after Q1, Q2

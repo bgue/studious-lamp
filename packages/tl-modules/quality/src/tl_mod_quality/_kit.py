@@ -6,7 +6,20 @@ from typing import Literal
 
 from pydantic import Field
 from tl_core.kit.fields import Block, KitCommand, Line, RecordId
-from tl_schema.kit.ir import CommandIR, EventIR, Hidden, InputIR, KitModule, RecordIR, RowOp, Value
+from tl_schema.kit.ir import (
+    ColumnIR,
+    CommandIR,
+    EventIR,
+    FilterIR,
+    Hidden,
+    InputIR,
+    KitModule,
+    ListIR,
+    RecordIR,
+    RowOp,
+    Term,
+    Value,
+)
 
 
 class RaiseIssue(KitCommand):
@@ -15,7 +28,7 @@ class RaiseIssue(KitCommand):
     issue_type: Literal["ncr", "car", "qsr", "deficiency", "calibration"]
     title: Line = Field(min_length=1, max_length=200)
     description: Block | None = Field(default=None, min_length=1, max_length=1000)
-    about_id: Line | None = Field(default=None, min_length=1, max_length=40)
+    about_id: RecordId | None = None
     severity: Literal["minor", "major", "critical"] | None = None
     category: Literal["A", "B", "C"] | None = None
     area: Line | None = Field(default=None, min_length=1, max_length=64)
@@ -53,6 +66,167 @@ KIT = KitModule(
             noun="issue",
             plural="issues",
             hidden=Hidden(kind="with_record", column="subject_id"),
+            slug="issues",
+            view_word="quality.view",
+            columns=(
+                ColumnIR(name="key", label="Number", source="envelope", column="key"),
+                ColumnIR(name="title", label="Title", source="envelope", column="title"),
+                ColumnIR(
+                    name="issue_type",
+                    label="Type",
+                    source="typed",
+                    column="issue_type",
+                    kind="enum",
+                ),
+                ColumnIR(
+                    name="issue_status",
+                    label="Status",
+                    source="typed",
+                    column="issue_status",
+                    kind="enum",
+                ),
+                ColumnIR(name="stage", label="Stage", source="typed", column="stage"),
+                ColumnIR(
+                    name="severity",
+                    label="Severity",
+                    source="typed",
+                    column="severity",
+                    kind="enum",
+                ),
+                ColumnIR(
+                    name="category",
+                    label="Category",
+                    source="typed",
+                    column="category",
+                    kind="enum",
+                ),
+                ColumnIR(name="area", label="Area", source="typed", column="area"),
+                ColumnIR(name="system", label="System", source="typed", column="system"),
+                ColumnIR(name="due_on", label="Due", source="typed", column="due_on", kind="date"),
+                ColumnIR(
+                    name="owner_kind",
+                    label="Owner kind",
+                    source="typed",
+                    column="owner_kind",
+                    kind="enum",
+                ),
+                ColumnIR(
+                    name="raised_by",
+                    label="Raised by",
+                    source="typed",
+                    column="raised_by",
+                    kind="actor",
+                ),
+                ColumnIR(
+                    name="description", label="Description", source="envelope", column="description"
+                ),
+                ColumnIR(
+                    name="closed_on",
+                    label="Closed",
+                    source="typed",
+                    column="closed_on",
+                    kind="date",
+                ),
+                ColumnIR(name="about_key", label="About", source="ref_key", column="about_id"),
+                ColumnIR(name="steps_key", label="Steps", source="ref_key", column="traveler_id"),
+            ),
+            filters=(
+                FilterIR(
+                    name="issue_type",
+                    label="Type",
+                    kind="choice",
+                    terms=(Term(source="typed", column="issue_type", op="eq"),),
+                    choices=("ncr", "car", "qsr", "punch", "deficiency", "calibration"),
+                ),
+                FilterIR(
+                    name="issue_status",
+                    label="Status",
+                    kind="choice",
+                    terms=(Term(source="typed", column="issue_status", op="eq"),),
+                    choices=("Open", "Closed", "Void"),
+                ),
+                FilterIR(
+                    name="severity",
+                    label="Severity",
+                    kind="choice",
+                    terms=(Term(source="typed", column="severity", op="eq"),),
+                    choices=("minor", "major", "critical"),
+                ),
+                FilterIR(
+                    name="category",
+                    label="Category",
+                    kind="choice",
+                    terms=(Term(source="typed", column="category", op="eq"),),
+                    choices=("A", "B", "C"),
+                ),
+                FilterIR(
+                    name="about_key",
+                    label="About",
+                    kind="ref",
+                    terms=(Term(source="typed", column="about_id", op="eq"),),
+                ),
+                FilterIR(
+                    name="overdue",
+                    label="Overdue",
+                    kind="flag",
+                    terms=(
+                        Term(source="typed", column="issue_status", op="eq", values=("Open",)),
+                        Term(source="typed", column="due_on", op="lt", today=True),
+                    ),
+                ),
+            ),
+            lists=(
+                ListIR(
+                    name="all",
+                    label="Issues",
+                    columns=(
+                        "key",
+                        "title",
+                        "issue_status",
+                        "issue_type",
+                        "stage",
+                        "severity",
+                        "due_on",
+                        "about_key",
+                    ),
+                    drop=("about_key", "severity", "stage", "issue_type"),
+                ),
+                ListIR(
+                    name="open",
+                    label="Open issues",
+                    columns=(
+                        "key",
+                        "title",
+                        "issue_status",
+                        "issue_type",
+                        "stage",
+                        "severity",
+                        "due_on",
+                        "about_key",
+                    ),
+                    drop=("about_key", "severity", "stage", "issue_type"),
+                    where=(Term(source="typed", column="issue_status", op="eq", values=("Open",)),),
+                    order=(("due_on", "asc"), ("key", "asc")),
+                ),
+            ),
+            detail=(
+                "key",
+                "title",
+                "issue_type",
+                "issue_status",
+                "stage",
+                "severity",
+                "category",
+                "area",
+                "system",
+                "due_on",
+                "owner_kind",
+                "raised_by",
+                "description",
+                "closed_on",
+                "about_key",
+                "steps_key",
+            ),
         ),
     ),
     events=(
@@ -76,7 +250,7 @@ KIT = KitModule(
                         ("owner_kind", Value(source="payload", name="owner_kind")),
                         ("owner_ref", Value(source="payload", name="owner_ref")),
                         ("due_on", Value(source="payload", name="due_on")),
-                        ("raised_by", Value(source="payload", name="raised_by", required=True)),
+                        ("raised_by", Value(source="actor")),
                         ("issue_status", Value(source="const", const="Open")),
                     ),
                 ),
@@ -121,7 +295,23 @@ KIT = KitModule(
                 ),
                 InputIR(name="title", label="Title", kind="line", required=True, max_length=200),
                 InputIR(name="description", label="Description", kind="text", max_length=1000),
-                InputIR(name="about_id", label="Raised against", kind="line", max_length=40),
+                InputIR(
+                    name="about_id",
+                    label="Raised against",
+                    kind="record",
+                    record_types=(
+                        "awp.CWP",
+                        "awp.IWP",
+                        "awp.ScopeItem",
+                        "quality.Inspection",
+                        "quality.Issue",
+                        "engineering.Tag",
+                        "documents.Document",
+                        "materials.StockLot",
+                        "materials.Receipt",
+                        "route.Traveler",
+                    ),
+                ),
                 InputIR(
                     name="severity",
                     label="Severity",
@@ -137,7 +327,12 @@ KIT = KitModule(
                     kind="choice",
                     choices=("person", "party"),
                 ),
-                InputIR(name="owner_ref", label="Owner", kind="line", max_length=40),
+                InputIR(
+                    name="owner_ref",
+                    label="Owner (account or party id)",
+                    kind="line",
+                    max_length=40,
+                ),
                 InputIR(name="due_on", label="Due", kind="date"),
             ),
             event="Issue.Raised",
@@ -168,7 +363,12 @@ KIT = KitModule(
                     kind="choice",
                     choices=("person", "party"),
                 ),
-                InputIR(name="owner_ref", label="Owner", kind="line", max_length=40),
+                InputIR(
+                    name="owner_ref",
+                    label="Owner (account or party id)",
+                    kind="line",
+                    max_length=40,
+                ),
                 InputIR(name="due_on", label="Due", kind="date"),
             ),
             target="issue",

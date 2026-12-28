@@ -1,5 +1,5 @@
 """State guards: what a void punch item, a retired checklist and a cancelled inspection refuse
-(the module's commands and the generic ones)."""
+(the module's commands and the generic ones), and an issue that is not open (the generic ones)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,22 @@ from sqlalchemy import Connection, text
 from tl_core.services.errors import UnsupportedRecordTypeError
 
 from tl_mod_quality.errors import PunchStateError
-from tl_mod_quality.names import CANCELLED, DRAFT, OPEN, PLANNED, RETIRED, VOID
+from tl_mod_quality.names import (
+    CANCELLED,
+    DRAFT,
+    ISSUE_TABLE,
+    OPEN,
+    PLANNED,
+    RETIRED,
+    VOID,
+)
 
 MSG_VOID = "a void punch item accepts no further change"
 MSG_RETIRED = "a retired checklist accepts no further change"
 MSG_CANCELLED = "a cancelled inspection accepts no further change"
+MSG_ISSUE_NOT_OPEN = "this issue is not open"
 _STATE = text("SELECT status FROM cur_core_record WHERE id = :id")
+_ISSUE_STATUS = text(f"SELECT issue_status FROM {ISSUE_TABLE} WHERE id = :id")
 
 
 def require_not_void(state: str) -> None:
@@ -45,3 +55,10 @@ def not_cancelled(conn: Connection, record_id: str, slot: str | None) -> None:
     """The generic-command guard: refuse an inspection that is Cancelled."""
     del slot
     _refuse_state(conn, record_id, PLANNED, CANCELLED, MSG_CANCELLED)
+
+
+def issue_open(conn: Connection, record_id: str, slot: str | None) -> None:
+    """The generic-command guard: refuse an issue unless its row says Open."""
+    del slot
+    if conn.execute(_ISSUE_STATUS, {"id": record_id}).scalar_one_or_none() != OPEN:
+        raise UnsupportedRecordTypeError(MSG_ISSUE_NOT_OPEN)
