@@ -48,29 +48,30 @@ BAD_VERSION = "That version is not one of this record."
 
 def _gate(
     request: Request, project: str, record_id: str, command: str
-) -> tuple[Response | None, str]:
-    """``(refusal, label)``: a response to send instead of acting, or ``None`` and the label.
+) -> tuple[Response | None, str, present.ActionUi | None]:
+    """``(refusal, label, row)``: a response to send instead of acting, or ``None``, the label and
+    the command's row with what the offer read now shows and carries.
 
     404 page: no row (``ACTION_UI`` or a register's), no such command, an unknown project,
     or a record that is hidden,
     missing or in another project (the record is read as this viewer, so hidden is missing).
     Otherwise the offer is read now; a command not offered is the status line.
     """
-    if (
-        present.kit_ui.find_action(command) is None
-        or command_spec(command) is None
-        or not PROJECT_ID.fullmatch(project)
-    ):
-        return not_found_page(request), ""
+    entry = present.kit_ui.find_action(command)
+    if entry is None or command_spec(command) is None or not PROJECT_ID.fullmatch(project):
+        return not_found_page(request), "", None
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
     record = client.get_record_by_id(record_id)
     if record is None or record["scope"] != f"project:{project}":
-        return not_found_page(request), ""
-    offers = {o.command: o.label for o in client.allowed_actions(record_id).actions}
+        return not_found_page(request), "", None
+    offers = {o.command: o for o in client.allowed_actions(record_id).actions}
     if command not in offers:
-        return status_fragment(request, NOT_OFFERED, 409), ""
-    return None, offers[command]
+        return status_fragment(request, NOT_OFFERED, 409), "", None
+    entry = present.offered(entry, offers[command])
+    if why := present.carried_unknown(entry.carries, entry.fields):
+        return status_fragment(request, why, 409), "", None
+    return None, offers[command].label, entry
 
 
 def field_views(
@@ -155,7 +156,7 @@ def _answers(
                 return answers, f"{field.label}: choose {', '.join(field.choices)}"
         elif field.required and not value:
             return answers, f"{field.label} is required"
-        elif value and field.kind == "record":
+        elif value and field.kind == "record" and field.name not in entry.carries:
             if value not in {record_id for record_id, _ in options.get(field.name, ())}:
                 return answers, f"{field.label}: choose one of the listed records"
         answers[field.name] = value
@@ -165,10 +166,9 @@ def _answers(
 def _run(
     request: Request, project: str, record_id: str, command: str, values: dict[str, str]
 ) -> Response:
-    refusal, label = _gate(request, project, record_id, command)
+    refusal, label, entry = _gate(request, project, record_id, command)
     if refusal is not None:
         return refusal
-    entry = present.kit_ui.find_action(command)
     spec = command_spec(command)
     assert entry is not None and spec is not None  # _gate checked them
     version: int | None = None
@@ -178,7 +178,7 @@ def _run(
         if len(shown) > MAX_VERSION_DIGITS:
             return status_fragment(request, BAD_VERSION, 422)
         version = int(shown) if shown.isascii() and shown.isdigit() else None
-        options = picks(request, project, command, entry.fields, values)
+        options = picks(request, project, command, entry.questions, values)
     answers, problem = _answers(entry, values, options)
     if problem is not None:
         return status_fragment(request, problem, 422)
@@ -206,16 +206,17 @@ async def do_command(request: Request, project: str, record_id: str, command: st
 
 @router.get(PATH + "/form")
 def action_form(request: Request, project: str, record_id: str, command: str) -> Response:
-    """The questions of an action as a form for the panel (the POST route asks them again)."""
-    refusal, label = _gate(request, project, record_id, command)
+    """The questions of an action as a form for the panel (the POST route asks them again). A
+    carried input is a hidden field: the POST takes it from the form, so it sends what was shown.
+    A value the person alters there is only an assertion: the command decides."""
+    refusal, label, entry = _gate(request, project, record_id, command)
     if refusal is not None:
         return refusal
-    entry = present.kit_ui.find_action(command)
     assert entry is not None  # _gate checked it
     options: dict[str, list[tuple[str, str]]] = {}
     find = query = ""
     if command not in present.ACTION_UI:  # a register's command
-        options = picks(request, project, command, entry.fields, {})
+        options = picks(request, project, command, entry.questions, {})
         find = find_base(project, command)
         if request.url.query:
             query = f"?{request.url.query}"  # the version the person was shown
@@ -224,6 +225,8 @@ def action_form(request: Request, project: str, record_id: str, command: str) ->
         "action_form.html",
         label=label,
         confirm=entry.confirm,
-        fields=field_views(entry.fields, options, find=find),
+        fields=field_views(entry.questions, options, find=find),
+        shows=entry.shows,
+        hidden=list(entry.carries.items()),
         url=f"/web/p/{project}/records/{record_id}/do/{command}{query}",
     )

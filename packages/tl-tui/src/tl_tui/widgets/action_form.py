@@ -13,14 +13,17 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Input, Static, TextArea
 
 from tl_tui.action_ui import FormField
 
-__all__ = ["ActionFormScreen", "ChoiceField", "FormField"]
+__all__ = ["FORM_CHROME", "ActionFormScreen", "ChoiceField", "FormField"]
+
+#: Rows of a form that are neither a field nor a shown line: border, title, question, reason, hints.
+FORM_CHROME = 9
 
 
 class ChoiceField(Static, can_focus=True):
@@ -82,14 +85,21 @@ class ActionFormScreen(ModalScreen[dict[str, str] | None]):
     ActionFormScreen .form-title { text-style: bold; }
     ActionFormScreen .form-label { margin-top: 1; }
     ActionFormScreen TextArea { height: 6; }
+    ActionFormScreen #form-shows { height: auto; margin-top: 1; }
     ActionFormScreen #form-reason { height: auto; min-height: 1; color: $error; margin-top: 1; }
     ActionFormScreen #form-hints { height: 1; color: $text-muted; }
     """
 
     def __init__(
-        self, title: str, fields: Sequence[FormField] = (), *, confirm: str | None = None
+        self,
+        title: str,
+        fields: Sequence[FormField] = (),
+        *,
+        confirm: str | None = None,
+        shows: Sequence[str] = (),
     ) -> None:
         super().__init__()
+        self.shows = tuple(shows)  # read before acting; they scroll, never cut
         self.form_title = title
         self.fields = tuple(fields)
         self.confirm = confirm
@@ -105,11 +115,30 @@ class ActionFormScreen(ModalScreen[dict[str, str] | None]):
             yield Static(self.form_title, markup=False, classes="form-title")
             if self.confirm:
                 yield Static(self.confirm, markup=False, id="form-confirm")
+            yield from self._shown()
             for field in self.fields:
                 yield Static(field.label, markup=False, classes="form-label")
                 yield self._editor(field)
             yield Static("", markup=False, id="form-reason")
             yield Static(self._hints(), markup=False, id="form-hints")
+
+    def _shown(self) -> list[Widget]:
+        if not self.shows:
+            return []
+        lines = Static("\n".join(self.shows), markup=False)
+        return [VerticalScroll(lines, id="form-shows")]
+
+    def _shows_rows(self) -> int:
+        """The most rows the shown lines take: half the room when there are questions too."""
+        room = self.app.size.height - FORM_CHROME
+        return max(room // 2 if self.fields else room, 3)
+
+    def on_resize(self) -> None:
+        self._fit_shows()
+
+    def _fit_shows(self) -> None:
+        for shown in self.query("#form-shows"):
+            shown.styles.max_height = self._shows_rows()
 
     def _editor(self, field: FormField) -> Widget:
         ident = self.field_id(field)
@@ -127,8 +156,11 @@ class ActionFormScreen(ModalScreen[dict[str, str] | None]):
         return "Enter or Ctrl+S: send  Esc: cancel"
 
     def on_mount(self) -> None:
+        self._fit_shows()
         if self.fields:
             self.query_one(f"#{self.field_id(self.fields[0])}").focus()
+        elif self.shows:
+            self.query_one("#form-shows").focus()  # the arrows scroll the lines
 
     # --- answers --------------------------------------------------------------------------
 

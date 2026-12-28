@@ -1,6 +1,7 @@
 <form class="tl-form tl-action-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#log-status" hx-swap="outerHTML">
 <h2>{{ label }}</h2>
 {% if confirm %}<p>{{ confirm }}</p>
+{% endif %}{% if shows %}<ul class="tl-shows">{% for line in shows %}<li>{{ line }}</li>{% endfor %}</ul>
 {% endif %}{% for f in fields %}<p><label for="f-{{ f.name }}">{{ f.label }}</label>
 {% if f.kind == "text" %}<textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="5"{% if f.required %} required{% endif %}>{{ f.value }}</textarea>
 {% elif f.kind == "choice" %}<select id="f-{{ f.name }}" name="{{ f.name }}"{% if f.blank %} required{% endif %}>{% if f.blank %}<option value="">Choose</option>{% endif %}{% for c in f.choices %}<option value="{{ c }}"{% if c == f.default %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>

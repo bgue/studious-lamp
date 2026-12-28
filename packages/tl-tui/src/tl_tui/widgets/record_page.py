@@ -45,7 +45,7 @@ from tl_core.actions import ActionOffer
 from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
 
-from tl_tui.action_ui import FormField
+from tl_tui.action_ui import FormField, carried_unknown
 from tl_tui.busy_text import Phase
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
@@ -257,12 +257,17 @@ class RecordPage[Record](ModalScreen[None]):
         record = self.record
         assert record is not None  # an action is offered only for a record that was read
         ask = self.ask_for(command, record)
+        if why := carried_unknown(offer.carries, ask.fields):
+            self.say(why, error=True)
+            return
 
         def answered(answers: dict[str, str] | None) -> None:
             if answers is not None:
-                self.send(offer.label, command, answers)
+                self.send(offer.label, command, {**answers, **offer.carries})
 
-        self.app.push_screen(ActionFormScreen(ask.title, ask.fields, confirm=ask.confirm), answered)
+        questions = tuple(f for f in ask.fields if f.name not in offer.carries)
+        form = ActionFormScreen(ask.title, questions, confirm=ask.confirm, shows=offer.shows)
+        self.app.push_screen(form, answered)
 
     def send(self, verb: str, command: str, answers: dict[str, str]) -> None:
         """Run the command as the person, off the UI thread (``Working: Clear PL-0042...``). The

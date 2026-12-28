@@ -16,7 +16,7 @@ from tl_core.kit.reads import KitDetail
 from tl_core.kit.registry import Register, find_register
 
 from tl_tui import kit_ui
-from tl_tui.action_ui import ActionUi, stamp
+from tl_tui.action_ui import ActionUi, carried_unknown, offered, stamp
 from tl_tui.client import ClientInterface
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page
@@ -85,7 +85,11 @@ class RegisterPage(RecordPage[KitDetail], PeopleLabelled):
         row = kit_ui.find_action(command)
         if row is None:
             return
-        if not row.fields and row.confirm is None:
+        row = offered(row, offer)
+        if why := carried_unknown(row.carries, row.fields):
+            self.say(why, error=True)
+            return
+        if not row.opens:
             self.send_row(offer.label, command, row, {})
             return
 
@@ -99,8 +103,9 @@ class RegisterPage(RecordPage[KitDetail], PeopleLabelled):
                 self.project,
                 command,
                 offer.label,
-                row.fields,
+                row.questions,
                 confirm=row.confirm,
+                shows=row.shows,
             ),
             answered,
         )
@@ -111,7 +116,7 @@ class RegisterPage(RecordPage[KitDetail], PeopleLabelled):
         if record is None:
             return
         try:
-            built = row.build(answers, record.row["id"], record.row["version"])
+            built = row.build({**answers, **row.carries}, record.row["id"], record.row["version"])
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
             return
