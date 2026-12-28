@@ -36,6 +36,7 @@ from tl_core.files.service import (
     RegisterUpload,
     UploadTicket,
 )
+from tl_core.services.commands import sent_fields
 from tl_core.services.errors import FileTooLargeError
 
 from tl_api.auth import guard
@@ -91,7 +92,7 @@ def register_upload(
 ) -> UploadTicket:
     """Announce a file: the answer is a dedupe hit (`exists`) or an upload id to send bytes to."""
     service = _service(ctx)
-    command = RegisterUpload(**body.model_dump(), actor=actor)  # pyright: ignore[reportAttributeAccessIssue]
+    command = RegisterUpload(**sent_fields(body), actor=actor)  # pyright: ignore[reportAttributeAccessIssue]
     with ctx.backend(False) as uow:
         return service.register_upload(uow, command)
 
@@ -155,7 +156,7 @@ def attach_file(
 ) -> FileResult:
     """Attach bytes this scope already holds to another record or slot, without an upload."""
     service = _service(ctx)
-    command = AttachFile(**body.model_dump(), actor=actor)  # pyright: ignore[reportAttributeAccessIssue]
+    command = AttachFile(**sent_fields(body), actor=actor)  # pyright: ignore[reportAttributeAccessIssue]
     with ctx.backend(False) as uow:
         return service.attach_file(uow, command)
 

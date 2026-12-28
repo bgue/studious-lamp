@@ -87,7 +87,13 @@ from tl_core.services.agent_stop import (
     handle_resume_agent,
     handle_stop_agent,
 )
-from tl_core.services.commands import Command, CommandResult, CreateRecord, UpdateRecord
+from tl_core.services.commands import (
+    Command,
+    CommandResult,
+    CreateRecord,
+    UpdateRecord,
+    sent_fields,
+)
 from tl_core.services.edit import EditRecord, handle_edit_record
 from tl_core.services.feed import EditPost, PostToFeed, handle_edit_post, handle_post
 from tl_core.services.feed_actions import (
@@ -420,7 +426,7 @@ def _make_endpoint(spec: CommandSpec, body_model: type[BaseModel]) -> Callable[.
         ] = None,
     ) -> CommandResult:
         ctx = get_ctx(request)
-        fields = body.model_dump()
+        fields = sent_fields(body)
         if idempotency_key is not None:  # the header is the documented way (decision D4)
             body_key = fields.get("idempotency_key")
             if body_key is not None and body_key != idempotency_key:

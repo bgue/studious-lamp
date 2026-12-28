@@ -33,7 +33,7 @@ from typing import Any, TypeVar
 
 import httpx2
 from pydantic import BaseModel, TypeAdapter
-from tl_core.services.commands import Command, CommandResult
+from tl_core.services.commands import Command, CommandResult, sent_fields
 
 from tl_api.errors import ApiError, exception_for
 
@@ -207,7 +207,9 @@ class ApiClientBase:
     def _command(self, name: str, command: Command) -> CommandResult:
         """``POST /commands/<name>`` with the command minus ``actor`` (the token's actor is used).
 
+        Only the fields that were set are sent: one left out stays as it is, a null clears it.
         ``source`` is sent as given, so a remote TUI keeps writing ``source="tui"``.
         """
-        body = command.model_dump(mode="json", exclude={"actor"})
+        body = sent_fields(command, mode="json")
+        del body["actor"]
         return CommandResult.model_validate(self._post_json(f"/commands/{name}", body))

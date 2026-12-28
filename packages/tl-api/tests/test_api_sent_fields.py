@@ -1,0 +1,429 @@
+"""An edit keeps the fields it was not sent (P2-REQ1 A1), over HTTP and through ``ApiClient``.
+
+Every command whose handler asks ``model_fields_set`` has a row in ``CASES``; the rows are compared
+with what the sources say, so a new one fails here until it is listed. For each: one field sent, the
+others stay; null sent, it clears; nothing sent, the old refusal; and the embedded handler and the
+API write equal events. "Stays" is read from every current-state table, not from the answer.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+from collections import Counter
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import inspect, text
+from tl_adapters.db import open_uow
+from tl_api.commands import COMMANDS, command_spec
+from tl_core import confidentiality as cf
+from tl_core.auth import accounts, sessions
+from tl_core.auth.password import prepare_password
+from tl_mod_quality.testing import provider
+from tl_testkit.api.harness import Harness
+from tl_testkit.awp.awp_world import World
+from tl_testkit.forms.forms_world import field as form_field
+
+PACKAGES = Path(__file__).resolve().parents[3] / "packages"
+SCOPE = "project:P123"
+ACTOR = "user:ada"
+PASSWORD = "correct horse battery"
+
+
+# --- the table, found by source -------------------------------------------------------------
+
+
+def _reads_fields_set() -> set[str]:
+    """The command classes named by a function or a model that reads ``model_fields_set``."""
+    names = {spec.name for spec in COMMANDS}
+    found: set[str] = set()
+    for path in PACKAGES.rglob("*.py"):
+        if "src" not in path.parts or "generated" in path.parts:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "model_fields_set" not in source:
+            continue
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.FunctionDef | ast.ClassDef):
+                continue
+            if "model_fields_set" not in (ast.get_source_segment(source, node) or ""):
+                continue
+            if isinstance(node, ast.ClassDef):
+                found |= {node.name} & names
+                continue
+            for arg in node.args.args:
+                if isinstance(arg.annotation, ast.Name) and arg.annotation.id in names:
+                    found.add(arg.annotation.id)
+    return found
+
+
+@dataclass(frozen=True)
+class Case:
+    """One edit command: how to make its record, what to send, what may change."""
+
+    name: str
+    make: Callable[[Seeder], dict[str, Any]]  # -> the fields that name the record
+    one: tuple[str, Any]  # the one field sent, and its new value
+    changes: tuple[str, ...]  # the columns that change with it
+    null: str  # the field sent as null
+    cleared: tuple[str, ...]  # the columns that change with that
+    scope: str = SCOPE
+
+
+@dataclass
+class Seeder:
+    h: Harness
+    made: dict[str, Any] = field(default_factory=dict[str, Any])
+
+    def post(self, name: str, /, scope: str = SCOPE, **body: Any) -> dict[str, Any]:
+        response = self.h.client.post(
+            f"/commands/{name}",
+            headers=self.h.headers(ACTOR),
+            json={"scope": scope, "source": "test", **body},
+        )
+        assert response.status_code == 200, (name, response.text)
+        return response.json()
+
+
+def _document(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RegisterDocument", number="D-1", title="Plan", description="first floor",
+        originator="ACME",
+    )  # fmt: skip
+    return {"stream_id": made["stream_id"]}
+
+
+def _letter(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "ReceiveCorrespondence", subject="Gate", body="Please open", external_ref="R-1",
+        from_name="Owner", received_on="2026-03-01", response_required=True,
+        response_due="2027-03-01",
+    )  # fmt: skip
+    return {"stream_id": made["stream_id"]}
+
+
+def _technical(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RaiseTechnical", subtype="rfi", subject="Beam", question="Which size?",
+        proposed_solution="W310", discipline="civil", required_by="2027-03-01",
+    )  # fmt: skip
+    return {"stream_id": made["stream_id"]}
+
+
+def _commercial(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RaiseCommercial", subtype="change_notice", subject="Delay", body="Late access",
+        schedule_impact_days=3, schedule_impact_note="crane", entitlement_basis="clause 8",
+    )  # fmt: skip
+    return {"stream_id": made["stream_id"]}
+
+
+def _cwa(s: Seeder) -> dict[str, Any]:
+    made = s.post("DefineCwa", code="A1", title="Area one", location_text="north")
+    return {"cwa": made["stream_id"]}
+
+
+def _cwp(s: Seeder) -> dict[str, Any]:
+    _cwa(s)
+    made = s.post(
+        "CreateCwp", discipline="CIV", title="Footings", cwa_code="A1",
+        planned_start="2026-03-01", planned_finish="2026-04-01", budget_hours="100",
+        contractor_text="ACME",
+    )  # fmt: skip
+    return {"cwp": made["stream_id"]}
+
+
+def _wbs(s: Seeder) -> dict[str, Any]:
+    s.post("DefineWbsNode", code="1", title="Site")
+    made = s.post("DefineWbsNode", code="1.1", title="Civil", parent_code="1")
+    return {"node": made["stream_id"]}
+
+
+def _package(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RecordExternalPackage", package_type="ewp", package_no="EWP-1", title="Steel",
+        status_text="issued", forecast_date="2026-03-01", actual_date="2026-03-02",
+        constraint_source=True,
+    )  # fmt: skip
+    return {"id": made["stream_id"]}
+
+
+def _item(s: Seeder) -> dict[str, Any]:
+    s.post(
+        "DefineItem", scope="company", code="FL-100", title="Flange", category="pipe",
+        base_uom="EA", size_text="DN100", rating_text="PN16", material_code="CS",
+        consumable=True,
+    )  # fmt: skip
+    return {"code": "FL-100"}
+
+
+def _po_line(s: Seeder) -> dict[str, Any]:
+    _item(s)
+    s.post("AdoptItem", item_code="FL-100")
+    s.post(
+        "RecordPoLine", po_number="4471", line_no=1, item_code="FL-100", qty_ordered="10",
+        uom="EA", promised_date="2026-03-01", supplier_text="ACME",
+    )  # fmt: skip
+    return {"po_number": "4471", "line_no": 1}
+
+
+def _receipt(s: Seeder) -> dict[str, Any]:
+    _item(s)
+    s.post("AdoptItem", item_code="FL-100")
+    s.post("DefineLocation", code="YARD", title="Yard", kind="project")
+    made = s.post(
+        "CreateReceipt", supplier_text="ACME", delivery_ref="DN-1", received_on="2026-03-01",
+        location_code="YARD", lines=[{"item_code": "FL-100", "qty": "4", "uom": "EA"}],
+    )  # fmt: skip
+    return {"stream_id": made["stream_id"]}
+
+
+def _issue(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RaiseIssue", issue_type="deficiency", title="Spill", description="oil",
+        area="A1", system="S1", due_on="2026-03-01",
+    )  # fmt: skip
+    return {"issue": made["stream_id"]}
+
+
+def _punch(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RaisePunchItem", subject="Bolt missing", description="base plate", area="A1",
+        system="S1", due_on="2026-03-01", category="B",
+    )  # fmt: skip
+    return {"punch_item": made["stream_id"]}
+
+
+def _checklist(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "CreateChecklist", title="Pour", discipline="civil",
+        questions=[{"id": "q1", "text": "Clean?", "kind": "pass_fail"}],
+    )  # fmt: skip
+    return {"checklist": made["stream_id"]}
+
+
+def _template(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "DraftFormTemplate", scope="company", title="Daily", form_code="dly-1",
+        fields=[form_field("note")],
+    )  # fmt: skip
+    return {"template_id": made["stream_id"]}
+
+
+def _requisition(s: Seeder) -> dict[str, Any]:
+    made = s.post(
+        "RaiseRequisition",
+        requisition={
+            "kind": "labor", "subject": "Riggers", "need_by": "2026-03-01", "craft": "rigger",
+            "headcount": 2, "start_date": "2026-03-02", "end_date": "2026-03-09",
+            "requirements": "tickets", "location_text": "north",
+        },
+    )  # fmt: skip
+    return {"requisition": made["stream_id"], "expected_version": made["version"]}
+
+
+CASES = (
+    Case("UpdateDocument", _document, ("title", "Plan rev"), ("title",),
+         "description", ("description",)),
+    Case("UpdateCorrespondence", _letter, ("subject", "Gate 2"), ("subject", "title"),
+         "external_ref", ("external_ref",)),
+    Case("UpdateTechnical", _technical, ("subject", "Beam 2"), ("subject", "title"),
+         "proposed_solution", ("proposed_solution",)),
+    Case("UpdateCommercial", _commercial, ("subject", "Delay 2"), ("subject", "title"),
+         "schedule_impact_note", ("schedule_impact_note",)),
+    Case("ReviseCwa", _cwa, ("title", "Area 1"), ("title",), "location_text", ("location_text",)),
+    Case("ReviseCwp", _cwp, ("title", "Piers"), ("title",),
+         "contractor_text", ("contractor_text",)),
+    Case("ReviseWbsNode", _wbs, ("title", "Civils"), ("title",),
+         "parent_code", ("parent_code", "parent_id", "position", "depth")),
+    Case("UpdateExternalPackage", _package, ("status_text", "held"), ("status_text",),
+         "actual_date", ("actual_date",)),
+    Case("ReviseItem", _item, ("title", "Flange 2"), ("title",),
+         "size_text", ("size_text",), scope="company"),
+    Case("UpdatePoLine", _po_line, ("qty_ordered", "12"), ("qty_ordered",),
+         "promised_date", ("promised_date",)),
+    Case("ReviseReceipt", _receipt, ("supplier_text", "Other"), ("supplier_text", "title"),
+         "delivery_ref", ("delivery_ref",)),
+    Case("EditIssue", _issue, ("title", "Spill 2"), ("title",), "description", ("description",)),
+    Case("EditPunchItem", _punch, ("subject", "Nut missing"), ("subject", "title"),
+         "description", ("description",)),
+    Case("EditChecklist", _checklist, ("title", "Pour 2"), ("title",),
+         "discipline", ("discipline",)),
+    Case("EditFormTemplate", _template, ("title", "Weekly"), ("title",),
+         "form_code", ("form_code",), scope="company"),
+    Case("EditRequisition", _requisition, ("subject", "Riggers 2"), ("subject", "title"),
+         "requirements", ("requirements",)),
+)  # fmt: skip
+BY_NAME = {case.name: case for case in CASES}
+
+
+def test_every_command_that_reads_the_sent_fields_is_listed() -> None:
+    assert _reads_fields_set() == set(BY_NAME)
+
+
+# --- the harness, on both databases ---------------------------------------------------------
+
+
+@pytest.fixture
+def harness(parity_harness: Harness, tmp_path: Path) -> Iterator[Harness]:
+    with parity_harness.backend(False) as uow:
+        accounts.create_account(
+            uow, username="ada", display_name="Ada", kind="person", roles=["admin"],
+            password=prepare_password(PASSWORD, username="ada"), by="svc:test",
+        )  # fmt: skip
+    _, token = sessions.sign_in(parity_harness.backend, username="ada", password=PASSWORD)
+    parity_harness.tokens[ACTOR] = token
+    with provider(tmp_path):  # the fixture packages and a route for each kind of issue
+        World(parity_harness.target or parity_harness.db).editions()  # the code lists
+        yield parity_harness
+
+
+#: Columns that move with every write, not with what was written.
+BOOKKEEPING = frozenset(
+    {"version", "updated_at", "updated_by", "last_event_id", "last_seq", "seq", "event_id",
+     "search_text", "stream_version", "row_version", "changed_at", "changed_by"}
+)  # fmt: skip
+#: Projections of the history itself, not current state of the record.
+NOT_STATE = ("cur_core_activity", "cur_core_feed", "cur_feed", "cur_core_search", "cur_core_outbox")
+
+
+def _state(h: Harness) -> dict[str, Counter[str]]:
+    with open_uow(h.target or h.db, readonly=True) as uow:
+        conn = uow.conn()
+        out: dict[str, Counter[str]] = {}
+        for table in inspect(conn).get_table_names():
+            if not table.startswith("cur_") or table.startswith(NOT_STATE):
+                continue
+            rows = conn.execute(text(f"SELECT * FROM {table}")).mappings()
+            out[table] = Counter(
+                json.dumps(
+                    {k: v for k, v in row.items() if k not in BOOKKEEPING},
+                    sort_keys=True,
+                    default=str,
+                )
+                for row in rows
+            )
+        return out
+
+
+def _changed(
+    before: dict[str, Counter[str]], after: dict[str, Counter[str]]
+) -> tuple[set[str], list[dict[str, Any]]]:
+    """The columns that differ, and the new rows."""
+    columns: set[str] = set()
+    fresh: list[dict[str, Any]] = []
+    for table, rows in after.items():
+        gone = [json.loads(r) for r in (before[table] - rows).elements()]
+        new = [json.loads(r) for r in (rows - before[table]).elements()]
+        if not gone and not new:
+            continue
+        assert len(gone) == len(new), (table, gone, new)
+        for row in new:
+            old = min(gone, key=lambda g: sum(g[k] != row[k] for k in row))
+            gone.remove(old)
+            diff = {k for k in row if row[k] != old[k]}
+            if diff:
+                columns |= diff
+                fresh.append(row)
+    return columns, fresh
+
+
+def _events(h: Harness) -> int:
+    with open_uow(h.target or h.db, readonly=True) as uow:
+        return int(uow.conn().execute(text("SELECT COUNT(*) FROM events")).scalar_one())
+
+
+def _http(h: Harness, case: Case, body: dict[str, Any]) -> tuple[int, Any]:
+    response = h.client.post(
+        f"/commands/{case.name}",
+        headers=h.headers(ACTOR),
+        json={"scope": case.scope, "source": "test", **body},
+    )
+    return response.status_code, response.json()
+
+
+def _client(h: Harness, case: Case, body: dict[str, Any]) -> tuple[int, Any]:
+    spec = command_spec(case.name)
+    assert spec is not None
+    try:
+        command = spec.model(actor=ACTOR, source="test", scope=case.scope, **body)
+    except ValueError as exc:  # the model's own "nothing to change": refused before it is sent
+        return 422, str(exc)
+    api = h.api(ACTOR)
+    try:
+        return 200, api._command(case.name, command).model_dump(mode="json")  # pyright: ignore[reportPrivateUsage]
+    except Exception as exc:
+        return int(getattr(exc, "status_code", 0)) or 422, str(exc)
+
+
+DOORS = {"http": _http, "client": _client}
+
+
+@pytest.mark.parametrize("door", sorted(DOORS))
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+def test_one_field_sent_the_others_stay(harness: Harness, case: Case, door: str) -> None:
+    target = case.make(Seeder(harness))
+    before = _state(harness)
+    name, value = case.one
+    status, answer = DOORS[door](harness, case, {**target, name: value})
+    assert status == 200, answer
+    columns, _ = _changed(before, _state(harness))
+    assert columns and columns <= set(case.changes), columns
+
+
+@pytest.mark.parametrize("door", sorted(DOORS))
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+def test_null_sent_clears_only_that_field(harness: Harness, case: Case, door: str) -> None:
+    target = case.make(Seeder(harness))
+    before = _state(harness)
+    status, answer = DOORS[door](harness, case, {**target, case.null: None})
+    assert status == 200, answer
+    columns, rows = _changed(before, _state(harness))
+    assert columns and columns <= set(case.cleared), columns
+    assert any(row.get(column, "-") is None for row in rows for column in case.cleared), rows
+
+
+@pytest.mark.parametrize("door", sorted(DOORS))
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+def test_nothing_sent_is_the_old_refusal(harness: Harness, case: Case, door: str) -> None:
+    target = case.make(Seeder(harness))
+    events = _events(harness)
+    status, answer = DOORS[door](harness, case, dict(target))
+    assert 400 <= status < 500, answer
+    assert _events(harness) == events
+
+
+class _Rollback(Exception):
+    pass
+
+
+def _embedded(h: Harness, case: Case, body: dict[str, Any]) -> list[tuple[str, Any]]:
+    """The events the handler writes for the command as a local caller builds it; rolled back."""
+    spec = command_spec(case.name)
+    assert spec is not None
+    command = spec.model(actor=ACTOR, source="test", scope=case.scope, **body)
+    made: list[tuple[str, Any]] = []
+    try:
+        with h.backend(False) as uow:
+            with cf.use_viewer(cf.viewer_for_actor(uow.conn(), ACTOR)):
+                result = spec.handler(uow, command)
+            made = [(e.event_type, e.payload) for e in result.events]
+            raise _Rollback
+    except _Rollback:
+        return made
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+def test_the_api_writes_the_events_the_embedded_handler_writes(
+    harness: Harness, case: Case
+) -> None:
+    target = case.make(Seeder(harness))
+    body = {**target, case.one[0]: case.one[1]}
+    local = _embedded(harness, case, body)
+    status, answer = _http(harness, case, body)
+    assert status == 200, answer
+    assert [(e["event_type"], e["payload"]) for e in answer["events"]] == local
