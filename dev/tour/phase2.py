@@ -31,7 +31,7 @@ orders, punch, scaffolds, the toolcrib) refuses it:
     18-permits       the permit register                      user:ipetrov
     19-permit        one Active permit, with its gas tests    user:ipetrov (P200-PTW-0001)
     20-forms-log    the form submissions log                   user:cbrooks
-    21-form-submission  one accepted form, each answer in words  user:cbrooks (P200-FRM-0006)
+    21-form-submission  one accepted form, each answer in words  user:cbrooks (P200-PUC-0002)
     22-form-runner  the runner, mid-fill (question 3 of 7)     user:cbrooks (toolbox talk)
     23-intake-log   the Intake log (not made: no intake item exists yet, see the report)
     24-report-form-submissions  tl report form-submissions, CLI  user:cbrooks
@@ -82,7 +82,7 @@ CRIB = "TC1"  # the toolcrib of P200
 INSPECTION = "P200-INS-0009"  # a Done inspection with a failed question (the generator is fixed)
 PERMIT = "P200-PTW-0001"  # an Active permit with three gas tests (the generator is fixed)
 FILLER = "cbrooks"  # a foreman who fills forms: the forms log, the runner, the report
-FORM_SUBMISSION = "P200-FRM-0006"  # an Accepted pre-use check (the generator's fixed position 5)
+FORM_SUBMISSION = "P200-PUC-0002"  # an Accepted pre-use check (the generator's fixed position 5)
 TOOLBOX_TALK = "TPL-0001"  # the published toolbox talk template
 CERTIFIER = "ipetrov"  # the document controller: holds schedule.certify through the role
 SCHEDULE = "MAIN"  # the schedule of P200 (four published snapshots, shot 11)
