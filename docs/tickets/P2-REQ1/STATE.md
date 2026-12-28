@@ -15,7 +15,8 @@ T03 t mrg f bca9c94c3 tl req fulfil
 S5  p mrg f 878c0ccb6 history ids, hidden pins, clause 8
 R1  p disp f - finished work order no longer meets the material check (wave F1)
 A1  p disp f - an API edit keeps the fields it was not sent (wave F5)
-T04 p todo f - docs, tour, clause 7, all ten
+R2  p disp f - a waived hold lets the package go Ready; after R1
+T04 p pass f b373f36ff docs, tour, clause 7, all ten; merge after R1
 
 ## DEC
 D1 2026-12-27 Base p2/register; unit branches p2/register-req1-<unit>. README "Re-plan r1".
@@ -44,6 +45,7 @@ D23 2026-12-27 `SplitIwp`: refused while a constraint no check raised is open; n
 D24 2026-12-27 `SplitIwp` evaluates the source read-only and asks the waive word when a check that does not pass names a record the split leaves behind. Moving scope by hand to a new package is a named act and stays free (C3 round 3).
 D25 2026-12-28 Wave review F1: a requisition Done or Closed with a line not issued in full is `blocked`; the way on is a waive. S4 spec line "or state Done or Closed" is withdrawn. Gate A-REQ1-4 stays PENDING.
 D26 2026-12-28 Wave review F2, F3, F4 go to DEFERRED: no materials record or work package can be classed today.
+D27 2026-12-28 R1 found that a waived hold never let a package go Ready (every check, since P2-I5). R2: a `blocked` check whose raise is `suppressed` counts as passing, and a waiver covers the exact facts, record ids included. Gate A-REQ1-8 PENDING.
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
@@ -55,6 +57,7 @@ Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs 
 Q2 Panel and `tl req show` list picks (lot, location, qty), not only the design's line table; default: yes (clause 1). needs orch raised T02
 Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; default: leave, SR1 rules. needs orch raised T02
 Q4 May a work package with no drawing pinned go Ready? Today yes: `documents_current` answers "no documents pinned" (n_a), so a package made by hand has nothing to hold it. default: stays. needs owner raised C3 re-check
+Q5 A waived hold lets the package go Ready until the facts change (design R-P2-11, W3-5; not so in the code until R2). default: yes. needs owner raised R1
 
 ## NEXT
 1. Dispatch T02 (builder) beside C1; gate A-REQ1-3.
