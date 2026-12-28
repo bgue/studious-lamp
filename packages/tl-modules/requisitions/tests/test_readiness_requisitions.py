@@ -16,6 +16,7 @@ from sqlalchemy import event, text
 from tl_adapters.db import DbTarget, as_target, make_engine, open_uow
 from tl_core import confidentiality as cf
 from tl_core import modules as core_modules
+from tl_core.constraints.commands import ClearConstraint
 from tl_core.constraints.queries import list_constraints
 from tl_core.modules import ConfidentialSource
 from tl_core.readiness import (
@@ -49,6 +50,7 @@ START = date(2026, 11, 20)
 TYPES = frozenset({MATERIAL, "materials.Receipt", "materials.POLineRef", "materials.StockLot"})
 WAITING = "waiting on approval, stock, a receipt or a PO line"
 SHORT = "short with nothing to cover it"
+FINISHED = "finished with material not issued"
 
 
 def met(m: int, t: int) -> str:
@@ -178,7 +180,7 @@ def contract(rig: Rig, iwp: str, expect_n_a: bool) -> None:
 def test_the_check_is_found_by_name_and_watches_four_types() -> None:
     found = load_checks()["requisitions_fulfilled"]
     assert isinstance(found, RequisitionsFulfilled)
-    assert (found.name, found.version) == ("requisitions_fulfilled", "1")
+    assert (found.name, found.version) == ("requisitions_fulfilled", "2")
     assert found.watches == TYPES
 
 
@@ -222,9 +224,44 @@ def test_ok_by_quantity(rig: Rig, iwp: str) -> None:
 
 @pytest.mark.parametrize("status", ["Done", "Closed"])
 def test_ok_by_state(rig: Rig, iwp: str, status: str) -> None:
-    rig.state(rig.raise_one(iwp), status)
+    """A state alone meets nothing: a finished requisition is met by its quantities (D25)."""
+    rid = rig.raise_one(iwp, "4", "2")
+    rig.state(rid, status)
+    rig.fulfilled(rid, "4", "1.999")
     got = rig.answer(iwp)
-    assert (got.state, got.detail) == ("ok", met(1, 1))
+    assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {FINISHED}")
+    assert (refs(got), got.count_ok, got.count_total) == ([rid], 0, 1)
+    rig.fulfilled(rid, "4", "2")
+    got = rig.answer(iwp)
+    assert (got.state, got.detail, got.resolve_via) == ("ok", met(1, 1), [])
+
+
+@pytest.mark.parametrize("status", ["Done", "Closed"])
+def test_a_finished_requisition_is_blocked_whatever_could_cover_it(
+    rig: Rig, iwp: str, status: str
+) -> None:
+    """It cannot be fulfilled any more, so stock, a receipt and a PO line change nothing."""
+    rid = rig.raise_one(iwp)
+    rig.state(rid, status)
+    rig.lot("4")
+    rig.booked()
+    rig.po("9001", "2026-11-03")
+    contract(rig, iwp, False)
+    got = rig.answer(iwp)
+    assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {FINISHED}")
+    assert refs(got) == [rid]  # no PO line: it could not resolve anything
+
+
+def test_finished_is_counted_beside_the_short_and_the_waiting(rig: Rig, iwp: str) -> None:
+    done, waiting = rig.raise_one(iwp), rig.raise_one(iwp, approve=False)
+    rig.state(done, "Done")
+    got = rig.answer(iwp)
+    assert (got.state, got.detail) == ("blocked", f"{met(0, 2)}; 1 {FINISHED}")
+    assert refs(got) == [done, waiting]
+    short = rig.raise_one(iwp)
+    got = rig.answer(iwp)
+    assert got.detail == f"{met(0, 3)}; 1 {FINISHED}; 1 {SHORT}"
+    assert refs(got) == [done, waiting, short]
 
 
 def test_pending_because_requested(rig: Rig, iwp: str) -> None:
@@ -274,6 +311,7 @@ def test_blocked_with_nothing_to_cover_it(rig: Rig, iwp: str) -> None:
     short, waiting = rig.raise_one(iwp), rig.raise_one(iwp, approve=False)
     done = rig.raise_one(iwp)
     rig.state(done, "Done")
+    rig.fulfilled(done, "4")
     rig.po("9001", "2026-11-21")  # after the planned start
     contract(rig, iwp, False)
     got = rig.answer(iwp)
@@ -493,6 +531,112 @@ def test_the_engine_raises_the_constraint_on_blocked_and_clears_it_on_ok(rig: Ri
     first = run()
     assert not first.ready
     assert constraints() == [("materials", "ready", "requisitions_fulfilled", "Open")]
-    rig.state(rid, "Done")
+    rig.fulfilled(rid, "4")
     run()
     assert constraints() == [("materials", "ready", "requisitions_fulfilled", "Cleared")]
+
+
+# --- a work order finished without its material (D25), end to end -------------------------------
+
+
+class Package:
+    """An IWP in Constraint check with a material requisition of 4, approved and scheduled."""
+
+    def __init__(self, rig: Rig) -> None:
+        self.rig, self.world = rig, rig.world
+        self.awp = AwpWorld(self.world.db)
+        self.iwp = self.awp.iwp(planned_start=START.isoformat(), planned_finish="2026-11-27")
+        rig.sql("UPDATE cur_core_record SET status = 'Constraint check' WHERE id = :i", i=self.iwp)
+        self.rid = rig.raise_one(self.iwp)
+        self.wid = self.world.work_order_of(self.rid)
+        self.run_work(
+            "sue", "ScheduleWorkOrder", planned_start=START.isoformat(), planned_finish="2026-11-21"
+        )
+
+    def run_work(self, who: str, command: str, **more: Any) -> Any:
+        return self.world.call(
+            who,
+            command,
+            work_order=self.wid,
+            expected_version=self.world.version(self.wid),
+            **more,
+        )
+
+    def evaluate(self) -> Any:
+        checks = {c.name: c for c in (ConstraintsCleared(), self.rig.check)}
+        with open_uow(self.world.db) as uow:
+            return rd.evaluate_now(uow, self.iwp, TODAY, checks)
+
+    def holds(self) -> list[tuple[str, str]]:
+        return [
+            (r["id"], r["status"] or "Open")
+            for r in self.world.rows(
+                "SELECT c.id, r.status FROM cur_core_constraint c JOIN cur_core_record r "
+                "ON r.id = c.id WHERE c.subject_id = :i ORDER BY r.key",
+                i=self.iwp,
+            )
+        ]
+
+
+def answered(view: Any) -> dict[str, str]:
+    return {c.name: c.state for c in view.checks}
+
+
+@pytest.mark.parametrize("issued", [None, "1"])
+def test_a_plain_user_finishing_the_work_does_not_clear_the_hold(
+    rig: Rig, issued: str | None
+) -> None:
+    package = Package(rig)
+    package.evaluate()
+    ((hold, status),) = package.holds()
+    assert status == "Open"
+    package.run_work("rob", "StartWorkOrder")
+    # issued while the work runs: before the start a shortage would hold the start (ADR-0060 d5)
+    if issued is not None:
+        rig.lot(issued)
+        rig.world.call(
+            "uma",
+            "FulfilRequisition",
+            requisition=package.rid,
+            expected_version=rig.world.version(package.rid),
+        )
+    completed = package.run_work("rob", "CompleteWorkOrder")
+    assert rig.world.state(package.rid) == "Done"
+
+    # the requisition's own transition queues the IWP; the work order's events are not watched
+    checks = {rig.check.name: rig.check}
+    with open_uow(rig.world.db) as uow:
+        queued = sum(hooks.on_event(uow, e, checks) for e in completed.events)
+    assert queued == 1
+
+    view = package.evaluate()
+    assert not view.ready
+    assert answered(view)["requisitions_fulfilled"] == "blocked"
+    assert (hold, "Open") in package.holds()
+    assert rig.world.state(package.iwp) == "Constraint check"
+
+
+def test_a_waived_hold_is_not_raised_again_for_the_same_facts(rig: Rig) -> None:
+    package = Package(rig)
+    package.run_work("rob", "StartWorkOrder")
+    package.run_work("rob", "CompleteWorkOrder")
+    package.evaluate()
+    ((hold, _),) = package.holds()
+    rig.world.core_call(
+        "ada",
+        ClearConstraint(
+            actor="user:ada",
+            source="test",
+            scope=SCOPE,
+            constraint=hold,
+            reason="the material is not needed",
+        ),
+    )
+    package.evaluate()
+    view = package.evaluate()  # the same facts again
+    assert package.holds() == [(hold, "Cleared")]
+    assert answered(view) == {"constraints_cleared": "ok", "requisitions_fulfilled": "blocked"}
+    # Open question (report, Blocked): the engine counts the check's own answer, so a waived
+    # hold still leaves the package not Ready.
+    assert not view.ready
+    assert rig.world.state(package.iwp) == "Constraint check"
