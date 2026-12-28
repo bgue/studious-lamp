@@ -69,3 +69,13 @@ The reviewer's probes are the start of the tests: `scratchpad/q3brev/test_p1.py`
 7. Not built, the orchestrator logs them: F6 (a replay answers `version: 0`), and `ConfirmStep` itself signing a fact whose form changed.
 If `issue_steps.py` passes 600 lines, move what a signer is shown to `handlers/issue_shown.py`; no other split.
 Mutants: sentinel plus one per item 1 to 4. Gates: `just check`; quality + route; tests/kit; the issue tests of web, TUI, API, CLI; `gate-pg` quality. The whole suite runs on GitHub.
+
+## Round 3 (re-check at c94b995a8; this section wins, and is the last round)
+1. **Stale page.** `RecordIssueStep`, `RefuseIssueStep` and `WaiveIssueStep` get the optional input `traveler_version` of `SignIssueStep`; given and not the current one: `MSG_STALE`. Their offers carry it. Not given: as now (command line, API). Reopen stays.
+   Tests: `disposition` recorded, refused and recorded again between the page and the POST: the old Refuse and the old Waive write nothing; the old Record form of a step without evidence (`close`), sent again after a refusal, writes nothing (web).
+2. **F8, one line is one line.** The text of `MSG_READ_FIRST` joins the lines with a newline. In a form line every text answer and every note stands in double quotes, a typed `"` becomes `'`. Tests: an answer with ` | photos: 5 | ...` stays one line;
+   an answer `ok; Next question: yes` stays inside its quotes; the command line and the API answer show the lines apart.
+3. **F9.** Over 20 lines `_named_lines` lists the keys only, joined with "; ". Test: 40 steps with names of 300 characters: every offer of the issue is still read.
+4. **F10.** A text that is empty after `plain` says "not answered".
+5. **Two steps to sign that do not fit together.** When all lines pass 20, Sign is offered for the first step, in the route's order, whose lines and one more line ("other steps wait for a signature too") fit; it carries that step. Test on two steps.
+Mutants: sentinel plus one each for 1, 2 and 5. Gates as in round 2, whole, at the last code change.
