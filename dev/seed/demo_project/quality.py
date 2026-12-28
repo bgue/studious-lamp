@@ -21,6 +21,11 @@ sample checklists of ``schema/fixtures/quality/checklists`` (``lhartmann`` publi
 flange one is revised once) and 18 inspections whose final states are fixed by position
 (``FINAL_INSP``). ``hsato`` plans, schedules and records; ``lhartmann`` verifies. A reject or a
 conditional result raises its punch items through the handler, not through this section.
+
+First of all the section puts the quality routes in force (P2-QUAL-Q4), so that an issue can be
+raised on a fresh project: ``ipetrov`` drafts and submits ``co.acme.quality-routes@1.0.0``, the
+administrator approves and publishes it (the approver is never the author) and adopts it for P200.
+No issue is seeded.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from typing import Any
 import yaml
 from tl_adapters.db import open_uow
 from tl_core.confidentiality import use_viewer, viewer_for_actor
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_correspondence.handlers.confidentiality import (
     SetCorrespondenceConfidentiality,
     handle_set_confidentiality,
@@ -76,8 +82,23 @@ from tl_mod_quality.handlers.punch import (
     handle_verify_punch_item,
     handle_void_punch_item,
 )
+from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
+from tl_mod_schemareg.handlers.packages import (
+    AnalyseSchemaPackage,
+    ApproveSchemaPackage,
+    DraftSchemaPackage,
+    PublishSchemaPackage,
+    SubmitSchemaPackage,
+    handle_analyse_schema_package,
+    handle_approve_schema_package,
+    handle_draft_schema_package,
+    handle_publish_schema_package,
+    handle_submit_schema_package,
+)
+from tl_mod_schemareg.source import LedgerRegistrySource
+from tl_schema.registry import default_schema_dir
 
-from dev.seed.demo_project.core import AREAS
+from dev.seed.demo_project.core import ADMIN, AREAS
 from dev.seed.demo_project.registry import Section, missing_types, register
 from dev.seed.demo_project.world import PROJECT, TODAY, World, actor_of
 
@@ -144,6 +165,17 @@ NO_SOURCES_NOTE = (
 )
 
 
+ROUTES_PACKAGE = "co.acme.quality-routes"
+ROUTES_VERSION = "1.0.0"
+ROUTES_FILE = (
+    Path(__file__).resolve().parents[3]
+    / "schema"
+    / "fixtures"
+    / "packages"
+    / f"{ROUTES_PACKAGE}@{ROUTES_VERSION}.yaml"
+)
+ROUTES_AUTHOR = "ipetrov"  # drafts, analyses and submits (approval refuses the author)
+ROUTES_DAY = TODAY - timedelta(days=30)
 QA_LEAD = "lhartmann"  # publishes the checklists and verifies the inspections
 FIXTURES = Path(__file__).resolve().parents[3] / "schema" / "fixtures" / "quality" / "checklists"
 CHECKLISTS = ("flange-makeup", "hydrotest-precheck", "scaffold-handover")
@@ -659,7 +691,38 @@ def _cancel(world: World, day: date, item: str) -> None:
     )
 
 
+def _adopt_routes(world: World) -> None:
+    """Publish the quality routes through the registry and adopt them for P200."""
+    content = ROUTES_FILE.read_text(encoding="utf-8")
+    # the package is read through the provider's registry: this provider carries the ledger
+    # registry for the publication only, as the ``route`` section does
+    provider = DirectorySchemaProvider(default_schema_dir())
+    provider.attach_registry(
+        LedgerRegistrySource(
+            lambda readonly=False: open_uow(world.target, readonly=readonly), ttl=0
+        )
+    )
+    with use_provider(provider):
+        drafted = _run(
+            world, ROUTES_AUTHOR, ROUTES_DAY, handle_draft_schema_package, DraftSchemaPackage,
+            scope="company", content=content,
+        )  # fmt: skip
+        package_id = str(drafted.stream_id)
+        for who, handler, model in (
+            (ROUTES_AUTHOR, handle_analyse_schema_package, AnalyseSchemaPackage),
+            (ROUTES_AUTHOR, handle_submit_schema_package, SubmitSchemaPackage),
+            (ADMIN, handle_approve_schema_package, ApproveSchemaPackage),
+            (ADMIN, handle_publish_schema_package, PublishSchemaPackage),
+        ):
+            _run(world, who, ROUTES_DAY, handler, model, scope="company", package_id=package_id)
+        _run(
+            world, ADMIN, ROUTES_DAY, handle_adopt_schema_package, AdoptSchemaPackage,
+            scope="company", project=PROJECT.split(":", 1)[1], package=ROUTES_PACKAGE, version=ROUTES_VERSION,
+        )  # fmt: skip
+
+
 def build(world: World, rng: random.Random) -> None:
+    _adopt_routes(world)
     _punch(world, rng)
     published = (
         _checklists(world) if not missing_types(Section("c", build, ("quality.Checklist",))) else {}

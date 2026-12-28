@@ -28,6 +28,17 @@ Runner = Callable[..., subprocess.CompletedProcess[str]]
 TODAY = "2026-11-06"
 SOURCED = "core,engineering,awp,constraints"
 NO_SOURCES_NOTE = "quality: no restricted correspondence sources"
+#: The records of the quality routes the section puts in force: the package, the pin of P200 and
+#: the seven forms its steps name.
+ROUTES = 9
+SECTION_TYPES = (
+    "quality.PunchItem",
+    "quality.Inspection",
+    "quality.Checklist",
+    "schemareg.SchemaPackage",
+    "schemareg.Adoption",
+    "forms.Template",
+)
 
 
 @dataclass(frozen=True)
@@ -118,7 +129,7 @@ def test_the_inspections_raise_more_punch_items(runs: dict[str, Run]) -> None:
     everything = rows(db, "SELECT key FROM cur_core_record WHERE type = 'quality.PunchItem'")
     printed = re.search(r"quality: (\d+) records", runs["main"].stdout)
     assert printed is not None
-    raised = int(printed.group(1)) - (29 + 4 + 18)  # the run's records less the seed's own
+    raised = int(printed.group(1)) - (29 + 4 + 18 + ROUTES)  # the run's records less the seed's own
     assert raised > 0
     assert len(everything) == len(punch(db)) + raised
     assert (
@@ -193,7 +204,7 @@ def test_without_quality_the_other_types_do_not_move(runs: dict[str, Run]) -> No
     def per_type(db: Path) -> dict[str, int]:
         found = rows(db, "SELECT type, COUNT(*) AS n FROM cur_core_record GROUP BY type")
         counts = {str(r["type"]): int(str(r["n"])) for r in found}
-        for kind in ("quality.PunchItem", "quality.Inspection", "quality.Checklist"):
+        for kind in SECTION_TYPES:
             counts.pop(kind, None)
         return counts
 
@@ -203,7 +214,7 @@ def test_without_quality_the_other_types_do_not_move(runs: dict[str, Run]) -> No
 
 def test_the_note_is_printed_when_there_is_no_correspondence(runs: dict[str, Run]) -> None:
     assert NO_SOURCES_NOTE in runs["main"].stdout
-    assert "quality: 57 records" in runs["main"].stdout  # 29 punch, 4 checklists, 18 inspections, 6
+    assert "quality: 66 records" in runs["main"].stdout  # 29 + 4 + 18, 6 raised, ROUTES
 
 
 def test_restricted_sources_come_from_the_correspondence_section(runs: dict[str, Run]) -> None:
@@ -229,3 +240,28 @@ def test_with_no_sources_the_items_are_free_standing(runs: dict[str, Run]) -> No
     items = punch(run.db)
     assert len(items) == 29
     assert all(i["source_id"] is None for i in items)
+
+
+def test_the_quality_routes_are_in_force_so_that_an_issue_can_be_raised(
+    runs: dict[str, Run],
+) -> None:
+    db = runs["main"].db
+    pinned = rows(
+        db,
+        "SELECT project, semver FROM cur_schemareg_adoption "
+        "WHERE package = 'co.acme.quality-routes'",
+    )
+    assert pinned == [{"project": "P200", "semver": "1.0.0"}]
+    acted = rows(
+        db,
+        "SELECT e.event_type AS kind, e.actor AS actor FROM events e "
+        "JOIN cur_core_record r ON r.id = e.stream_id "
+        "WHERE r.key = 'co.acme.quality-routes@1.0.0' AND e.event_type IN "
+        "('SchemaPackage.Drafted', 'SchemaPackage.Approved', 'SchemaPackage.Published')",
+    )
+    assert {str(a["kind"]).split(".")[1]: a["actor"] for a in acted} == {
+        "Drafted": "user:ipetrov",
+        "Approved": "user:mokafor",
+        "Published": "user:mokafor",
+    }
+    assert rows(db, "SELECT id FROM cur_quality_issue") == []  # no issue is seeded
