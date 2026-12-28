@@ -357,7 +357,7 @@ def test_with_no_clock_given_the_check_reads_utcnow_at_each_call(
         with engine.connect() as conn:
             found.append(check.evaluate(conn, facts(iwp), DAY).state)
     assert found == ["ok", "blocked"]
-    assert check.version == VERSION == "2"
+    assert check.version == VERSION == "3"
 
 
 def test_a_requested_permit_past_its_window_does_not_cover_a_lapsed_one(
@@ -375,3 +375,41 @@ def test_a_requested_permit_past_its_window_does_not_cover_a_lapsed_one(
     gone = answer(engine, iwp, DAY, before.replace(hour=6, minute=0))
     assert (gone.state, gone.count_ok, gone.count_total) == ("blocked", 0, 2)
     assert {r.record_id for r in gone.resolve_via} == {lapsed, asked}
+
+
+def test_the_same_permit_lapsed_and_then_suspended_moves_the_facts_alone(
+    world: World, engine: Engine
+) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    iwp = iwp_of(world)
+    permit = for_iwp(world, iwp, "general", "active")
+    before = answer(engine, iwp, NEXT_DAY)
+    check_readiness_contract(
+        PermitsPlanned(lambda: START),
+        ContractWorld(engine.connect, facts(iwp), NEXT_DAY, RECORD_TYPES),
+    )
+    world.call("uma", "SuspendPermit", permit=permit, reason="Stop")
+    after = answer(engine, iwp, NEXT_DAY)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts
+
+
+def test_a_blocked_answer_covers_the_permits_that_alone_would_be_pending(
+    world: World, engine: Engine
+) -> None:
+    """P2-REQ1-R2 (review F1): a waiver of a rejected permit must not hide a waiting one."""
+    iwp = iwp_of(world)
+    refused = for_iwp(world, iwp, "hot_work")
+    world.call("sue", "RejectPermit", permit=refused, reason="No")
+    asked = for_iwp(world, iwp, "general")
+    covered = answer(engine, iwp)
+    assert covered.state == "blocked" and covered.detail.endswith("; 1 awaiting approval")
+    assert answer(engine, iwp).facts == covered.facts is not None
+    # swapped for another kind: the same text, other facts
+    world.call("pam", "CancelPermit", permit=asked, reason="Moved")
+    for_iwp(world, iwp, "excavation")
+    swapped = answer(engine, iwp)
+    assert swapped.model_dump() == covered.model_dump() and swapped.facts != covered.facts
+    for_iwp(world, iwp, "general")
+    more = answer(engine, iwp)
+    assert more.detail.endswith("; 2 awaiting approval") and more.facts != swapped.facts

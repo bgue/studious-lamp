@@ -37,6 +37,7 @@ from tl_mod_awp.commands import (
     StartIwpWork,
 )
 from tl_mod_awp.names import IWP_IN_PROGRESS, IWP_ISSUED
+from tl_mod_awp.readiness.engine import is_waived
 
 from tl_tui.action_ui import ENVELOPE, FormField, stamp
 from tl_tui.client import ClientInterface
@@ -338,7 +339,18 @@ class ReleaseScreen(WeeklyScreen["IwpRow"], PeopleLabelled):
             self.hashes[row.number] = self.client.get_iwp_hash(self.project, row.number).record_hash
         except CLIENT_ERRORS:
             pass  # the key reads it and reports the error
-        return release_panel(row, len(detail.signoffs))
+        return release_panel(row, len(detail.signoffs), self._waived(row.number))
+
+    def _waived(self, number: str) -> list[str]:
+        """The checks of the last evaluation that are ``blocked`` with their hold waived."""
+        try:
+            view = self.client.get_iwp_readiness(self.project, number)
+        except RecordNotFoundError:  # never evaluated: there is nothing to mark
+            return []
+        except CLIENT_ERRORS as exc:
+            self.say(describe_error(exc), error=True)
+            return []
+        return [c.name for c in view.checks if is_waived(c.state, c.detail)]
 
     def _shown_hash(self, row: IwpRow) -> str:
         """The hash fetched when the panel showed ``row``; read now only if no panel showed it."""

@@ -86,6 +86,7 @@ Events stay immutable and complete in the ledger and in the archive; the archive
 - The core looks at rows before it filters them to choose the cheaper form of the filter (`visible_rows`, `not_hidden_for`: at most 1,001 rows, a number no caller gets). The time a list takes can therefore hint that hidden rows exist, never which or how many. By reading, not measured (P2-REGISTER PF3, 2026-12-24); owner review pending.
 - The archive, backup and restore tools see everything and are protected by who may run them.
 - CLI on a dev ledger file reads as the owner of the file; the file itself is the boundary (ADR-0009 section 7).
+- A blocked readiness answer counts what keeps it from `ok` (permits, inspections, lines, RFIs, scaffolds) in its detail, as the older counts do: a count may include records the reader cannot open (P2-REQ1-R2 review F10; owner review PENDING).
 
 ## Alternatives considered
 | Option | Why not |

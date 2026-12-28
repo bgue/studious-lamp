@@ -36,6 +36,7 @@ from tl_mod_awp.commands import (
     StartIwpDevelopment,
 )
 from tl_mod_awp.handlers.signoff import iwp_record_hash
+from tl_mod_awp.readiness.engine import waived_names
 
 from tl_cli.awp_write import _execute, _line
 from tl_cli.derive_support import (
@@ -348,11 +349,21 @@ def iwp_hash(
     number: Annotated[str, typer.Argument(help="The IWP number.")],
     project: Project,
 ) -> None:
-    """Print the record hash of the IWP, the value a sign-off carries: `record hash <sha256>`."""
+    """Print the record hash of the IWP, the value a sign-off carries: `record hash <sha256>`,
+    then `waived <check>, ...` when a check's hold is waived."""
     db: DbTarget = ctx.obj
     with service_errors(), open_uow(db, readonly=True) as uow:
-        digest = iwp_record_hash(uow.conn(), _iwp_id(uow, project, number))
+        iwp_id = _iwp_id(uow, project, number)
+        digest = iwp_record_hash(uow.conn(), iwp_id)
+        waived = waived_names(uow.conn(), iwp_id)
     typer.echo(f"record hash {digest}")
+    _say_waived(waived)
+
+
+def _say_waived(names: list[str]) -> None:
+    """What a signer is shown beside the hash: the names of the waived checks, no more."""
+    if names:
+        typer.echo(f"waived {', '.join(names)}")
 
 
 def iwp_sign_off(
@@ -362,7 +373,8 @@ def iwp_sign_off(
     record_hash: Annotated[str, typer.Option("--hash", help="The record hash (iwp hash).")],
     actor: Actor = DEV_ACTOR,
 ) -> None:
-    """Sign off the IWP that is Ready. Prints `sign-off <number>  version <n>`."""
+    """Sign off the IWP that is Ready. Prints `sign-off <number>  version <n>`, then
+    `waived <check>, ...` when a check's hold is waived."""
     db: DbTarget = ctx.obj
     who = acting(db, actor)
 
@@ -376,6 +388,8 @@ def iwp_sign_off(
         )
 
     _line("sign-off", number, _execute(db, build))
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        _say_waived(waived_names(uow.conn(), _iwp_id(uow, project, number)))
 
 
 def iwp_issue(

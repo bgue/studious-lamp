@@ -30,7 +30,7 @@ from tl_mod_awp.names import (
     SCOPE_RELATION,
     TAG_TYPE,
 )
-from tl_mod_awp.projectors.iwp import signoff_rows
+from tl_mod_awp.projectors.iwp import live_signoffs
 
 #: The constraint states that count as open on an IWP.
 OPEN_STATES: Final = ("Open", "Assigned")
@@ -262,7 +262,7 @@ def iwp_detail(conn: Connection, scope: str, number: str) -> IwpDetail | None:
     return IwpDetail(
         **base.model_dump(),
         crew_text=_text(raw["crew_text"]),
-        signoffs=signoff_rows(raw["signoffs_json"]),
+        signoffs=live_signoffs(conn, base.id, raw["signoffs_json"]),
         pin_count=int(pins),
         open_constraints=open_count,
         scope_by_type={str(record_type): int(n) for record_type, n in by_type},

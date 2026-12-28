@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from tl_mod_awp.readiness.engine import PASSING
+from tl_mod_awp.readiness.engine import PASSING, WAIVED, is_waived
 
 from tl_tui.details import TECHNICAL_SECTION, DetailRow, rows_page, table_rows
 from tl_tui.display import Labels, humanize, type_label
@@ -50,6 +50,16 @@ def _passing(check: CheckBody) -> str:
     return f"{check.count_ok}/{check.count_total}"
 
 
+def _detail(check: CheckBody) -> str:
+    """The detail cut to ``DETAIL_CUT``; the cut never takes the mark of a waived check."""
+    if not check.detail:
+        return DASH
+    if not is_waived(check.state, check.detail) or check.detail == WAIVED:
+        return cut_text(check.detail, DETAIL_CUT)
+    end = f"; {WAIVED}"
+    return cut_text(check.detail.removesuffix(end), DETAIL_CUT - len(end)) + end
+
+
 def readiness_rows(
     view: ReadinessBody, labels: Labels | None = None
 ) -> list[tuple[tuple[str, ...], str | None]]:
@@ -60,7 +70,7 @@ def readiness_rows(
     rows: list[tuple[tuple[str, ...], str | None]] = []
     for check in view.checks:
         name = humanize(check.name)
-        detail = cut_text(check.detail, DETAIL_CUT) if check.detail else DASH
+        detail = _detail(check)
         head = (name, state_text(check.state), _passing(check))
         if not check.resolve_via:
             rows.append(((*head, DASH, detail), None))
@@ -80,6 +90,9 @@ def readiness_summary(view: ReadinessBody) -> str:
     passing = sum(counts[state] for state in PASSING)
     parts = [f"{counts[state]} {state_text(state)}" for state in ALWAYS_COUNTED]
     parts += [f"{counts[state]} {state}" for state in WHEN_PRESENT if counts[state]]
+    waived = sum(1 for check in view.checks if is_waived(check.state, check.detail))
+    if waived:  # "Ready: yes" beside a blocked count needs the reason
+        parts[ALWAYS_COUNTED.index("blocked")] += f" ({waived} {WAIVED})"
     ready = "yes" if view.ready else "no"
     day = view.evaluated_at[:10]
     return (

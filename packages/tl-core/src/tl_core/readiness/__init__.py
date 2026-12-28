@@ -18,6 +18,7 @@ from tl_core.readiness.types import (
     IwpFacts,
     ReadinessCheck,
     RecordRef,
+    facts_fingerprint,
 )
 
 __all__ = [
@@ -38,5 +39,6 @@ __all__ = [
     "ReadinessLoadError",
     "RecordRef",
     "check_readiness_contract",
+    "facts_fingerprint",
     "load_checks",
 ]

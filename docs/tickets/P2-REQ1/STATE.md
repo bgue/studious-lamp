@@ -15,7 +15,7 @@ T03 t mrg f bca9c94c3 tl req fulfil
 S5  p mrg f 878c0ccb6 history ids, hidden pins, clause 8
 R1  p mrg f a6aa73b2a finished work order no longer meets the material check (wave F1)
 A1  p mrg f 745690ed0 an API edit keeps the fields it was not sent (wave F5)
-R2  p disp f - a waived hold lets the package go Ready; after R1
+R2  p mrg f 0da356078 a waived hold lets the package go Ready
 T04 p mrg f e89e803eb docs, tour, clause 7, all ten
 
 ## DEC
@@ -51,7 +51,7 @@ D28 2026-12-28 A1: a first answer keeps the events of the command's own stream, 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
 F2 LO fixed@S3 restricted-IWP start must answer as unknown id.
-F3 HI open TransitionWorkflow and VoidRecord move a check-raised constraint without its words (older than this increment); C2.
+F3 HI fixed@C2 TransitionWorkflow and VoidRecord moved a check-raised constraint without its words (older than this increment).
 
 ## OPEN
 Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs orch raised T03
@@ -59,14 +59,11 @@ Q2 Panel and `tl req show` list picks (lot, location, qty), not only the design'
 Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; default: leave, SR1 rules. needs orch raised T02
 Q4 May a work package with no drawing pinned go Ready? Today yes: `documents_current` answers "no documents pinned" (n_a), so a package made by hand has nothing to hold it. default: stays. needs owner raised C3 re-check
 Q5 A waived hold lets the package go Ready until the facts change (design R-P2-11, W3-5; not so in the code until R2). default: yes. needs owner raised R1
+Q6 Sign-off and issue read the checks as the lowest viewer, so a waived hold on a restricted drawing stops there. Run them as the system there, showing yes or no only? recommended: yes. until then: refused. needs owner raised R2
 
 ## NEXT
-1. Dispatch T02 (builder) beside C1; gate A-REQ1-3.
-2. T02 merged: dispatch T03 (ticket).
-3. T03 and C1 merged: dispatch S5, then T04. Demo driver shared: serial.
-4. Wave security review at DONE: range and six questions, README "Re-plan r3".
-5. Orchestrator runs, never a builder: `just compat-update` (S2 event schema), `just pins-update` (FulfilRequisition permission row), openapi baseline at release only.
-6. Human gates A-REQ1-ADR, -1..-7, -SEC: owner only, one APPROVALS line each.
+1. DONE 2026-12-28: docs/reports/P2-REQ1.md.
+2. Follow-up piece: comparable waived facts (R2 F7, F8, F12).
 
 ## REFS
 `T02-fulfilment-reads.md`, `T03-cli-fulfil.md`, `S5-hidden-pins.md`, `T04-docs-and-demo.md`, `C1-feed-and-withdraw.md`;

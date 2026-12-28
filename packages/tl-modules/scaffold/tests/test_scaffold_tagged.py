@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, event
+from sqlalchemy import Engine, event, text
 from tl_adapters.db import as_target, make_engine, open_uow
 from tl_core.readiness import (
     CheckResult,
@@ -80,7 +80,7 @@ def contract(rig: Rig, iwp: str, expect_n_a: bool) -> None:
 def test_the_check_is_found_by_name_with_its_watches() -> None:
     found = load_checks()["scaffold_tagged"]
     assert isinstance(found, ScaffoldTagged)
-    assert (found.name, found.version) == ("scaffold_tagged", "1")
+    assert (found.name, found.version) == ("scaffold_tagged", "2")
     assert found.watches == frozenset({SCAFFOLD})
 
 
@@ -197,3 +197,53 @@ def test_the_check_runs_a_fixed_number_of_statements(rig: Rig) -> None:
         finally:
             event.remove(conn, "before_cursor_execute", listen)
     assert len(seen) <= 1
+
+
+def test_a_listed_scaffold_that_gets_worse_changes_the_answer(rig: Rig) -> None:
+    """P2-REQ1-R2: a waiver is of the answer, so a red tag on a listed scaffold must change it."""
+    iwp = iwp_of(rig)
+    sid = rig.scaffold("In Use", iwp)
+    rig.world.call("uma", "InspectScaffold", scaffold=sid, result="conditional")
+    yellow = rig.answer(iwp)
+    rig.world.call("uma", "InspectScaffold", scaffold=sid, result="fail", note="Loose ledger")
+    red = rig.answer(iwp)
+    assert refs(yellow) == refs(red) == [sid] and yellow.state == red.state == "blocked"
+    assert "tagged red" not in yellow.detail and "; 1 tagged red" in red.detail
+
+
+def test_a_scaffold_that_stops_standing_is_counted(rig: Rig) -> None:
+    iwp = iwp_of(rig)
+    rig.scaffold("Erecting", iwp)
+    assert rig.answer(iwp).detail == (
+        "0/1 required scaffolds tagged green and in date; 1 not standing"
+    )
+
+
+def test_two_scaffolds_that_swap_states_move_the_facts_alone(rig: Rig) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    iwp = iwp_of(rig)
+    building, waiting = rig.scaffold("Erecting", iwp), rig.scaffold(None, iwp)
+    contract(rig, iwp, False)
+    before = rig.answer(iwp)
+    states = [str(rig.world.state(sid)) for sid in (building, waiting)]
+    with open_uow(rig.world.db) as uow:
+        for sid, state in zip((waiting, building), states, strict=True):
+            uow.conn().execute(
+                text("UPDATE cur_core_record SET status = :s WHERE id = :i"),
+                {"s": state, "i": sid},
+            )
+    after = rig.answer(iwp)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts
+
+
+def test_a_scaffold_that_becomes_overdue_ends_a_waiver(rig: Rig) -> None:
+    """P2-REQ1-R2 (review F6): the verdict flips with the day; the day itself is no fact."""
+    iwp = iwp_of(rig)
+    sid = rig.scaffold("In Use", iwp)
+    rig.world.call("uma", "InspectScaffold", scaffold=sid, result="conditional")
+    before = rig.answer(iwp, PAST)
+    assert rig.answer(iwp, PAST + timedelta(days=1)).facts == before.facts
+    after = rig.answer(iwp, FAR)
+    assert after.detail == f"{before.detail}; 1 overdue"
+    assert before.facts is not None and before.facts != after.facts

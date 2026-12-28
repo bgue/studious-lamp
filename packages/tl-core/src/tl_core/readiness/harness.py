@@ -159,3 +159,12 @@ def check_readiness_contract(check: ReadinessCheck, world: ContractWorld) -> Non
         event.remove(conn, "before_cursor_execute", watch)
         conn.close()
     _check_result(check, world, result)
+    if result.state == "blocked":
+        if result.facts is None:
+            raise _violation(check, "a blocked answer carries no facts")
+        again = world.open_readonly()
+        try:
+            if check.evaluate(again, world.iwp, world.today).facts != result.facts:
+                raise _violation(check, "the same world gave other facts")
+        finally:
+            again.close()

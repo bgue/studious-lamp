@@ -15,7 +15,7 @@ G2 p mrg f c1066ccc2 verified gate completes and credits
 G3 p mrg f e7038d9a1 checklist code
 Q3a p mrg f d4fb2d00d void, CAR hold, propose_issue
 K6 p blt f d96ca4737 an offer carries what is shown; reviewed with Q3b
-Q3b p disp f - screens built 963a58749; steps 1-5 on K6
+Q3b p blt f dd57e8b4a acts and offers; security review with K6
 Q4 p todo f - demo, both databases, security review
 U4a p todo f - after review fixes
 U4b p todo f - after U4a
@@ -57,6 +57,7 @@ Q10 G3 adds an optional checklist `code`; a gate takes only its step's code. def
 Q11 voiding an open CAR releases its NCR (controller, reason). default yes. needs owner raised r9
 Q12 a CAR names one NCR; added links hold nothing; several NCRs need one CAR each. default accept. needs owner raised r9
 Q13 issue step evidence: newest form and new photos since the last sign, no picker (web traveler page picks). default yes. needs owner raised r9
+Q14 The demo project has no quality routes adopted: `tl quality raise` answers "no route is in force" until an admin publishes and adopts `co.acme.quality-routes@1.0.0`. default: the seed adopts it with Q4. needs orch raised release 0.2.0
 
 ## NEXT
 1. Merge p2/register-qual-plan into p2/register.

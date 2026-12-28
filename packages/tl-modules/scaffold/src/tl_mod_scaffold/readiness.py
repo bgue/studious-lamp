@@ -19,7 +19,14 @@ from typing import Any, Final
 
 from sqlalchemy import Connection, text
 from tl_core import sitetime
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_core.util import utcnow
 
@@ -27,6 +34,7 @@ from tl_mod_scaffold.names import (
     GREEN,
     IN_USE,
     INSPECTED_STATE,
+    RED,
     REQUESTED,
     REQUIRES,
     SCAFFOLD,
@@ -34,7 +42,7 @@ from tl_mod_scaffold.names import (
 )
 
 NAME: Final = "scaffold_tagged"
-VERSION: Final = "1"
+VERSION: Final = "2"
 NO_SCAFFOLD: Final = "this work package requires no scaffold"
 UNKNOWN: Final = "the scaffolds of this work package could not be read"
 
@@ -56,6 +64,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -65,6 +74,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -128,7 +138,21 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
     detail = f"{good}/{total} required scaffolds tagged green and in date"
     if not not_good:
         return _result("ok", detail, ok=good, total=total)
-    return _result("blocked", detail, not_good[:MAX_RESOLVE_VIA], good, total)
+    # counts, so a waiver ends when a listed scaffold gets worse
+    bad = [by_id[ref.record_id] for ref in not_good]
+    if down := sum(1 for r in bad if str(r.state) not in (INSPECTED_STATE, IN_USE)):
+        detail += f"; {down} not standing"
+    if red := sum(1 for r in bad if r.tag == RED):
+        detail += f"; {red} tagged red"
+    due = {str(r.id): _due_day(r.next_due_on) for r in bad}
+    overdue = {rid for rid, on in due.items() if on is not None and on < day}
+    if overdue:
+        detail += f"; {len(overdue)} overdue"
+    # the verdict that flips with the day, never the day itself
+    facts = facts_fingerprint(
+        *((str(r.id), str(r.state), r.tag, due[str(r.id)], str(r.id) in overdue) for r in bad)
+    )
+    return _result("blocked", detail, not_good[:MAX_RESOLVE_VIA], good, total, facts)
 
 
 class ScaffoldTagged:

@@ -230,3 +230,20 @@ def test_the_check_runs_one_statement(rig: Rig) -> None:
         finally:
             event.remove(conn, "before_cursor_execute", listen)
     assert len(seen) == 1
+
+
+def test_a_window_moved_or_more_hours_move_the_facts_alone(rig: Rig) -> None:
+    """P2-REQ1-R2: a waiver ends although the answer's text and records stay."""
+    iwp = iwp_of(rig)
+    rig.raise_one(iwp, approve=True)
+    late: dict[str, Any] = {"planned_finish": date(2026, 11, 14)}
+    contract(rig, iwp, False, **late)
+    before = rig.answer(iwp, **late)
+    for moved in (
+        {"planned_finish": date(2026, 12, 18)},
+        {**late, "planned_start": date(2026, 11, 9)},
+        {**late, "estimated_hours": 400.0},
+    ):
+        after = rig.answer(iwp, **moved)
+        assert before.state == "blocked" and before.model_dump() == after.model_dump()
+        assert before.facts is not None and before.facts != after.facts

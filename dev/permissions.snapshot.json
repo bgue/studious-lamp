@@ -890,6 +890,11 @@
    "module": "quality",
    "word": "quality.inspection.record"
   },
+  "RecordIssueStep": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.edit"
+  },
   "RecordManualProgress": {
    "delegation": "eligible",
    "module": "awp",
@@ -939,6 +944,11 @@
    "delegation": "excluded:reserved",
    "module": "correspondence",
    "word": "controller"
+  },
+  "RefuseIssueStep": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.edit"
   },
   "RefuseStep": {
    "delegation": "excluded:reserved",
@@ -1084,6 +1094,11 @@
    "delegation": "excluded:reserved",
    "module": "awp",
    "word": "awp.cwp.close"
+  },
+  "ReopenIssueStep": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.edit"
   },
   "ReopenPunchItem": {
    "delegation": "excluded:reserved",
@@ -1455,6 +1470,11 @@
    "module": null,
    "word": "user"
   },
+  "SignIssueStep": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.edit"
+  },
   "SignOffIwp": {
    "delegation": "excluded:reserved",
    "module": "awp",
@@ -1739,6 +1759,11 @@
    "delegation": "excluded:reserved",
    "module": "route",
    "word": "route.traveler.void"
+  },
+  "WaiveIssueStep": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.edit"
   },
   "WaiveStep": {
    "delegation": "excluded:reserved",

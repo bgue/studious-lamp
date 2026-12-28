@@ -7,6 +7,7 @@ from tl_core.confidentiality import Viewer
 from tl_core.insights.types import CheckFinding, RecordFacts
 
 from tl_mod_awp.names import IWP
+from tl_mod_awp.readiness.engine import is_waived
 from tl_mod_awp.readiness.views import readiness, visible_readiness
 
 #: Said when the viewer may not read some of the records a check names. Never carries a key.
@@ -32,6 +33,7 @@ def findings(conn: Connection, facts: RecordFacts, viewer: Viewer | None) -> lis
         if check.state not in _SHOWN:
             continue
         dropped = len(check.resolve_via) < before.get(check.name, 0)
+        waived = is_waived(check.state, check.detail)
         detail = HIDDEN_LINE if dropped else check.detail
         counts = (
             f" ({check.count_ok} of {check.count_total})"
@@ -45,7 +47,9 @@ def findings(conn: Connection, facts: RecordFacts, viewer: Viewer | None) -> lis
                 state=check.state,
                 text=f"{check.name.replace('_', ' ')}{counts}: {detail}".strip(": "),
                 since=seen.evaluated_at,
-                severity="blocking" if check.state == "blocked" else "warning",
+                severity=(  # a waived check holds nothing back
+                    "blocking" if check.state == "blocked" and not waived else "warning"
+                ),
                 resolve_via=list(check.resolve_via),
             )
         )

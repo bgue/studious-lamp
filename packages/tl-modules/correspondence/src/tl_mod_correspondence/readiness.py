@@ -17,7 +17,14 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import Connection, text
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 
 from tl_mod_correspondence.names import (
@@ -36,7 +43,7 @@ from tl_mod_correspondence.names import (
 )
 
 NAME = "rfis_answered"
-VERSION = "1"
+VERSION = "2"
 NO_RFIS = "no RFIs linked to this work package"
 UNKNOWN = "the RFIs of this work package could not be read"
 
@@ -65,6 +72,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -74,6 +82,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -107,12 +116,23 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     else:
         state = "ok"
     resolve = (blocked + pending)[:MAX_RESOLVE_VIA]
+    detail = f"{answered}/{total} RFIs answered"
+    if blocked:  # a waiver ends when an open RFI is sent back
+        detail += f"; {len(blocked)} not asked or sent back"
+        if pending:
+            detail += f"; {len(pending)} awaiting a response"
+    facts = None
+    if blocked:
+        facts = facts_fingerprint(
+            *((rid, status) for rid, (_, status) in rfis.items() if status not in _ANSWERED)
+        )
     return _result(
         state,
-        f"{answered}/{total} RFIs answered",
+        detail,
         resolve,
         answered,
         total,
+        facts,
     )
 
 

@@ -125,7 +125,7 @@ Five steps; keys `1` to `5` switch between them. Actions are keys on the highlig
 - `number`: the IWP number, `<project>-IWP-<discipline>-<sequence>`.
 - List filters: `state`, `discipline`, `foreman` (CLI `tl awp iwp ls`; MCP `list_iwps` takes `state`, `discipline`, `foreman`).
 - Detail: the IWP's crew, its scope by type, its pins, its open constraints and its sign-offs.
-- `hash` returns the record hash, the value a sign-off or an issue carries (`record hash <sha256>`).
+- `hash` returns the record hash, the value a sign-off or an issue carries (`record hash <sha256>`), then `waived <check>, ...` when a check's hold is waived.
 
 ## Constraint reads
 
