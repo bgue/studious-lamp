@@ -12,7 +12,9 @@ C2  p mrg f 150539c10 generic commands no longer go round a constraint's rules
 C3  p mrg f d552157d1 links that hold, split drops no hold
 T02 p mrg f 29ac798a1 fulfilment read-outs, five surfaces
 T03 t mrg f bca9c94c3 tl req fulfil
-S5  p disp f - history ids, hidden pins, clause 8
+S5  p mrg f 878c0ccb6 history ids, hidden pins, clause 8
+R1  p disp f - finished work order no longer meets the material check (wave F1)
+A1  p disp f - an API edit keeps the fields it was not sent (wave F5)
 T04 p todo f - docs, tour, clause 7, all ten
 
 ## DEC
@@ -40,6 +42,8 @@ D21 2026-12-27 the module whose check reads the link declares it (`held_links`);
 D22 2026-12-27 `VoidDraft` of a draft RFI, `RemoveIwpScope`, `AssignMtoLines` and the requester's `CancelRequisition` end a hold by changing the plan, each a named act in the log: intended, no follow-up piece (C3 sweep F1 to F4).
 D23 2026-12-27 `SplitIwp`: refused while a constraint no check raised is open; needs `core.constraint.waive` while a check's is; the new packages carry every held link, stale pins stay stale (C3 round 2; with gate A-REQ1-7).
 D24 2026-12-27 `SplitIwp` evaluates the source read-only and asks the waive word when a check that does not pass names a record the split leaves behind. Moving scope by hand to a new package is a named act and stays free (C3 round 3).
+D25 2026-12-28 Wave review F1: a requisition Done or Closed with a line not issued in full is `blocked`; the way on is a waive. S4 spec line "or state Done or Closed" is withdrawn. Gate A-REQ1-4 stays PENDING.
+D26 2026-12-28 Wave review F2, F3, F4 go to DEFERRED: no materials record or work package can be classed today.
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).

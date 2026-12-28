@@ -66,6 +66,74 @@ def _moved() -> dict[str, Any]:
     return {"kind": "issue", **{field: SHOWN for field in MOVED_REFS}}
 
 
+MATERIAL = "requisitions.MaterialRequisition"
+
+
+def _line(**values: str | None) -> dict[str, Any]:
+    return {"item_id": SHOWN, "cost_code_id": SHOWN, "qty": "1", "uom": "EA", **values}
+
+
+def _raised(location: str | None = SHOWN, **values: str | None) -> dict[str, Any]:
+    return {
+        "for_record_id": SHOWN,
+        "from_location_id": location,
+        "lines": [_line(**values), _line()],
+    }
+
+
+def _revised(side: int, location: str | None = SHOWN, **values: str | None) -> dict[str, Any]:
+    """A ``Requisition.Revised`` payload; ``location`` and ``values`` are on side ``side``."""
+    locations: list[str | None] = [SHOWN, SHOWN]
+    locations[side] = location
+    lines = [[_line()], [_line()]]
+    lines[side] = [_line(**values), _line()]
+    return {"changes": {"from_location_id": locations, "lines": lines, "subject": ["a", "b"]}}
+
+
+def _issued(item: str | None) -> dict[str, Any]:
+    """A ``Requisition.Fulfilled`` line with item ``item``: the line, quantities and picks stay."""
+    payload = _fulfilled(_pick())
+    payload["lines"][0]["item_id"] = item
+    return payload
+
+
+#: The ids of the material rows that read null where they stand (the line stays).
+MATERIAL_NULLED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
+    (MATERIAL, "Requisition.Raised", _raised(HIDDEN), _raised(), _raised(None)),
+    *[
+        (
+            MATERIAL,
+            "Requisition.Raised",
+            _raised(**{field: HIDDEN}),
+            _raised(),
+            _raised(**{field: None}),
+        )
+        for field in ("item_id", "cost_code_id")
+    ],
+    *[
+        (
+            MATERIAL,
+            "Requisition.Revised",
+            _revised(side, HIDDEN),
+            _revised(side),
+            _revised(side, None),
+        )
+        for side in (0, 1)
+    ],
+    *[
+        (
+            MATERIAL,
+            "Requisition.Revised",
+            _revised(side, **{field: HIDDEN}),
+            _revised(side),
+            _revised(side, **{field: None}),
+        )
+        for side in (0, 1)
+        for field in ("item_id", "cost_code_id")
+    ],
+    (MATERIAL, "Requisition.Fulfilled", _issued(HIDDEN), _issued(SHOWN), _issued(None)),
+]
+
 #: (stream type, event type, payload with the hidden id, payload with only the shown id, expected)
 ADDED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
     (
@@ -177,6 +245,7 @@ ADDED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
             "WorkOrder.Closed",
         )
     ],
+    *MATERIAL_NULLED,
 ]
 
 
@@ -236,3 +305,11 @@ def test_a_real_check_result_loses_the_hidden_item_whole_and_keeps_the_rest() ->
     assert [r["key"] for r in read["checks"][0]["resolve_via"]] == ["OPEN-KEY"]
     assert read["checks"][0]["name"] == "n"
     assert _read("awp.IWP", "IWP.ReadinessEvaluated", payload, CONTROLLER) == payload
+
+
+def test_a_field_revised_from_or_to_nothing_stays_readable() -> None:
+    changes = {"from_location_id": [None, HIDDEN], "lines": [None, [_line(item_id=HIDDEN)]]}
+    read = _read(MATERIAL, "Requisition.Revised", {"changes": changes}, cf.LOWEST)
+    assert read == {
+        "changes": {"from_location_id": [None, None], "lines": [None, [_line(item_id=None)]]}
+    }
