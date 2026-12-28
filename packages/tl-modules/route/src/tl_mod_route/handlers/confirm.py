@@ -67,6 +67,7 @@ from tl_mod_route.names import (
     T_COMPLETE,
     T_START,
     TRAVELER,
+    TRAVELER_TABLE,
     WAIVED,
 )
 from tl_mod_route.readiness import StepView, TravelerRow, linked_of
@@ -77,6 +78,11 @@ _ASSIGNEE_SQL = text(
     f"JOIN {ASSIGNMENT_LINE_TABLE} l ON l.assignment_id = a.id "
     "WHERE l.kind = 'step' AND l.traveler_id = :traveler AND l.step_key = :step "
     "AND a.assignee_id = :actor AND COALESCE(r.status, 'Offered') <> :cancelled"
+)
+#: The traveler that has an inspection as a gate: it stores the first id of the chain.
+_GATE_SQL = text(
+    f"SELECT id FROM {TRAVELER_TABLE} "
+    "WHERE scope = :scope AND CAST(gate_inspections_json AS TEXT) LIKE :gate"
 )
 
 
@@ -233,6 +239,18 @@ def complete_after_gate(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list
             raise RouteStateError(MSG_BLOCKED)
         events += move(uow, cmd, traveler.id, T_START).events
     return events + complete_if_finished(uow, cmd, traveler.id)
+
+
+def pass_gate(uow: UnitOfWork, cmd: Command, first_inspection_id: str) -> list[Event]:
+    """What the verify of an accepted result does to the traveler that has the inspection, or the
+    one it reinspects, as a gate: complete it when nothing is left, and record the credit."""
+    gate = {"scope": cmd.scope, "gate": f'%"{first_inspection_id}"%'}
+    found = uow.conn().execute(_GATE_SQL, gate)
+    events: list[Event] = []
+    for traveler_id in found.scalars().all():
+        events += complete_after_gate(uow, cmd, str(traveler_id))
+        events += recompute_for_traveler(uow, cmd, str(traveler_id))  # a gate earns on verify
+    return events
 
 
 def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:

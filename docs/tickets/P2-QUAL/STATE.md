@@ -11,7 +11,8 @@ Q1 p mrg f 7b23107a8 signed steps, ready blocker
 Q2 p mrg f 942650e62 issue register on every surface
 t2 t mrg l 417845e8c quality routes package
 G1 p mrg f 9a7131bba gate follows the newest reinspection
-G2 p todo f - gate as last step: credit, named checklist; before Q3
+G2 p mrg f c1066ccc2 a verified gate completes and credits; part 2 to G3
+G3 p todo f - checklist code, named checklist on a gate (schema); after the plan round
 Q3 p todo f - outline only; spec after Q1, Q2
 Q4 p todo f - demo, both databases, one security review U1a-Q3
 U4a p todo f - after Q4
@@ -46,6 +47,7 @@ Q6 U1a merge gates: schema, record type, numbering, two words, subject link; def
 Q7 Q2 adds `/issues` routes: permission snapshot entry if one is needed; default approve. needs owner raised Q2
 Q8 Q3: word `quality.issue.void`, MCP allow line `propose_issue`; default approve. needs owner raised Q3
 Q9 one holder of the words may raise a critical nonconformance, record nothing, waive every step they did not do and close it alone (probed). Allowed (small sites have one controller), or a second person for critical ones? default allowed. needs owner raised Q1 review
+Q10 A gate can be inspected on any published checklist: the route names a code, `quality.Checklist` stores none. Add an optional `code`, kept by revisions, and refuse another checklist for a gate? default yes (schema, owner review PENDING). needs owner raised G2
 
 ## NEXT
 1. Orchestrator: gate, review, merge U1a; its report must describe 76ef24ea3, not the blocked first run.

@@ -20,7 +20,13 @@ from tl_mod_quality.errors import InspectionStateError
 from tl_mod_quality.handlers.inspection import MSG_NEWER_NOT_ACCEPTED
 from tl_mod_quality.testing import PACKAGE, provider
 from tl_mod_route import subjects as subject_registry
-from tl_mod_route.errors import MSG_BLOCKED, MSG_LINKED, RouteStateError
+from tl_mod_route.errors import (
+    MSG_BLOCKED,
+    MSG_ISSUE_TRAVELER,
+    MSG_LINKED,
+    RouteRuleError,
+    RouteStateError,
+)
 from tl_testkit.quality.insp_world import QUESTIONS, answers
 from tl_testkit.quality.punch_world import SCOPE
 
@@ -117,6 +123,14 @@ def traveler_state(world: RtWorld, issue: str) -> str:
     return world.state_of(traveler_of(world, issue), "Open")
 
 
+def refused_void(world: RtWorld, traveler: str) -> None:
+    events = world.count("events")
+    with pytest.raises(RouteRuleError) as caught:
+        world.call("con", "VoidTraveler", traveler_id=traveler, reason="no")
+    assert str(caught.value) == MSG_ISSUE_TRAVELER
+    assert world.count("events") == events
+
+
 def rebuilt_as_live(world: RtWorld) -> None:
     def snapshot() -> list[dict[str, Any]]:
         return world.rows("SELECT * FROM cur_quality_issue ORDER BY id")
@@ -169,6 +183,8 @@ def test_a_gate_verified_last_closes_the_issue(world: RtWorld, kind: str) -> Non
     assert traveler_state(world, issue) == "Complete"
     assert at(world, issue) == ("Closed", None)
     assert traveler_of(world, issue) in {e.stream_id for e in done.events}
+    assert "IWP.ProgressRecorded" not in {e.event_type for e in done.events}  # no scope item
+    refused_void(world, traveler_of(world, issue))
     rebuilt_as_live(world)
 
 
