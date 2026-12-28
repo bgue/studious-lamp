@@ -50,3 +50,5 @@ Report `docs/reports/P2-QUAL/Q3b.md`, at most 60 lines. Permission snapshot: fiv
 Step 6 is built (963a58749). Step 4: the hook gives `SignIssueStep` its `shows` (who recorded, when, form key and result, photo count) and `carries` (`step`, `traveler_version`), read as the viewer. Evidence the viewer may not read is
 said to exist and not named, and then `SignIssueStep` is not offered: nobody signs what they could not see. The input `traveler_version` is declared like any other. Conformance: the two legs and `before` of K6 for the five commands.
 Do not offer the act that would complete a traveler held by an open CAR or NCR (Q3a round 2, `MSG_LINKED`).
+A shown line that is over 300 characters or not one plain line makes the whole read of the offers fail (K6). So the hook shortens and cleans every text it takes from a record, a form or a file name; one test with a long form result and
+one with a line break and U+202E: the offer is there and reads as one line.

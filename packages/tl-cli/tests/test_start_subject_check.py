@@ -602,7 +602,7 @@ CLASSES: dict[tuple[str, str], str] = {
         pset: set
         punch: raise edit clear verify reopen void
         qr: label rotate revoke
-        quality: raise edit
+        quality: raise edit void
         record: create void
         req: raise-labor raise-material raise-general raise-scaffold edit approve reject cancel
         req: fulfil

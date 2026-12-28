@@ -13,9 +13,9 @@ t2 t mrg l 417845e8c quality routes package
 G1 p mrg f 9a7131bba gate follows the newest reinspection
 G2 p mrg f c1066ccc2 verified gate completes and credits
 G3 p mrg f e7038d9a1 checklist code
-Q3a p gate f fc54645d4 void, CAR hold, propose_issue; on GitHub
-Q3b p blk f 963a58749 screens built; steps 1-5 wait for K6
-K6 p disp f - an offer carries what is shown; kit test legs
+Q3a p mrg f d4fb2d00d void, CAR hold, propose_issue
+K6 p blt f d96ca4737 an offer carries what is shown; reviewed with Q3b
+Q3b p disp f - screens built 963a58749; steps 1-5 on K6
 Q4 p todo f - demo, both databases, security review
 U4a p todo f - after review fixes
 U4b p todo f - after U4a
