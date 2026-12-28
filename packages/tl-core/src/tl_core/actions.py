@@ -21,11 +21,12 @@ every read.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import Connection, text
 
 from tl_core import confidentiality
@@ -40,11 +41,31 @@ Level = Literal["user", "controller", "admin"]
 Holds = Callable[[Level], bool]
 
 
+#: Controls, line and paragraph separators and the bidirectional overrides: not plain text.
+_NOT_PLAIN = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+
+
+def _one_line(line: str) -> str:
+    if _NOT_PLAIN.search(line):
+        raise ValueError("a shown line is one line of plain text")
+    return line
+
+
+ShownLine = Annotated[str, Field(max_length=300), AfterValidator(_one_line)]
+
+
 class ActionOffer(BaseModel):
-    """One thing the viewer may do: the module command to run and its label in plain words."""
+    """One thing the viewer may do: the module command to run and its label in plain words.
+
+    ``shows`` are lines the person reads before acting; ``carries`` are inputs of the command
+    (name to value) that a screen sends back as it showed them, without asking. The hook that makes
+    the offer runs as the viewer: it writes into both only what that viewer may read. A carried
+    value comes back from the person's screen, so it is only an assertion: the command decides."""
 
     command: str
     label: str
+    shows: list[ShownLine] = Field(default_factory=list[str], max_length=20)
+    carries: dict[str, str] = Field(default_factory=dict[str, str], max_length=5)
 
 
 class RecordActions(BaseModel):

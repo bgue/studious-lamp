@@ -587,8 +587,16 @@
         "type": "object"
       },
       "ActionOffer": {
-        "description": "One thing the viewer may do: the module command to run and its label in plain words.",
+        "description": "One thing the viewer may do: the module command to run and its label in plain words.\n\n``shows`` are lines the person reads before acting; ``carries`` are inputs of the command\n(name to value) that a screen sends back as it showed them, without asking. The hook that makes\nthe offer runs as the viewer: it writes into both only what that viewer may read. A carried\nvalue comes back from the person's screen, so it is only an assertion: the command decides.",
         "properties": {
+          "carries": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 5,
+            "title": "Carries",
+            "type": "object"
+          },
           "command": {
             "title": "Command",
             "type": "string"
@@ -596,6 +604,15 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "shows": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Shows",
+            "type": "array"
           }
         },
         "required": [

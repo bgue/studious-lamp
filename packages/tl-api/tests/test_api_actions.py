@@ -98,7 +98,9 @@ def test_a_reader_is_told_what_they_may_do_with_the_label_in_plain_words(world: 
     status, body = world.actions("bob", rfi)
     assert status == 200
     assert body["record_id"] == rfi and body["state"] == "Answered"
-    assert body["actions"] == [{"command": "ReviewTechnicalAnswer", "label": "Review answer"}]
+    assert body["actions"] == [
+        {"command": "ReviewTechnicalAnswer", "label": "Review answer", "shows": [], "carries": {}}
+    ]
 
 
 def test_the_offers_follow_the_roles_of_the_caller(world: World) -> None:
