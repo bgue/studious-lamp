@@ -79,7 +79,7 @@ class Stand:
         )
 
 
-def checks(*stands: Stand) -> dict[str, Any]:
+def checks(*stands: Any) -> dict[str, Any]:
     return {c.name: c for c in (ConstraintsCleared(), *stands)}
 
 
