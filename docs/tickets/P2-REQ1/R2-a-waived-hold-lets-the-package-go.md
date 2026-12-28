@@ -63,3 +63,23 @@ Gates: `just check`; `just gate packages/tl-modules/awp/tests`; `just gate` requ
 `just gate-pg packages/tl-modules/awp/tests packages/tl-modules/requisitions/tests`; demos P2-I4, P2-REQ1 (all ten), P2-I5. Start long runs one after another in the background, each a command of its own (2 h limit).
 Stop: a check cannot name a fact without reading more than it reads today; an event schema, snapshot or baseline would move; production lines past 250 more.
 Report: rewrite `docs/reports/P2-REQ1/R2.md` for both rounds, at most 70 lines.
+
+
+# Round 3 (security review 2026-12-28 of rounds 1 and 2: 4 HI, 3 MD, 4 LO; no way in without the waive word was found)
+1. **F1 HI, permits.** A waived `blocked` hid permits that alone answer `pending`. `facts` covers `required` and every counted permit that is not good (id, kind, state, both dates), not only the blocking ones; the blocked detail also says `; N awaiting approval`.
+   Test: a rejected permit waived, a second one Requested before the waiver is covered by it and named in the detail; one requested, or swapped for another kind, after the waiver: new hold.
+2. **F2 HI, inspections.** The same: `late` is worked out before the blocked return, is in `facts` (id, status, scheduled day) and in the detail as a count. Same tests.
+   Then look at the other six for the same shape, a `blocked` return placed before a weaker state is worked out. Rule: a `blocked` answer covers **everything** that keeps the check from `ok`, and its detail counts it.
+3. **F3 and F4 HI, one view.** The job reads as the system (`jobs/runner.py`), sign-off, the split and `evaluate_now` as the lowest viewer; `documents_current` follows the viewer. `system_view` stays for jobs and operator tools: it is **not** used in a command.
+   `documents_current` gives `facts=None` when any pin is not resolved for the reader, so a waiver never covers a drawing the check could not read. A package with a restricted drawing therefore still stops at sign-off, as it did before this piece: say so in the runbook, correct the comment in `signoff.py`, add a DEFERRED row (owner question REQ1 Q6).
+   Test through the real worker and then sign-off: every one of the eight checks gives the same `facts` to both when nothing behind it is restricted; a restricted stale pin: Ready by the job, sign-off refused, no second hold raised by a command.
+4. **F5 MD, two signers, one state of affairs.** A sign-off counts only when it was given after the package last made the move `ready` (Constraint check to Ready; a release from a hold by hand does not count as that). Order by stream version, not by clock. Turn the test that pinned the opposite.
+   The first signer may sign again (no "repeat" refusal for a sign-off that no longer counts); screens and `iwp show` do not count or show a lapsed one as valid. No event or schema change; if the projection needs a new column, stop and report.
+5. **F6 MD, scaffold.** Each tuple gains the verdict `overdue` (next due before the day judged) and the detail counts `; N overdue`. Look for the same in the others: a verdict that flips with the day belongs in `facts`, the day itself does not.
+6. **F9 LO.** `tl awp iwp hash` and `sign-off` print the names of waived checks beside the hash, and the web page where a person signs or issues does too (list the surfaces again).
+7. **Recorded, not built** (ADR-0024 and DEFERRED, owner review PENDING): F7 an improvement ends a waiver too, and an issued package then goes On hold; F8 an open hold keeps the facts it was raised with, so clearing it after they moved waives the older ones and it is asked again. Both need the waived facts in a form that can be compared: one follow-up piece.
+   F10: the new counts in the detail are shown as the older counts are; one line under ADR-0016's list of residuals. The lake's `checks_blocked` does not mark waived ones: DEFERRED.
+8. The one failure of the tl-tui, tl-cli, tl-api gate: name it, its cause, and a run that is green.
+Mutants (sentinel plus 5): permits facts without the pending ones; `late` left out; an unresolved pin gives facts; a sign-off from before the last `ready` counts; `overdue` left out.
+Gates: `just check`; `just gate packages/tl-modules/awp/tests`; `just gate` documents, permits, quality, scaffold tests; `just gate-pg packages/tl-modules/awp/tests packages/tl-modules/permits/tests packages/tl-modules/scaffold/tests`; the tl-cli, tl-tui, tl-web test files that name readiness or sign-off; demos P2-I2, P2-I5. The orchestrator runs the whole suite on GitHub.
+Report: one table of facts per check as it stands now; at most 75 lines.
