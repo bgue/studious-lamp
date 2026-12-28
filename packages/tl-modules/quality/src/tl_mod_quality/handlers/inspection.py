@@ -232,7 +232,7 @@ def handle_schedule_inspection(uow: UnitOfWork, cmd: ScheduleInspection) -> Comm
             f"a checklist that is {state} cannot be scheduled; it needs {PUBLISHED}"
         )
     version, code = uow.conn().execute(_PINNED_SQL, {"id": checklist.id}).one()
-    wanted = gate_checklist(uow, cmd.scope, _first_of(uow, item.id))
+    wanted = gate_checklist(uow, cmd.scope, first_of(uow, item.id))
     if wanted is not None and code != wanted:
         raise InspectionRuleError(MSG_GATE_CHECKLIST + wanted)
     require_version(uow, item.id, cmd.expected_version)
@@ -371,7 +371,7 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
     )
 
 
-def _first_of(uow: UnitOfWork, inspection_id: str) -> str:
+def first_of(uow: UnitOfWork, inspection_id: str) -> str:
     """The first inspection of the chain: the one a traveler stores."""
     first = inspection_id
     while earlier := uow.conn().execute(_EARLIER_SQL, {"id": first}).scalar_one_or_none():
@@ -384,7 +384,7 @@ def _require_no_newer_refusal(uow: UnitOfWork, item: Inspection) -> None:
     first inspection and every reinspection of it) has a recorded result other than ``accept``."""
     if item.row["result"] != "accept":
         return
-    first = _first_of(uow, item.id)
+    first = first_of(uow, item.id)
     for other in read_chains(uow.conn(), [first]).get(first, []):
         if other.id > item.id and other.state != CANCELLED and other.result not in (None, "accept"):
             raise InspectionStateError(MSG_NEWER_NOT_ACCEPTED)
@@ -416,7 +416,7 @@ def handle_verify_inspection(uow: UnitOfWork, cmd: VerifyInspection) -> CommandR
     moved = move(uow, cmd, item.id, T_VERIFY)
     events = [*done.events, *moved.events]
     if item.row["result"] == "accept":
-        events += pass_gate(uow, cmd, _first_of(uow, item.id))
+        events += pass_gate(uow, cmd, first_of(uow, item.id))
     return CommandResult(stream_id=item.id, key=item.key, version=moved.version, events=events)
 
 

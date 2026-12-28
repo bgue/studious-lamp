@@ -20,7 +20,7 @@ from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.queries import find_account
 from tl_core.ledger import NewEvent
-from tl_core.routes import RouteDef
+from tl_core.routes import RouteDef, configure_steps
 from tl_core.schema_provider import get_provider
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError
@@ -29,9 +29,12 @@ from tl_core.services.records import create_module_record
 from tl_core.subject_chain import ROOM_CONSTRAINT, named_subject, require_depth
 from tl_core.uow import UnitOfWork
 from tl_mod_route.commands import CreateTraveler
+from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.handlers.acts import void_traveler
 from tl_mod_route.handlers.common import load_traveler
 from tl_mod_route.handlers.create import create_traveler
+from tl_mod_route.names import TRAVELER_TABLE
+from tl_mod_route.route_source import route_of
 from tl_schema.registry import PackageError
 
 from tl_mod_quality._kit import EditIssue, RaiseIssue, VoidIssue
@@ -48,8 +51,10 @@ from tl_mod_quality.handlers.common import (
     require_version,
     silent,
 )
-from tl_mod_quality.handlers.inspection import plan_for_issue
+from tl_mod_quality.handlers.inspection import first_of, plan_for_issue
+from tl_mod_quality.handlers.issue_shown import listed
 from tl_mod_quality.names import (
+    INSPECTION,
     ISSUE,
     ISSUE_EDITED,
     ISSUE_KEY_KINDS,
@@ -60,6 +65,7 @@ from tl_mod_quality.names import (
     RULE_LINK_SOURCE,
     SEVERITY_TYPES,
 )
+from tl_mod_quality.traveler_subject import ISSUE_SUBJECT
 
 MSG_ROOT = "raise the issue against the record the work belongs to, not against this one"
 MSG_SEVERITY = "this kind of issue takes a severity and no category"
@@ -70,10 +76,17 @@ MSG_TWO_ROUTES = "more than one package in force has a route for that kind of is
 MSG_DUE = "a date must be a calendar date, YYYY-MM-DD"
 MSG_NOTHING = "nothing to change"
 MSG_NO_TITLE = "the title cannot be cleared"
+MSG_BESIDE = "raise it against the issue itself"
+MSG_NEEDS_STEP = "this change needs the step {steps}: a controller adds it first (Reopen step)"
 _PARTY = "correspondence.Party"
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
 _PARTY_SQL = text("SELECT type, scope, voided FROM cur_core_record WHERE id = :id")
 _ROW_SQL = text(f"SELECT * FROM {ISSUE_TABLE} WHERE id = :id")
+_ITS_TRAVELER_SQL = text(f"SELECT 1 FROM {ISSUE_TABLE} WHERE traveler_id = :id")
+_ITS_GATE_SQL = text(
+    f"SELECT 1 FROM {ISSUE_TABLE} i JOIN {TRAVELER_TABLE} t ON t.id = i.traveler_id "
+    "WHERE CAST(t.gate_inspections_json AS TEXT) LIKE :gate"
+)
 
 
 def _refused_types() -> frozenset[str]:
@@ -83,6 +96,20 @@ def _refused_types() -> frozenset[str]:
     ``subject_chain._CHANGEABLE``)."""
     also = {row[0] for row in confidentiality.ALSO_SUBJECT_LINKS}
     return frozenset({"core.Constraint"} | also | confidentiality.OWN_CLASS_TYPES)
+
+
+def _require_not_beside(uow: UnitOfWork, about_id: str, record_type: str) -> None:
+    """``MSG_BESIDE`` when ``about_id`` is the traveler of an issue, or an inspection that is (or
+    reinspects) a gate of one: such a record would not hold the issue as one raised against it
+    does. Any state of that issue."""
+    conn = uow.conn()
+    if record_type == INSPECTION:
+        gate = {"gate": f'%"{first_of(uow, about_id)}"%'}
+        found = conn.execute(_ITS_GATE_SQL, gate).first()
+    else:
+        found = conn.execute(_ITS_TRAVELER_SQL, {"id": about_id}).first()
+    if found is not None:
+        raise PunchRuleError(MSG_BESIDE)
 
 
 def root_of(conn: Connection, about_id: str) -> str:
@@ -167,7 +194,9 @@ def handle_raise_issue(uow: UnitOfWork, cmd: RaiseIssue) -> CommandResult:
     cmd = correlated(cmd)
     about = subject_id = None
     if cmd.about_id is not None:
-        about = load_record(uow, cmd.scope, cmd.about_id).id
+        found = load_record(uow, cmd.scope, cmd.about_id)
+        _require_not_beside(uow, found.id, found.record_type)
+        about = found.id
         subject_id = root_of(uow.conn(), about)
     category = cmd.category
     if category is None and cmd.issue_type not in SEVERITY_TYPES:
@@ -240,6 +269,24 @@ def handle_raise_issue(uow: UnitOfWork, cmd: RaiseIssue) -> CommandResult:
     return CommandResult(stream_id=made.stream_id, key=made.key, version=version, events=events)
 
 
+def _require_no_skipped_step(
+    uow: UnitOfWork, scope: str, traveler_id: str, values: dict[str, Any]
+) -> None:
+    """``MSG_NEEDS_STEP`` when ``values`` of the issue would include a step its traveler left out
+    (D21). A step a controller added is part of the traveler. A route that no longer loads is left
+    as it is."""
+    traveler = load_traveler(uow, scope, traveler_id)
+    try:
+        route = route_of(traveler)
+    except RouteRuleError:
+        return
+    fields = {f: values[f] for f in ISSUE_SUBJECT.reserved if values[f] is not None}
+    left_out = {str(s["key"]) for s in traveler.steps if not s.get("included")}
+    needed = {c.key for c in configure_steps(route, {**traveler.inputs, **fields}) if c.included}
+    if missing := [listed(route, s.key) for s in route.steps if s.key in needed & left_out]:
+        raise PunchRuleError(MSG_NEEDS_STEP.format(steps=", ".join(missing)))
+
+
 def handle_edit_issue(uow: UnitOfWork, cmd: EditIssue) -> CommandResult:
     """Change fields of an open issue. A field left out stays; one sent as null is cleared."""
     require_project(cmd)
@@ -273,6 +320,8 @@ def handle_edit_issue(uow: UnitOfWork, cmd: EditIssue) -> CommandResult:
     _check_due(cmd.due_on)
     if {"owner_kind", "owner_ref"} & set(changes):
         _check_owner(uow, cmd.scope, new["owner_kind"], new["owner_ref"])
+    if set(changes) & set(ISSUE_SUBJECT.reserved):
+        _require_no_skipped_step(uow, cmd.scope, str(row["traveler_id"]), new)
     events: list[NewEvent] = []
     envelope = {f: c for f, c in changes.items() if f in ("title", "description")}
     if envelope:

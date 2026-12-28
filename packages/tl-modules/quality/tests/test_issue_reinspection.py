@@ -16,12 +16,14 @@ from tl_adapters.db import DbTarget, create_schema, rebuild_projections
 from tl_core.constraints.commands import ClearConstraint
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_assign.testing import RtWorld, now
-from tl_mod_quality.errors import InspectionStateError
+from tl_mod_quality.errors import InspectionStateError, PunchRuleError
 from tl_mod_quality.handlers.inspection import MSG_NEWER_NOT_ACCEPTED
+from tl_mod_quality.handlers.issue import MSG_BESIDE
 from tl_mod_quality.testing import PACKAGE, provider
 from tl_mod_route import subjects as subject_registry
 from tl_mod_route.errors import (
     MSG_BLOCKED,
+    MSG_HELD,
     MSG_ISSUE_TRAVELER,
     MSG_LINKED,
     RouteRuleError,
@@ -306,3 +308,53 @@ def test_a_route_that_no_longer_loads_does_not_stop_the_verify(
     with use_provider(DirectorySchemaProvider(bare)):
         verify(world, inspection)
     assert traveler_state(world, issue) == "In progress"
+
+
+@pytest.mark.parametrize("kind", ["ncr", "deficiency"])
+def test_an_issue_is_not_raised_against_a_gate_of_an_issue(world: RtWorld, kind: str) -> None:
+    issue = raise_issue(world, kind)
+    if kind == "ncr":
+        confirm(world, issue, "fix")
+    first = gate_of(world, issue)
+    record(world, first, "no")
+    verify(world, first)
+    second = reinspect(world, first)
+    events = world.count("events")
+    for about in (first, second):
+        with pytest.raises(PunchRuleError) as caught:
+            raise_issue(world, "car", about_id=about)
+        assert str(caught.value) == MSG_BESIDE
+    assert world.count("events") == events
+
+
+@pytest.mark.parametrize("kind", ["qsr", "deficiency", "reinspection"])
+def test_a_held_gate_is_not_passed_until_the_hold_is_lifted(world: RtWorld, kind: str) -> None:
+    issue = raise_issue(world, "qsr" if kind == "reinspection" else kind)
+    if kind != "deficiency":
+        confirm(world, issue, "fix")
+    traveler = traveler_of(world, issue)
+    gate = gate_of(world, issue)
+    if kind == "reinspection":
+        record(world, gate, "no")
+        verify(world, gate)  # a rejecting verify is free
+        gate = reinspect(world, gate)
+    record(world, gate)
+    world.call("con", "HoldStep", traveler_id=traveler, step_key="verify", reason="wait")
+    events = world.count("events")
+    with pytest.raises(RouteStateError) as caught:
+        verify(world, gate)
+    assert str(caught.value) == MSG_HELD
+    assert world.count("events") == events
+    world.call("con2", "LiftHold", traveler_id=traveler, step_key="verify", reason="ok")
+    verify(world, gate)
+    assert traveler_state(world, issue) == "Complete"
+    assert at(world, issue)[0] == "Closed"
+
+
+def test_a_rejecting_result_on_a_held_gate_is_free(world: RtWorld) -> None:
+    issue = raise_issue(world, "deficiency")
+    gate = gate_of(world, issue)
+    traveler = traveler_of(world, issue)
+    world.call("con", "HoldStep", traveler_id=traveler, step_key="verify", reason="wait")
+    record(world, gate, "no")
+    verify(world, gate)

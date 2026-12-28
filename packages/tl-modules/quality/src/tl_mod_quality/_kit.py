@@ -41,7 +41,8 @@ class RaiseIssue(KitCommand):
 
 
 class EditIssue(KitCommand):
-    """Change fields of an open issue."""
+    """Change fields of an open issue. A change that needs a step the issue was raised without is
+    refused until a controller adds the step (Reopen step)."""
 
     issue: RecordId
     expected_version: int | None = Field(default=None, ge=1)

@@ -235,9 +235,8 @@ def test_an_issue_raised_against_another_is_never_classed_above_it(world: RtWorl
         world.call("uma", "PlanInspection", title="Check", subject_id=item, point="hold").stream_id
     )
     on_inspection = raise_issue(world, about_id=inspection)
-    on_traveler = raise_issue(world, about_id=traveler_of(world, rooted))
     children: list[str] = []
-    for parent in (rooted, bare, on_inspection, on_traveler):
+    for parent in (rooted, bare, on_inspection):
         child = raise_issue(world, "car", about_id=parent)
         children += [child, raise_issue(world, "ncr", about_id=child)]  # against a child
     made = {r["id"]: r for r in world.rows("SELECT * FROM cur_quality_issue")}
@@ -371,12 +370,15 @@ _SHIPPED = FIXTURES / "packages" / "co.acme.quality-routes@1.0.0.yaml"
 
 @pytest.fixture
 def shipped(new_db: Callable[[], DbTarget], schema_dir: Path) -> Any:
-    """The shipped NCR and CAR routes (``close`` waits for no signature), their evidence taken
-    off."""
+    """The shipped NCR and CAR routes, their evidence taken off and the signature of ``close``
+    too: a signed ``close`` is confirmed only after every other step (SR1 F2), and these tests
+    hold a traveler whose ``close`` came early."""
     routes = yaml.safe_load(_SHIPPED.read_text("utf-8"))["routes"]
     for route in routes:
         for step in route["steps"]:
             step.pop("evidence", None)
+            if step["key"] == "close":
+                step.pop("sign")
     path = schema_dir / f"{PACKAGE}.yaml"
     package = yaml.safe_load(path.read_text("utf-8"))
     package["routes"] = routes

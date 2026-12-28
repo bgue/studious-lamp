@@ -123,6 +123,7 @@ _SINCE_SQL = text(
     "('Step.Confirmed', 'Step.ConfirmRefused', 'Step.Added')), "
     "(SELECT MIN(seq) FROM events WHERE stream_id = :id))"
 )
+_SEQ_SQL = text("SELECT seq FROM events WHERE event_id = :event")
 _SENT_SQL = text(
     "SELECT r.id AS id FROM cur_forms_submission s "
     "JOIN cur_forms_template t ON t.id = s.template_id "
@@ -412,6 +413,16 @@ def _answer(uow: UnitOfWork, issue: RecordRef, done: CommandResult) -> CommandRe
     return CommandResult(stream_id=issue.id, key=issue.key, version=version, events=done.events)
 
 
+def _since(ctx: _Steps, after: Sequence[str]) -> int:
+    """The evidence of a record is younger than the last signature and than the last record of
+    each step directly before it."""
+    since = int(ctx.conn.execute(_SINCE_SQL, {"id": ctx.traveler.id}).scalar_one())
+    if before := [f for f in ctx.facts if f.step_key in after]:
+        last = max(before, key=lambda f: f.version).event_id
+        since = max(since, int(ctx.conn.execute(_SEQ_SQL, {"event": last}).scalar_one()))
+    return since
+
+
 def _evidence(
     uow: UnitOfWork, ctx: _Steps, issue: RecordRef, key: str, scope: str
 ) -> StepEvidence | None:
@@ -422,7 +433,7 @@ def _evidence(
         return None
     needed = step.evidence
     conn = uow.conn()
-    since = conn.execute(_SINCE_SQL, {"id": ctx.traveler.id}).scalar_one()
+    since = _since(ctx, step.after)
     audience = evidence_audience(conn, ctx.traveler.id)
     sent = conn.execute(
         _SENT_SQL,

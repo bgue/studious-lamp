@@ -155,3 +155,28 @@ def test_the_same_record_sent_twice_records_one_step(
     finally:
         client.close()
         harness.close()
+
+
+def test_an_issue_is_not_raised_against_the_traveler_of_another(
+    world: RtWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TL_SCHEMA_DIR", raising=False)
+    ncr = {"issue_type": "ncr", "title": "Cracked", "severity": "minor"}
+    issue = str(world.call("uma", "RaiseIssue", **ncr).stream_id)
+    sql = "SELECT traveler_id FROM cur_quality_issue WHERE id = :i"
+    root = tmp_path / "http"
+    root.mkdir()
+    harness = Harness.build(root, target=world.db)
+    token = sessions.sign_in(harness.backend, username="uma", password=PASSWORD)[1]
+    client = TestClient(harness.app, raise_server_exceptions=False)
+    client.headers["Authorization"] = f"Bearer {token}"
+    try:
+        events = world.count("events")
+        body = {"scope": "project:P123", **ncr, "about_id": world.scalar(sql, i=issue)}
+        said = client.post("/commands/RaiseIssue", json=body)
+        assert said.status_code == 422, said.text
+        assert "raise it against the issue itself" in said.text
+        assert world.count("events") == events
+    finally:
+        client.close()
+        harness.close()

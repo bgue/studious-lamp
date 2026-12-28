@@ -100,6 +100,17 @@ def test_a_proposal_raises_nothing_until_a_person_accepts_it(rig: Rig) -> None:
     assert (car["raised_by"], car["owner_ref"]) == ("user:uma", None)
 
 
+def test_a_proposal_about_the_traveler_of_an_issue_is_refused(rig: Rig) -> None:
+    ncr = str(
+        rig.world.call(
+            "uma", "RaiseIssue", issue_type="ncr", title="Crack", severity="minor"
+        ).stream_id
+    )
+    traveler = str(rig.issues()[0]["traveler_id"])
+    assert "raise it against the issue itself" in rig.refusal(about_key=rig.key(traveler))
+    assert [i["id"] for i in rig.issues()] == [ncr]
+
+
 def test_an_unknown_and_a_hidden_about_key_answer_one_text(rig: Rig) -> None:
     rig.world.person("dora", ("user", "document_controller"))
     secret = rig.world.hidden_record()
