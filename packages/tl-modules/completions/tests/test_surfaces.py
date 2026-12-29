@@ -33,10 +33,16 @@ def test_the_traveler_web_pages_show_a_system_subject(
         harness.close()
 
 
-def test_the_traveler_command_line_shows_a_system_subject(world: CompletionsWorld) -> None:
+def test_the_traveler_command_line_shows_a_system_subject(
+    world: CompletionsWorld, tmp_path: Path
+) -> None:
     traveler = world.traveler_of(world.subsystem(world.system(), key="SS-42"))
     key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=traveler))
-    args = ["--db", str(world.db), "traveler", "show", key, "--project", "P123"]
-    shown = CliRunner().invoke(app, [*args, "--actor", "user:uma"])
+    env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp_path / "session.json")}
+    runner, db = CliRunner(), ["--db", str(world.db)]
+    signed = runner.invoke(app, [*db, "login", "uma", "--password-stdin"], input=PASSWORD, env=env)
+    assert signed.exit_code == 0, signed.output
+    args = [*db, "traveler", "show", key, "--project", "P123", "--actor", "user:uma"]
+    shown = runner.invoke(app, args, env=env)
     assert shown.exit_code == 0, shown.output
     assert "SS-42" in shown.output
