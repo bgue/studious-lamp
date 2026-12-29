@@ -15,6 +15,7 @@ imports:
   - ../../core/annotations
   - ../../core/record
   - ../../core/events
+  - instrument
   - issue
   - punch_item
   - checklist
@@ -24,6 +25,144 @@ annotations:
   tl:module: quality
 
 classes:
+  InstrumentRegisteredPayload:
+    is_a: EventPayload
+    description: >-
+      An instrument was registered. Stream type `quality.Instrument`.
+    annotations:
+      tl:event_type: Instrument.Registered
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The instrument."
+        required: true
+      serial:
+        description: "Serial number."
+        required: true
+      instrument_kind:
+        description: "What it is."
+        required: true
+      range_text:
+        description: "Measuring range, or null."
+      owner:
+        description: "Owner, or null."
+      interval_days:
+        range: integer
+        description: "Days between calibrations."
+        required: true
+    examples:
+      - value: "{\"instrument_kind\": \"Torque wrench\", \"interval_days\": 365, \"owner\": \"Acme\", \"range_text\": \"20 to 100 Nm\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"serial\": \"TW-100\"}"
+  InstrumentEditedPayload:
+    is_a: EventPayload
+    description: >-
+      Fields of an instrument changed; null keeps the stored value. Stream type `quality.Instrument`.
+    annotations:
+      tl:event_type: Instrument.Edited
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The instrument."
+        required: true
+      serial:
+        description: "Serial number, or null."
+      instrument_kind:
+        description: "What it is, or null."
+      range_text:
+        description: "Measuring range, or null."
+      owner:
+        description: "Owner, or null."
+      interval_days:
+        range: integer
+        description: "Days between calibrations, or null."
+    examples:
+      - value: "{\"instrument_kind\": null, \"interval_days\": 180, \"owner\": \"Acme\", \"range_text\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"serial\": null}"
+  InstrumentCalibratedPayload:
+    is_a: EventPayload
+    description: >-
+      An instrument was calibrated. Stream type `quality.Instrument`.
+    annotations:
+      tl:event_type: Instrument.Calibrated
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The instrument."
+        required: true
+      calibrated_on:
+        description: "YYYY-MM-DD."
+        required: true
+      lab:
+        description: "Who calibrated it."
+        required: true
+      due_on:
+        description: "YYYY-MM-DD the next calibration is due."
+        required: true
+      certificate_no:
+        description: "Certificate number, or null."
+      corrects_last:
+        range: boolean
+        description: "Replaces the last calibration."
+      note:
+        description: "Note, or null."
+      certificate_file_id:
+        description: "The certificate file, or null."
+      certificate_name:
+        description: "Its file name, or null."
+      at:
+        range: datetime
+        description: "Site midnight of the day, in UTC."
+        required: true
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"at\": \"2026-12-01T00:00:00Z\", \"calibrated_on\": \"2026-12-01\", \"certificate_file_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P4\", \"certificate_name\": \"cert.pdf\", \"certificate_no\": \"C-7\", \"corrects_last\": null, \"due_on\": \"2027-12-01\", \"lab\": \"Metrology Ltd\", \"note\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  InstrumentCalibrationFailedPayload:
+    is_a: EventPayload
+    description: >-
+      An instrument failed calibration. Stream type `quality.Instrument`.
+    annotations:
+      tl:event_type: Instrument.CalibrationFailed
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The instrument."
+        required: true
+      failed_on:
+        description: "YYYY-MM-DD."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      certificate_file_id:
+        description: "The certificate file, or null."
+      certificate_name:
+        description: "Its file name, or null."
+      at:
+        range: datetime
+        description: "Site midnight of the day, in UTC."
+        required: true
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"at\": \"2026-12-05T00:00:00Z\", \"certificate_file_id\": null, \"certificate_name\": null, \"failed_on\": \"2026-12-05\", \"reason\": \"Out of tolerance\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  InstrumentRetiredPayload:
+    is_a: EventPayload
+    description: >-
+      An instrument was retired. Stream type `quality.Instrument`.
+    annotations:
+      tl:event_type: Instrument.Retired
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The instrument."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      retired_on:
+        description: "YYYY-MM-DD."
+        required: true
+    examples:
+      - value: "{\"reason\": \"Broken\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"retired_on\": \"2026-12-09\"}"
   IssueRaisedPayload:
     is_a: EventPayload
     description: >-

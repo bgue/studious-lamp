@@ -206,14 +206,14 @@ def test_the_command_line_reads_the_register_without_it(
         return done.exit_code, done.output
 
     shown_key, unseen_key = pair.told(pair.shown)[2], pair.told(pair.unseen)[2]
-    for argv in (("list", "--all-columns"), ("open", "--json"), ("export",)):
+    for argv in (("list-issues", "--all-columns"), ("open-issues", "--json"), ("export-issues",)):
         code, said = run(*argv)
         assert code == 0, said
         pair.check(said, shown_key)
-    code, said = run("show", shown_key)
+    code, said = run("show-issues", shown_key)
     assert code == 0 and "Shownissue" in said, said
     missing_key = "P123-NCR-9999"
-    hidden_code, hidden = run("show", unseen_key)
-    code, missing = run("show", missing_key)
+    hidden_code, hidden = run("show-issues", unseen_key)
+    code, missing = run("show-issues", missing_key)
     assert hidden_code == code != 0
     assert hidden.replace(unseen_key, "X") == missing.replace(missing_key, "X")

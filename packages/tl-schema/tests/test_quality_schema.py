@@ -398,7 +398,11 @@ def test_nine_new_events_with_their_payload_fields() -> None:
         "Issue.Edited": "IssueEditedPayload",
         "Issue.Voided": "IssueVoidedPayload",
     }
-    assert found == {**{e: c for e, (c, _) in INSP_EVENTS.items()}, **issue}
+    instrument = {  # P2-QUAL-U4a
+        f"Instrument.{verb}": f"Instrument{verb}Payload"
+        for verb in ("Registered", "Edited", "Calibrated", "CalibrationFailed", "Retired")
+    }
+    assert found == {**{e: c for e, (c, _) in INSP_EVENTS.items()}, **issue, **instrument}
     for cls_name, fields in INSP_EVENTS.values():
         slots = {s.name: s for s in view.class_induced_slots(cls_name)}
         assert set(slots) - {"record_id", "feed_policy", "at"} == fields, cls_name
@@ -427,6 +431,17 @@ def test_new_events_valid_time_and_json_tags() -> None:
 def _moves(file: str) -> tuple[Any, set[tuple[str, str]]]:
     definition = load_workflow(FIXTURES / "workflows" / file)
     return definition, {(s, t.to) for t in definition.transitions for s in t.from_states}
+
+
+def test_instrument_workflow() -> None:
+    definition, moves = _moves("quality-instrument.yaml")
+    assert (definition.record_type, definition.initial_state) == ("quality.Instrument", "Active")
+    assert moves == {
+        ("Active", "Failed"),
+        ("Failed", "Active"),
+        ("Active", "Retired"),
+        ("Failed", "Retired"),
+    }
 
 
 def test_checklist_workflow() -> None:
@@ -462,7 +477,8 @@ def test_inspection_workflow() -> None:
 
 
 @pytest.mark.parametrize(
-    ("type_code", "record_type"), [("CHK", "quality.Checklist"), ("INS", "quality.Inspection")]
+    ("type_code", "record_type"),
+    [("CHK", "quality.Checklist"), ("INS", "quality.Inspection"), ("INST", "quality.Instrument")],
 )
 def test_new_numbering_patterns_allocate(type_code: str, record_type: str) -> None:
     patterns = load_numbering(FIXTURES / "numbering" / "patterns.yaml")
@@ -492,8 +508,10 @@ def test_six_new_access_words_and_the_punch_words_unchanged() -> None:
     issue = {"quality.issue.raise": "user", "quality.issue.edit": "user"}  # P2-QUAL-U1a
     issue["quality.issue.void"] = "controller"  # P2-QUAL-Q3a
     signs = {"quality.ncr.disposition": "controller", "quality.issue.close": "controller"}  # Q1
-    assert quality == {**WORDS, **INSP_WORDS, **issue, **signs}
-    assert len(quality) == 18
+    instrument = {"quality.instrument.edit": "user"}  # P2-QUAL-U4a
+    instrument |= {f"quality.instrument.{w}": "controller" for w in ("calibrate", "fail")}
+    assert quality == {**WORDS, **INSP_WORDS, **issue, **signs, **instrument}
+    assert len(quality) == 21
     for word, table in INSP_WORDS.items():
         assert table_word(word) == table
 

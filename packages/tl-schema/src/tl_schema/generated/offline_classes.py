@@ -68,6 +68,7 @@ OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "qr.ScanCode": "none",
     "quality.Checklist": "none",
     "quality.Inspection": "draft_only",
+    "quality.Instrument": "none",
     "quality.Issue": "draft_only",
     "quality.PunchItem": "draft_only",
     "requisitions.GeneralRequisition": "draft_only",

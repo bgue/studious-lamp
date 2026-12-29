@@ -1,4 +1,5 @@
-"""The kit conformance suite over the issue (``quality/kit.yaml``), and its one link."""
+"""The kit conformance suite over the issue and the instrument (``quality/kit.yaml``), and the
+issue's one link."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import pytest
 from tl_adapters.db import DbTarget
 from tl_core.confidentiality import subject_links
 from tl_mod_quality.errors import PunchStateError
-from tl_mod_quality.testing import CASE, provider
+from tl_mod_quality.testing import CASE, INSTRUMENT_CASE, provider
 from tl_testkit.kit import conformance
 from tl_testkit.kit.conformance import check, kit_tests
 
@@ -21,7 +22,7 @@ def test_routes(tmp_path: Path) -> Iterator[None]:
         yield
 
 
-TestConformance = kit_tests(CASE)
+TestConformance = kit_tests(CASE, INSTRUMENT_CASE)
 
 
 def test_the_issue_declares_its_link_once() -> None:
@@ -41,4 +42,4 @@ def test_an_offered_act_that_always_refuses_fails_a_record_without_states(
 
     monkeypatch.setattr(conformance._Suite, "act", act)
     with pytest.raises(AssertionError, match="rule offers: .* is offered to .* then refused"):
-        check(CASE, "offers", new_db())
+        check(CASE, "offers", new_db(), partial=True)

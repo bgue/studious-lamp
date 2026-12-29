@@ -1,5 +1,6 @@
-# The declared part of the quality module (ADR-0046), beside its hand-written code: the Issue record (ADR-0050).
-# The register `issues` (P2-QUAL Q2) is read by kit surfaces only. Both commands are custom (handlers/issue.py);
+# The declared part of the quality module (ADR-0046), beside its hand-written code: the Issue and Instrument records
+# (ADR-0050); the instrument's rules are handlers/instrument.py.
+# The register `issues` (P2-QUAL Q2) is read by kit surfaces only. Its commands are custom (handlers/issue.py);
 # an issue has no workflow: what it offers is `actions.issue_actions`, its generic commands are in module.py.
 kit: 1
 module: quality
@@ -51,8 +52,78 @@ records:
         drop: [about_key, severity, stage, issue_type]
         where: [{issue_status: Open}]
         order: [due_on, key]
+  Instrument:
+    noun: instrument
+    plural: instruments
+    slug: instruments
+    view_word: quality.view
+    hidden: {open: "an instrument is company plant: serial, kind and dates, no project text"}
+    closed: [Retired]
+    while_open: [AddLink, AttachFile, link_life]
+    columns:
+      key: {label: Number}
+      title: {label: Name}
+      instrument_kind: {label: Kind}
+      serial: {label: Serial}
+      state: {label: State}
+      calibrated_on: {label: Calibrated}
+      due_on: {label: Due}
+      failed_on: {label: Failed}
+      range_text: {label: Range}
+      owner: {label: Owner}
+      interval_days: {label: Interval (days)}
+      retired_on: {label: Retired}
+    filters:
+      state: choice
+      instrument_kind: choice
+      overdue:
+        label: Overdue
+        when: [{state: Active}, {due_on: {lt: today}}]
+      never:
+        label: Never calibrated
+        when: [{state: Active}, {due_on: {null: true}}]
+    lists:
+      all:
+        label: Instruments
+        columns: [key, title, instrument_kind, serial, state, due_on]
+        drop: [instrument_kind, serial]
+        order: [key]
+      due:
+        label: Due or overdue
+        columns: [key, title, instrument_kind, serial, state, due_on]
+        drop: [instrument_kind, serial]
+        where: [{state: Active}, {due_on: {lte: today}}]
+        order: [due_on, key]
+    children:
+      history:
+        label: History
+        table: cur_quality_calibration
+        by: instrument_id
+        columns:
+          entry: Entry
+          on_date: Date
+          due_on: Due
+          lab: Lab
+          certificate_no: Certificate number
+          certificate_name: Certificate
+          replaced: Replaced
+        order: [seq]
 
 events:
+  Instrument.Registered:
+    insert: Instrument
+  Instrument.Edited:
+    update: Instrument
+    keep_if_null: [serial, instrument_kind, range_text, owner, interval_days]
+  Instrument.Calibrated:
+    custom: true
+    tables: [cur_quality_instrument, cur_quality_calibration]
+  Instrument.CalibrationFailed:
+    custom: true
+    tables: [cur_quality_instrument, cur_quality_calibration]
+  Instrument.Retired:
+    update: Instrument
+    unused: [reason]
   Issue.Raised:
     insert: Issue
     set:
@@ -184,3 +255,82 @@ commands:
       step: {label: Step, max: 64, help: "the step key, as the offer lists it; it is never guessed"}
       traveler_version: {label: Traveler version, kind: int, help: the version that what you read was at}
       reason: {label: Reason, max: 300, required: true}
+  RegisterInstrument:
+    create: Instrument
+    word: quality.instrument.edit
+    label: Register an instrument
+    doc: |-
+      Register a measuring instrument. It is never calibrated until one is recorded.
+    inputs:
+      title: {label: Name, max: 200, required: true}
+      serial: {label: Serial, required: true}
+      instrument_kind: {label: Kind, required: true}
+      interval_days: {label: Interval (days), required: true}
+      range_text: {label: Range}
+      owner: {label: Owner}
+    hooks: [check]
+    event: Instrument.Registered
+  EditInstrument:
+    act: Instrument
+    from: [Active, Failed]
+    word: quality.instrument.edit
+    label: Edit
+    doc: |-
+      Change fields of an instrument. A field left empty keeps its value; a new
+      interval applies from the next calibration.
+    inputs:
+      serial: {label: Serial}
+      instrument_kind: {label: Kind}
+      range_text: {label: Range}
+      owner: {label: Owner}
+      interval_days: {label: Interval (days)}
+    hooks: [check]
+    event: Instrument.Edited
+  RecordCalibration:
+    act: Instrument
+    from: [Active, Failed]
+    move: {Failed: recalibrate}
+    word: quality.instrument.calibrate
+    label: Record calibration
+    doc: |-
+      Record a calibration with its certificate: the newest PDF or image attached
+      since the last entry. Read its name, then pass its id.
+    inputs:
+      calibrated_on: {label: Calibrated on, required: true}
+      lab: {label: Lab, max: 120, required: true}
+      due_on: {label: Due, help: "empty: the date plus the interval; it may only be sooner"}
+      certificate_no: {label: Certificate number, max: 64}
+      corrects_last: {label: Corrects the last calibration}
+      note: {label: Note, max: 300}
+      certificate: {label: Certificate file, max: 40, help: "the file id, as the offer or the refusal gives it"}
+    hooks: [prepare]
+    computed: [due_on, certificate_file_id, certificate_name, at]
+    event: Instrument.Calibrated
+  FailCalibration:
+    act: Instrument
+    move: fail
+    word: quality.instrument.fail
+    label: Fail calibration
+    confirm: Record a failed calibration? It is Failed until calibrated again.
+    doc: |-
+      Record a failed calibration. A certificate attached since the last entry is
+      kept with it when its id is passed.
+    inputs:
+      failed_on: {label: Failed on, required: true}
+      reason: {label: Reason, max: 300, required: true}
+      certificate: {label: Certificate file, max: 40, help: "the file id, as the offer lists it"}
+    hooks: [prepare]
+    computed: [certificate_file_id, certificate_name, at]
+    event: Instrument.CalibrationFailed
+  RetireInstrument:
+    act: Instrument
+    move: retire
+    word: quality.instrument.fail
+    label: Retire
+    doc: |-
+      Retire an instrument. It takes no further change.
+    inputs:
+      reason: {label: Reason, max: 300, required: true}
+    hooks: [prepare]
+    computed: [retired_on]
+    event: Instrument.Retired

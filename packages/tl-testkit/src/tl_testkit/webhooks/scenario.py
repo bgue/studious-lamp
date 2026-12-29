@@ -504,6 +504,17 @@ MODULE_STREAMS = (
     # quality (P2-QUAL-U1a, Q3a): the issue, raised, edited and voided. Last, so no earlier stream
     # id moves
     ("quality.Issue", "Issue.Raised", ("Issue.Edited", "Issue.Voided")),
+    # quality (P2-QUAL-U4a): an instrument through its life
+    (
+        "quality.Instrument",
+        "Instrument.Registered",
+        (
+            "Instrument.Edited",
+            "Instrument.Calibrated",
+            "Instrument.CalibrationFailed",
+            "Instrument.Retired",
+        ),
+    ),
 )
 
 

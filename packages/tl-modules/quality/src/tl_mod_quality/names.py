@@ -12,7 +12,18 @@ CHECKLIST: Final = "quality.Checklist"
 INSPECTION: Final = "quality.Inspection"
 #: A quality issue (ADR-0050): declared in ``kit.yaml``, its life is a route traveler on it.
 ISSUE: Final = "quality.Issue"
-RECORD_TYPES: Final = frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE})
+#: A measuring instrument (ADR-0050 d6 to d8), declared in ``kit.yaml``.
+INSTRUMENT: Final = "quality.Instrument"
+RECORD_TYPES: Final = frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE, INSTRUMENT})
+
+INSTRUMENT_TABLE: Final = "cur_quality_instrument"
+CALIBRATION_TABLE: Final = "cur_quality_calibration"
+INSTRUMENT_CALIBRATED: Final = "Instrument.Calibrated"
+INSTRUMENT_FAILED: Final = "Instrument.CalibrationFailed"
+#: Instrument states (``Retired`` is shared with the checklist) and history entry kinds.
+ACTIVE: Final = "Active"
+CALIBRATION: Final = "calibration"
+FAILURE: Final = "failure"
 
 ISSUE_TABLE: Final = "cur_quality_issue"
 ISSUE_RAISED: Final = "Issue.Raised"

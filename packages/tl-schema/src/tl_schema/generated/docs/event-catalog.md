@@ -147,6 +147,11 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Inspection.ResultRecorded`](#inspectionresultrecorded) | `tl.core.Inspection.ResultRecorded.v1` | The result of an inspection was recorded. |
 | [`Inspection.Scheduled`](#inspectionscheduled) | `tl.core.Inspection.Scheduled.v1` | An inspection was scheduled or rescheduled. |
 | [`Inspection.Verified`](#inspectionverified) | `tl.core.Inspection.Verified.v1` | A recorded inspection was verified by a controller. |
+| [`Instrument.Calibrated`](#instrumentcalibrated) | `tl.core.Instrument.Calibrated.v1` | An instrument was calibrated. |
+| [`Instrument.CalibrationFailed`](#instrumentcalibrationfailed) | `tl.core.Instrument.CalibrationFailed.v1` | An instrument failed calibration. |
+| [`Instrument.Edited`](#instrumentedited) | `tl.core.Instrument.Edited.v1` | Fields of an instrument changed; null keeps the stored value. |
+| [`Instrument.Registered`](#instrumentregistered) | `tl.core.Instrument.Registered.v1` | An instrument was registered. |
+| [`Instrument.Retired`](#instrumentretired) | `tl.core.Instrument.Retired.v1` | An instrument was retired. |
 | [`IntakeCode.Issued`](#intakecodeissued) | `tl.core.IntakeCode.Issued.v1` | An intake code was issued. |
 | [`IntakeCode.Revoked`](#intakecoderevoked) | `tl.core.IntakeCode.Revoked.v1` | An intake code was revoked. |
 | [`IntakeItem.Accepted`](#intakeitemaccepted) | `tl.core.IntakeItem.Accepted.v1` | An intake item was accepted as a command the template names. |
@@ -8518,6 +8523,298 @@ A recorded inspection was verified by a controller. Stream type `quality.Inspect
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Inspection.Verified.v1"
+}
+```
+
+## Instrument.Calibrated
+
+An instrument was calibrated. Stream type `quality.Instrument`.
+
+- CloudEvents type: `tl.core.Instrument.Calibrated.v1`
+- Ledger payload class: `InstrumentCalibratedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | Site midnight of the day, in UTC. |
+| `calibrated_on` | string | yes | YYYY-MM-DD. |
+| `certificate_file_id` | string or null | no | The certificate file, or null. |
+| `certificate_name` | string or null | no | Its file name, or null. |
+| `certificate_no` | string or null | no | Certificate number, or null. |
+| `corrects_last` | boolean or null | no | Replaces the last calibration. |
+| `due_on` | string | yes | YYYY-MM-DD the next calibration is due. |
+| `lab` | string | yes | Who calibrated it. |
+| `note` | string or null | no | Note, or null. |
+| `record_id` | string | yes | The instrument. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-01T00:00:00Z",
+      "calibrated_on": "2026-12-01",
+      "certificate_file_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P4",
+      "certificate_name": "cert.pdf",
+      "certificate_no": "C-7",
+      "corrects_last": null,
+      "due_on": "2027-12-01",
+      "lab": "Metrology Ltd",
+      "note": null,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Instrument.Calibrated/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Instrument.Calibrated.v1"
+}
+```
+
+## Instrument.CalibrationFailed
+
+An instrument failed calibration. Stream type `quality.Instrument`.
+
+- CloudEvents type: `tl.core.Instrument.CalibrationFailed.v1`
+- Ledger payload class: `InstrumentCalibrationFailedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | Site midnight of the day, in UTC. |
+| `certificate_file_id` | string or null | no | The certificate file, or null. |
+| `certificate_name` | string or null | no | Its file name, or null. |
+| `failed_on` | string | yes | YYYY-MM-DD. |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The instrument. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-05T00:00:00Z",
+      "certificate_file_id": null,
+      "certificate_name": null,
+      "failed_on": "2026-12-05",
+      "reason": "Out of tolerance",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Instrument.CalibrationFailed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Instrument.CalibrationFailed.v1"
+}
+```
+
+## Instrument.Edited
+
+Fields of an instrument changed; null keeps the stored value. Stream type `quality.Instrument`.
+
+- CloudEvents type: `tl.core.Instrument.Edited.v1`
+- Ledger payload class: `InstrumentEditedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `instrument_kind` | string or null | no | What it is, or null. |
+| `interval_days` | integer or null | no | Days between calibrations, or null. |
+| `owner` | string or null | no | Owner, or null. |
+| `range_text` | string or null | no | Measuring range, or null. |
+| `record_id` | string | yes | The instrument. |
+| `serial` | string or null | no | Serial number, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "instrument_kind": null,
+      "interval_days": 180,
+      "owner": "Acme",
+      "range_text": null,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "serial": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Instrument.Edited/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Instrument.Edited.v1"
+}
+```
+
+## Instrument.Registered
+
+An instrument was registered. Stream type `quality.Instrument`.
+
+- CloudEvents type: `tl.core.Instrument.Registered.v1`
+- Ledger payload class: `InstrumentRegisteredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `instrument_kind` | string | yes | What it is. |
+| `interval_days` | integer | yes | Days between calibrations. |
+| `owner` | string or null | no | Owner, or null. |
+| `range_text` | string or null | no | Measuring range, or null. |
+| `record_id` | string | yes | The instrument. |
+| `serial` | string | yes | Serial number. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "instrument_kind": "Torque wrench",
+      "interval_days": 365,
+      "owner": "Acme",
+      "range_text": "20 to 100 Nm",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "serial": "TW-100"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Instrument.Registered/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Instrument.Registered.v1"
+}
+```
+
+## Instrument.Retired
+
+An instrument was retired. Stream type `quality.Instrument`.
+
+- CloudEvents type: `tl.core.Instrument.Retired.v1`
+- Ledger payload class: `InstrumentRetiredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The instrument. |
+| `retired_on` | string | yes | YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "reason": "Broken",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "retired_on": "2026-12-09"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Instrument.Retired/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Instrument.Retired.v1"
 }
 ```
 

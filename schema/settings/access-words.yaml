@@ -58,6 +58,10 @@ words:
   quality.issue.raise: user
   quality.issue.edit: user
   quality.issue.void: controller
+  # quality: instruments (ADR-0050 decision 7)
+  quality.instrument.edit: user
+  quality.instrument.calibrate: controller
+  quality.instrument.fail: controller
   # the sign words of issue route steps (ADR-0051 d3): a route step names one, no command does
   quality.ncr.disposition: controller
   quality.issue.close: controller

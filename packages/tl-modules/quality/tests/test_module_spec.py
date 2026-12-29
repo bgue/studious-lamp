@@ -14,7 +14,7 @@ from tl_core.projection.record import RecordProjector
 from tl_mod_quality import MODULE
 from tl_mod_quality.module import (
     INSP_COMMANDS,
-    ISSUE_COMMANDS,
+    KIT_COMMANDS,
     PUNCH_COMMANDS,
     QUALITY_COMMANDS,
     projectors,
@@ -23,6 +23,7 @@ from tl_mod_quality.module import (
 from tl_mod_quality.names import (
     CHECKLIST,
     INSPECTION,
+    INSTRUMENT,
     ISSUE,
     PUNCH_EVENTS,
     PUNCH_ITEM,
@@ -41,12 +42,14 @@ BASE = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 STREAM = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
 
 
-def test_spec_loads_with_four_record_types_and_four_projectors() -> None:
+def test_spec_loads_with_five_record_types_and_four_projectors() -> None:
     built = spec()
     assert isinstance(built, ModuleSpec)
     assert built.name == MODULE == "quality"
     assert (
-        built.record_types == frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE}) == RECORD_TYPES
+        built.record_types
+        == frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE, INSTRUMENT})
+        == RECORD_TYPES
     )
     kinds = [PunchItemProjector, ChecklistProjector, InspectionProjector, IssueProjector]
     assert [type(p) for p in built.projectors()] == kinds
@@ -58,14 +61,14 @@ def test_the_punch_commands_and_words_are_as_before() -> None:
     assert len(PUNCH_COMMANDS) == 6
     assert RAISE == "quality.punch.raise"
     assert {c.model.__name__ for c in PUNCH_COMMANDS} <= set(built.command_words)
-    assert set(built.generic_commands) == {PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE}
-    assert set(built.actions) == {PUNCH_ITEM, INSPECTION, ISSUE}  # P2-UX1-H1, P2-QUAL Q2
+    assert set(built.generic_commands) == {PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE, INSTRUMENT}
+    assert set(built.actions) == {PUNCH_ITEM, INSPECTION, ISSUE, INSTRUMENT}
 
 
-def test_the_hook_table_is_punch_then_inspections_then_those_of_issues() -> None:
+def test_the_hook_table_is_punch_then_inspections_then_those_of_the_kit_records() -> None:
     built = spec()
-    assert QUALITY_COMMANDS == (*PUNCH_COMMANDS, *INSP_COMMANDS, *ISSUE_COMMANDS)
-    assert (len(PUNCH_COMMANDS), len(INSP_COMMANDS), len(QUALITY_COMMANDS)) == (6, 11, 25)
+    assert QUALITY_COMMANDS == (*PUNCH_COMMANDS, *INSP_COMMANDS, *KIT_COMMANDS)
+    assert (len(PUNCH_COMMANDS), len(INSP_COMMANDS), len(QUALITY_COMMANDS)) == (6, 11, 30)
     assert built.commands == "tl_mod_quality.module:QUALITY_COMMANDS"
     assert dict(built.command_words) == {c.model.__name__: c.access for c in QUALITY_COMMANDS}
     assert len(built.command_words) == len(QUALITY_COMMANDS)

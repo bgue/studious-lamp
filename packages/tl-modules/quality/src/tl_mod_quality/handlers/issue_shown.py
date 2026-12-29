@@ -91,7 +91,7 @@ def _rows(value: Any) -> list[dict[str, Any]]:
     return [item for item in parsed or [] if isinstance(item, dict)]
 
 
-def _quoted(typed: str) -> str:
+def quoted(typed: str) -> str:
     """Text a person typed, between double quotes that it cannot close."""
     return '"' + typed.replace('"', "'") + '"'
 
@@ -101,7 +101,7 @@ def _value(conn: Connection, kind: object, value: Any) -> str | None:
     if value is None or not plain(str(value)):
         return NOT_ANSWERED
     if kind == "text":
-        return _quoted(str(value))
+        return quoted(str(value))
     many = value if isinstance(value, list) else [value]
     if kind == "multi":
         return ", ".join(map(str, many)) or "none"
@@ -134,12 +134,12 @@ def _result(
         said.append(
             f"{field.get('text')}: {value}"
             + (" (fails)" if field.get("id") in failed else "")
-            + (f" ({_quoted(note)})" if plain(note) else "")
+            + (f" ({quoted(note)})" if plain(note) else "")
         )
     return "; ".join(said)
 
 
-def _name(conn: Connection, actor: str) -> str:
+def name_of(conn: Connection, actor: str) -> str:
     account = find_account(conn, username=actor.partition(":")[2])
     return actor if account is None else account.display_name
 
@@ -158,9 +158,9 @@ def _form_line(conn: Connection, submission_id: str) -> str | None:
     result = _result(conn, _rows(form.answers), _rows(form.fields))
     if result is None:
         return None
-    by = f"by {_name(conn, str(form.author))}"
+    by = f"by {name_of(conn, str(form.author))}"
     if form.source is not None:  # an agent once sent it (``proposals.source_for``: ``mcp:<id>``)
-        by += f", proposed by {_name(conn, 'agent:' + str(form.source).removeprefix('mcp:'))}"
+        by += f", proposed by {name_of(conn, 'agent:' + str(form.source).removeprefix('mcp:'))}"
     return f"form {form.key} ({form.status}, {by}): {result}"
 
 
@@ -173,7 +173,7 @@ def shown(
     readable = True
     for fact in attempt_facts(facts, key, view_of(views, key).attempt):
         said = (
-            f"{listed(route, key)}: recorded by {_name(conn, fact.recorded_by)} at {fact.done_at}"
+            f"{listed(route, key)}: recorded by {name_of(conn, fact.recorded_by)} at {fact.done_at}"
         )
         lines.append(said + ("" if fact.quantity is None else f", quantity {fact.quantity}"))
         hidden = False
