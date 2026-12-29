@@ -22,8 +22,7 @@ About 140 added production lines.
 | `just pins` | exit 0, 252 passed |
 | `dev/demos/P2-QUAL.sh` | exit 0, clauses 1 to 9, sqlite and postgres |
 
-Not run: tl-core, tl-cli, tl-tui, tl-web, tl-mcp, services (the full suite runs on GitHub).
-Each fix fails without it: the new tests on the round 1 code, 19 failed (F2 to F9); F1 passes on SQLite and fails on
+Not run: tl-core, tl-cli, tl-tui, tl-web, tl-mcp, services (the full suite runs on GitHub). Each fix fails without it: the new tests on the round 1 code, 19 failed (F2 to F9); F1 passes on SQLite and fails on
 Postgres with `LOWER(:serial)` put back; F10 fails with the failure's `at` set to now; F7 with the raw name.
 Mutants: sentinel (no `due_on` written) killed; 4/4 killed: a failure closes the eligible window; `expected_version`
 not required; rejected file kept; correction bounded by the instrument's interval.
@@ -57,6 +56,4 @@ projection in `handlers/instrument.py`, offers that show and carry the certifica
 ## Would change, not refreshed
 Event schema baseline: five `Instrument.*` v1 (`just compat-update`). TUI snapshot
 `tests/__snapshots__/test_snapshots_links/test_command_palette.raw` (one entry). The permission snapshot is in.
-
-## Open
-- Candidate learning: a second register in a module renames that module's read verbs.
+Candidate learning: a second register in a module renames that module's read verbs.
