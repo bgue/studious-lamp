@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import json
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from tl_core.files.service import CompleteUpload, FileService, RegisterUpload
 from tl_core.kit import reads, registry
 from tl_core.kit.common import due_day
 from tl_core.kit.errors import KitStateError
+from tl_core.ledger import NewEvent
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_core.util import new_ulid
 from tl_mod_quality.handlers import instrument as rules
@@ -94,6 +96,30 @@ def record(world: KitWorld, instrument: str, **fields: Any) -> Any:
     return world.call("RecordCalibration", instrument=instrument, **fields)
 
 
+def correct(world: KitWorld, instrument: str, **fields: Any) -> Any:
+    """A correction of the last calibration, at the version its author read."""
+    sql = "SELECT version FROM cur_core_record WHERE id = :i"
+    fields = {"expected_version": int(str(world.scalar(sql, i=instrument))), "note": "x", **fields}
+    return record(world, instrument, corrects_last=True, **fields)
+
+
+def reject(world: KitWorld, file_id: str) -> None:
+    """A later scan rejects the file."""
+    version = world.scalar("SELECT version FROM cur_files WHERE file_id = :f", f=file_id)
+    payload = {"file_id": file_id, "status": "rejected", "reason": "malware", "report": {}}
+    with open_uow(world.db) as uow:
+        uow.append(
+            stream_id=file_id,
+            stream_type="core.File",
+            scope=SCOPE,
+            expected_version=int(str(version)),
+            events=[NewEvent(event_type="File.Rejected", payload=payload)],
+            actor="svc:scanner",
+            source="test",
+            correlation_id=new_ulid(),
+        )
+
+
 def fail(world: KitWorld, instrument: str, **fields: Any) -> Any:
     fields = {"failed_on": day(world), "reason": "Out of tolerance", **fields}
     return world.call("FailCalibration", instrument=instrument, **fields)
@@ -130,6 +156,11 @@ def offers(world: KitWorld, instrument: str, who: str = LEAD) -> dict[str, Actio
                 holds=lambda level: who == LEAD or level == "user",
             )
     return {offer.command: offer for offer in found.actions}
+
+
+def payload(world: KitWorld, sql: str, instrument: str) -> dict[str, Any]:
+    found = world.scalar(sql, i=instrument)
+    return json.loads(found) if isinstance(found, str) else dict(found)  # type: ignore[arg-type]
 
 
 def listed(world: KitWorld, name: str, filters: dict[str, str] | None = None) -> set[str]:
@@ -171,6 +202,11 @@ def test_a_serial_is_one_instrument_of_a_project_until_it_is_retired(world: KitW
         register(world, "TW-9")
     world.call("RetireInstrument", instrument=first, reason="Broken")
     register(world, "TW-9")
+
+
+def test_a_serial_with_a_letter_outside_a_to_z_is_refused_twice(world: KitWorld) -> None:
+    register(world, "\u00c9-100")
+    refused(rules.MSG_SERIAL, lambda: register(world, "\u00c9-100"))
 
 
 @pytest.mark.parametrize("interval", [0, 3661])
@@ -228,33 +264,30 @@ def test_a_date_is_of_the_calendar_not_ahead_and_not_before_the_last(world: KitW
 
 def test_a_correction_replaces_the_last_calibration_and_keeps_its_file(world: KitWorld) -> None:
     instrument = register(world)
-    refused(
-        rules.MSG_NO_CORRECTION,
-        lambda: record(world, instrument, corrects_last=True, note="x"),
-    )
+    refused(rules.MSG_NO_CORRECTION, lambda: correct(world, instrument))
     calibrate(world, instrument, day(world, -20))
     calibrate(world, instrument, day(world, -5))
     kept = entries(world, instrument)[-1]
-    refused(rules.MSG_NOTE, lambda: record(world, instrument, corrects_last=True))
-    refused(
-        rules.MSG_OLDER,
-        lambda: record(
-            world, instrument, corrects_last=True, note="x", calibrated_on=day(world, -21)
-        ),
-    )
+    file_id = kept["certificate_file_id"]
+    refused(rules.MSG_NOTE, lambda: correct(world, instrument, note=None))
+    refused(rules.MSG_OLDER, lambda: correct(world, instrument, calibrated_on=day(world, -21)))
     offered = offers(world, instrument)["RecordCalibration"]
     assert offered.carries == {}
     assert offered.shows == [
         "No certificate attached since the last entry",
-        'A correction of the last calibration keeps "cert.pdf"',
+        f'A correction of the last calibration can keep "cert.pdf": certificate {file_id}',
     ]
+    # the kept file is named, not taken unseen
+    named = rules.MSG_PASS.format(name='"cert.pdf"', file_id=file_id)
+    refused(named, lambda: correct(world, instrument))
     # older than the entry it replaces, not than the one before it
-    record(world, instrument, corrects_last=True, note="wrong day", calibrated_on=day(world, -10))
+    on = day(world, -10)
+    correct(world, instrument, note="wrong day", calibrated_on=on, certificate=file_id)
     old, replaced, new = entries(world, instrument)
     assert [bool(e["replaced"]) for e in (old, replaced, new)] == [False, True, False]
     assert replaced["id"] == kept["id"]
     assert (new["certificate_file_id"], new["certificate_name"], new["note"]) == (
-        kept["certificate_file_id"],
+        file_id,
         "cert.pdf",
         "wrong day",
     )
@@ -262,15 +295,85 @@ def test_a_correction_replaces_the_last_calibration_and_keeps_its_file(world: Ki
     fresh = attach_certificate(world, instrument, name="right.pdf")
     refused(
         rules.MSG_PASS.format(name='"right.pdf"', file_id=fresh),
-        lambda: record(world, instrument, corrects_last=True, note="x"),
+        lambda: correct(world, instrument),
     )
-    record(world, instrument, corrects_last=True, note="x", certificate=fresh)
+    correct(world, instrument, certificate=fresh)
     assert entries(world, instrument)[-1]["certificate_name"] == "right.pdf"
     fail(world, instrument)
+    refused(rules.MSG_NO_CORRECTION, lambda: correct(world, instrument))
+
+
+def test_a_correction_needs_the_version_that_was_read(world: KitWorld) -> None:
+    instrument = register(world)
+    file_id = attach_certificate(world, instrument)
+    record(world, instrument, certificate=file_id)
+    events = world.event_count()
     refused(
-        rules.MSG_NO_CORRECTION,
-        lambda: record(world, instrument, corrects_last=True, note="x"),
+        rules.MSG_VERSION,
+        lambda: record(world, instrument, corrects_last=True, note="x", certificate=file_id),
     )
+    assert world.event_count() == events
+    correct(world, instrument, certificate=file_id)
+
+
+def test_a_correction_does_not_keep_a_file_rejected_since(world: KitWorld) -> None:
+    instrument = register(world)
+    file_id = attach_certificate(world, instrument)
+    record(world, instrument, certificate=file_id)
+    reject(world, file_id)
+    assert offers(world, instrument)["RecordCalibration"].shows == [
+        "No certificate attached since the last entry"
+    ]
+    refused(rules.MSG_ATTACH, lambda: correct(world, instrument))
+    refused(rules.MSG_OTHER_FILE, lambda: correct(world, instrument, certificate=file_id))
+    fresh = attach_certificate(world, instrument, name="clean.pdf")
+    correct(world, instrument, certificate=fresh)
+
+
+def test_a_correction_is_bounded_by_the_interval_of_what_it_replaces(world: KitWorld) -> None:
+    instrument = register(world, interval=30)
+    on = day(world, -20)
+    calibrate(world, instrument, on)
+    file_id = entries(world, instrument)[0]["certificate_file_id"]
+    world.call("EditInstrument", instrument=instrument, interval_days=3660)
+    for _ in range(2):  # a correction of a correction keeps it too
+        refused(
+            rules.MSG_DUE,
+            lambda: correct(
+                world,
+                instrument,
+                calibrated_on=on,
+                certificate=file_id,
+                due_on=day(world, 11),
+            ),
+        )
+        correct(world, instrument, calibrated_on=on, certificate=file_id)
+        assert the_row(world, instrument)["due_on"] == day(world, 10)
+    calibrate(world, instrument)
+    assert the_row(world, instrument)["due_on"] == day(world, 3660)
+    fail(world, instrument)
+    assert [e["interval_days"] for e in entries(world, instrument)] == [30, 30, 30, 3660, None]
+    sql = (
+        "SELECT payload FROM events WHERE stream_id = :i AND "
+        "event_type = 'Instrument.Calibrated' ORDER BY seq DESC LIMIT 1"
+    )
+    assert re.search(r'"interval_days": ?3660', json.dumps(payload(world, sql, instrument)))
+
+
+def test_a_day_before_1900_is_no_date(world: KitWorld) -> None:
+    instrument = register(world)
+    for early in ("0001-01-01", "1899-12-31"):
+        refused(rules.MSG_DATE, lambda d=early: calibrate(world, instrument, d))
+        refused(rules.MSG_DATE, lambda d=early: calibrate(world, instrument, due_on=d))
+        refused(rules.MSG_DATE, lambda d=early: fail(world, instrument, failed_on=d))
+    calibrate(world, instrument, "1900-01-01")
+
+
+def test_a_failure_is_not_before_the_last_entry(world: KitWorld) -> None:
+    instrument = register(world)
+    calibrate(world, instrument, day(world, -5))
+    refused(rules.MSG_OLDER, lambda: fail(world, instrument, failed_on=day(world, -6)))
+    fail(world, instrument, failed_on=day(world, -5))
 
 
 # --- the certificate ------------------------------------------------------------------------------
@@ -319,20 +422,76 @@ def test_a_calibration_needs_a_certificate_attached_since_the_last_entry(
     refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=used))
 
 
-def test_the_newest_file_is_taken_and_only_when_it_is_named(world: KitWorld) -> None:
+def test_any_eligible_file_is_taken_and_a_pdf_is_the_default(world: KitWorld) -> None:
     instrument = register(world)
     first = attach_certificate(world, instrument, name="one.pdf")
     second = attach_certificate(world, instrument, "image/png", "two.png")
-    refused(
-        rules.MSG_PASS.format(name='"two.png"', file_id=second),
-        lambda: record(world, instrument),
-    )
-    for wrong in (first, new_ulid()):
-        refused(rules.MSG_OTHER_FILE, lambda w=wrong: record(world, instrument, certificate=w))
-        refused(rules.MSG_OTHER_FILE, lambda w=wrong: fail(world, instrument, certificate=w))
-    assert entries(world, instrument) == []
-    record(world, instrument, certificate=second)
+    named = rules.MSG_PASS.format(name='"one.pdf"', file_id=first)
+    refused(named, lambda: record(world, instrument))
+    refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=new_ulid()))
+    refused(rules.MSG_OTHER_FILE, lambda: fail(world, instrument, certificate=new_ulid()))
+    offered = offers(world, instrument)["RecordCalibration"]
+    assert offered.carries == {"certificate": first}
+    assert offered.shows[0].startswith('Certificate: "one.pdf", attached by Lead on ')
+    assert offered.shows[1:] == [f'Also attached: "two.png" ({second})']
+    third = attach_certificate(world, instrument, name="three.pdf")
+    assert offers(world, instrument)["FailCalibration"].carries == {"certificate": third}
+    record(world, instrument, certificate=second)  # not the default
     assert entries(world, instrument)[0]["certificate_name"] == "two.png"
+
+
+def test_three_other_files_are_named_and_the_rest_counted(world: KitWorld) -> None:
+    instrument = register(world)
+    ids = [attach_certificate(world, instrument, name=f"{n}.pdf") for n in range(6)]
+    assert offers(world, instrument)["RecordCalibration"].shows[1:] == [
+        *[f'Also attached: "{n}.pdf" ({ids[n]})' for n in (4, 3, 2)],
+        "and 2 more",
+    ]
+
+
+def test_a_failure_does_not_close_the_window(world: KitWorld) -> None:
+    instrument = register(world)
+    report = attach_certificate(world, instrument, name="found-and-left.pdf")
+    fail(world, instrument, certificate=report)
+    for command in ("RecordCalibration",):
+        offered = offers(world, instrument)[command]
+        assert offered.carries == {}
+        assert offered.shows == [
+            rules.SAID_EARLIER,
+            f'Also attached: "found-and-left.pdf" ({report})',
+        ]
+    named = rules.MSG_PASS.format(name='"found-and-left.pdf"', file_id=report)
+    refused(named, lambda: record(world, instrument))
+    later = attach_certificate(world, instrument, "image/png", "later.png")
+    assert offers(world, instrument)["RecordCalibration"].carries == {"certificate": later}
+    record(world, instrument, certificate=report)
+    assert entries(world, instrument)[-1]["certificate_file_id"] == report
+    # a calibration closes it
+    refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=later))
+
+
+@pytest.mark.parametrize(
+    "typed", ["a\x1b[2Jb\u202ec.pdf", "n" * 6000 + ".pdf"], ids=["escape", "long"]
+)
+def test_a_file_name_is_plain_and_short_where_it_is_said(world: KitWorld, typed: str) -> None:
+    instrument = register(world)
+    file_id = attach_certificate(world, instrument, name=typed)
+    attach_certificate(world, instrument, "image/png", typed + ".png")
+    with pytest.raises(ServiceError) as found:
+        record(world, instrument)
+    offered = offers(world, instrument)["RecordCalibration"]
+    said = [str(found.value), *offered.shows]
+    assert not [c for line in said for c in line if c in "\x1b\u202e"]
+    assert all(len(line) < 200 for line in said), said
+    assert "attached by Lead on " in offered.shows[0]
+    if len(typed) > 100:
+        assert "nnn...n" in offered.shows[0] and offered.shows[0].count(".pdf") == 1
+    record(world, instrument, certificate=file_id)
+    kept = offers(world, instrument)["RecordCalibration"].shows[-1]
+    with pytest.raises(ServiceError) as again:
+        correct(world, instrument)
+    assert not [c for c in kept + str(again.value) if c in "\x1b\u202e"]
+    assert len(kept) < 200 and len(str(again.value)) < 200
 
 
 def test_the_offers_show_the_certificate_and_carry_it(world: KitWorld) -> None:
@@ -399,7 +558,8 @@ def test_a_rebuild_gives_the_same_rows(world: KitWorld, tmp_path: Path) -> None:
     calibrate(world, instrument)
     fail(world, instrument)
     calibrate(world, instrument)
-    record(world, instrument, corrects_last=True, note="again")
+    kept = entries(world, instrument)[-1]["certificate_file_id"]
+    correct(world, instrument, note="again", certificate=kept)
     before = (the_row(world, instrument), entries(world, instrument))
     env = {"TL_ENV": "dev", "TL_DB": str(world.db), "TL_SESSION_FILE": str(tmp_path / "s.json")}
     argv = ["projections", "rebuild", "--only", "quality_issue"]
@@ -435,6 +595,9 @@ def test_today_is_the_day_on_the_site(world: KitWorld, monkeypatch: pytest.Monke
     assert listed(world, "due") == {"site"}
     sql = "SELECT payload FROM events WHERE stream_id = :i AND event_type = 'Instrument.Calibrated'"
     assert "2090-01-20T05:00:00" in str(world.scalar(sql, i=instrument))
+    fail(world, instrument, failed_on="2090-01-21")
+    sql = sql.replace("Instrument.Calibrated", "Instrument.CalibrationFailed")
+    assert payload(world, sql, instrument)["at"] == "2090-01-21T05:00:00.000000+00:00"
     world.call("RetireInstrument", instrument=instrument, reason="x")
     assert the_row(world, instrument)["retired_on"] == "2090-01-22"
 
@@ -532,13 +695,10 @@ def test_the_web_form_sends_the_file_it_showed(world: KitWorld, http: Http) -> N
     headers = {**cookie, "Origin": ORIGIN, "X-CSRF-Token": csrf}
     attach_certificate(world, instrument, name="later.pdf")  # after the page was drawn
     events = world.event_count()
-    stale = http.client.post(url, data=values, headers=headers)
-    assert stale.status_code >= 400 and rules.MSG_OTHER_FILE in stale.text, stale.text
-    assert world.event_count() == events
-    again = hidden_fields(http.client.get(f"{url}/form", headers=cookie).text)
-    values["certificate"] = again["certificate"]
-    assert http.client.post(url, data=values, headers=headers).status_code == 200
-    assert entries(world, instrument)[0]["certificate_name"] == "later.pdf"
+    sent = http.client.post(url, data=values, headers=headers)
+    assert sent.status_code == 200, sent.text
+    assert world.event_count() > events
+    assert entries(world, instrument)[0]["certificate_name"] == "shown.pdf"
 
 
 def test_the_api_takes_only_the_file_named(world: KitWorld, http: Http) -> None:
@@ -550,11 +710,14 @@ def test_the_api_takes_only_the_file_named(world: KitWorld, http: Http) -> None:
     token = sessions.sign_in(http.harness.backend, username="lead", password=PASSWORD)[1]
     client.headers.update({"Authorization": f"Bearer {token}"})
     events = world.event_count()
-    stale = client.post("/commands/RecordCalibration", json={**body, "certificate": first})
-    assert stale.status_code >= 400 and rules.MSG_OTHER_FILE in stale.text, stale.text
+    other = client.post("/commands/RecordCalibration", json={**body, "certificate": new_ulid()})
+    assert other.status_code >= 400 and rules.MSG_OTHER_FILE in other.text, other.text
     unnamed = client.post("/commands/RecordCalibration", json=body)
     assert unnamed.status_code >= 400 and "later.pdf" in unnamed.text, unnamed.text
     assert world.event_count() == events
+    named = client.post("/commands/RecordCalibration", json={**body, "certificate": first})
+    assert named.status_code == 200, named.text
+    assert entries(world, instrument)[0]["certificate_name"] == "shown.pdf"
 
 
 def test_an_agent_runs_no_command_and_has_no_register(
@@ -615,9 +778,12 @@ def test_the_command_line_takes_only_the_file_named(
     asked = run()
     assert asked.exit_code != 0 and first in asked.output and "shown.pdf" in asked.output
     attach_certificate(world, instrument, name="later.pdf")
-    stale = run("--certificate", first)
-    assert stale.exit_code != 0 and rules.MSG_OTHER_FILE in stale.output, stale.output
+    other = run("--certificate", new_ulid())
+    assert other.exit_code != 0 and rules.MSG_OTHER_FILE in other.output, other.output
     assert entries(world, instrument) == []
+    named = run("--certificate", first)
+    assert named.exit_code == 0, named.output
+    assert entries(world, instrument)[0]["certificate_name"] == "shown.pdf"
 
 
 def test_the_terminal_form_sends_the_file_it_showed(
@@ -660,8 +826,8 @@ def test_the_terminal_form_sends_the_file_it_showed(
     finally:
         factory.close()
     assert "shown.pdf" in seen["shown"] and "later.pdf" not in seen["shown"]
-    assert rules.MSG_OTHER_FILE in " ".join(seen["after"].split())
-    assert world.event_count() == seen["events"]
+    assert world.event_count() > seen["events"], seen["after"]
+    assert entries(world, instrument)[0]["certificate_name"] == "shown.pdf"
 
 
 def test_the_history_and_the_certificate_name_are_in_the_detail(world: KitWorld) -> None:
@@ -679,3 +845,21 @@ def test_the_history_and_the_certificate_name_are_in_the_detail(world: KitWorld)
     assert detail is not None
     (line,) = detail.children["history"]
     assert (line["entry"], line["certificate_name"]) == ("calibration", "cert.pdf")
+    assert list(line)[-1] == "note"
+
+
+def test_the_inputs_of_free_text_say_who_reads_it() -> None:
+    kit = spec().kit
+    assert kit is not None
+    said = {
+        (command.name, field.name)
+        for command in kit.commands
+        for field in command.inputs
+        if field.help == "every reader of the project sees this"
+    }
+    assert said == {
+        ("RecordCalibration", "lab"),
+        ("RecordCalibration", "note"),
+        ("FailCalibration", "reason"),
+        ("RetireInstrument", "reason"),
+    }

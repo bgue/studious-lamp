@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS cur_quality_calibration (
   certificate_no TEXT COLLATE "C",
   certificate_file_id TEXT COLLATE "C",
   certificate_name TEXT COLLATE "C",
+  interval_days BIGINT,
   note TEXT COLLATE "C",
   replaced BOOLEAN NOT NULL,
   seq BIGINT NOT NULL,

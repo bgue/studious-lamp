@@ -8545,6 +8545,7 @@ An instrument was calibrated. Stream type `quality.Instrument`.
 | `certificate_no` | string or null | no | Certificate number, or null. |
 | `corrects_last` | boolean or null | no | Replaces the last calibration. |
 | `due_on` | string | yes | YYYY-MM-DD the next calibration is due. |
+| `interval_days` | integer | yes | Interval in days that bounds the due date. |
 | `lab` | string | yes | Who calibrated it. |
 | `note` | string or null | no | Note, or null. |
 | `record_id` | string | yes | The instrument. |
@@ -8563,6 +8564,7 @@ An instrument was calibrated. Stream type `quality.Instrument`.
       "certificate_no": "C-7",
       "corrects_last": null,
       "due_on": "2027-12-01",
+      "interval_days": 365,
       "lab": "Metrology Ltd",
       "note": null,
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"

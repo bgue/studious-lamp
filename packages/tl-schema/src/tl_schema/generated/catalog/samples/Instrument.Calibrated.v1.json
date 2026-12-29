@@ -10,6 +10,7 @@
         "certificate_no": "C-7",
         "corrects_last": null,
         "due_on": "2027-12-01",
+        "interval_days": 365,
         "lab": "Metrology Ltd",
         "note": null,
         "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
@@ -45,6 +46,7 @@
     "certificate_no": "C-7",
     "corrects_last": null,
     "due_on": "2027-12-01",
+    "interval_days": 365,
     "lab": "Metrology Ltd",
     "note": null,
     "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"

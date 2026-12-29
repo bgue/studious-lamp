@@ -30,7 +30,7 @@ from tl_core.util import new_ulid, utcnow
 from tl_testkit.kit.conformance import KitCase
 from tl_testkit.kit.world import LEAD, WORKER, KitWorld
 
-from tl_mod_quality.handlers.instrument import chosen_certificate
+from tl_mod_quality.handlers.instrument import certificates, default_certificate
 from tl_mod_quality.names import ISSUE, ISSUE_KEY_KINDS, RETIRED
 
 PACKAGE = "co.test.quality-routes@1.0.0"
@@ -230,7 +230,7 @@ def _certificate(world: KitWorld) -> str:
     the way (a failure) has passed it. A retired instrument takes none."""
     instrument = _READY[world]
     with open_uow(world.db, readonly=True) as uow:
-        found = chosen_certificate(uow.conn(), world.scope, instrument)
+        found = default_certificate(certificates(uow.conn(), world.scope, instrument))
     if found is not None:
         return str(found.file_id)
     state = world.scalar("SELECT status FROM cur_core_record WHERE id = :i", i=instrument)

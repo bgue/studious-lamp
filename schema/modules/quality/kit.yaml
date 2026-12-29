@@ -57,7 +57,7 @@ records:
     plural: instruments
     slug: instruments
     view_word: quality.view
-    hidden: {open: "an instrument is company plant: serial, kind and dates, no project text"}
+    hidden: {open: "company plant; all project readers read its name, owner, lab, note, reason"}
     closed: [Retired]
     while_open: [AddLink, AttachFile, link_life]
     columns:
@@ -107,6 +107,7 @@ records:
           certificate_no: Certificate number
           certificate_name: Certificate
           replaced: Replaced
+          note: Note
         order: [seq]
 
 events:
@@ -293,18 +294,18 @@ commands:
     word: quality.instrument.calibrate
     label: Record calibration
     doc: |-
-      Record a calibration with its certificate: the newest PDF or image attached
-      since the last entry. Read its name, then pass its id.
+      Record a calibration with its certificate: a PDF or image attached since the
+      last calibration. Read its name, then pass its id.
     inputs:
       calibrated_on: {label: Calibrated on, required: true}
-      lab: {label: Lab, max: 120, required: true}
+      lab: {label: Lab, max: 120, required: true, help: "every reader of the project sees this"}
       due_on: {label: Due, help: "empty: the date plus the interval; it may only be sooner"}
       certificate_no: {label: Certificate number, max: 64}
       corrects_last: {label: Corrects the last calibration}
-      note: {label: Note, max: 300}
+      note: {label: Note, max: 300, help: "every reader of the project sees this"}
       certificate: {label: Certificate file, max: 40, help: "the file id, as the offer or the refusal gives it"}
     hooks: [prepare]
-    computed: [due_on, certificate_file_id, certificate_name, at]
+    computed: [due_on, interval_days, certificate_file_id, certificate_name, at]
     event: Instrument.Calibrated
   FailCalibration:
     act: Instrument
@@ -313,11 +314,11 @@ commands:
     label: Fail calibration
     confirm: Record a failed calibration? It is Failed until calibrated again.
     doc: |-
-      Record a failed calibration. A certificate attached since the last entry is
-      kept with it when its id is passed.
+      Record a failed calibration. A certificate attached since the last calibration
+      is kept with it when its id is passed.
     inputs:
       failed_on: {label: Failed on, required: true}
-      reason: {label: Reason, max: 300, required: true}
+      reason: {label: Reason, max: 300, required: true, help: "every reader of the project sees this"}
       certificate: {label: Certificate file, max: 40, help: "the file id, as the offer lists it"}
     hooks: [prepare]
     computed: [certificate_file_id, certificate_name, at]
@@ -330,7 +331,7 @@ commands:
     doc: |-
       Retire an instrument. It takes no further change.
     inputs:
-      reason: {label: Reason, max: 300, required: true}
+      reason: {label: Reason, max: 300, required: true, help: "every reader of the project sees this"}
     hooks: [prepare]
     computed: [retired_on]
     event: Instrument.Retired

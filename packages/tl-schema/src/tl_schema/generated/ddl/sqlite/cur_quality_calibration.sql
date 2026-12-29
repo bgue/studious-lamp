@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS cur_quality_calibration (
   certificate_no TEXT,
   certificate_file_id TEXT,
   certificate_name TEXT,
+  interval_days INTEGER,
   note TEXT,
   replaced INTEGER NOT NULL,
   seq INTEGER NOT NULL,

@@ -56,6 +56,10 @@
               "description": "YYYY-MM-DD the next calibration is due.",
               "type": "string"
             },
+            "interval_days": {
+              "description": "Interval in days that bounds the due date.",
+              "type": "integer"
+            },
             "lab": {
               "description": "Who calibrated it.",
               "type": "string"
@@ -77,6 +81,7 @@
             "calibrated_on",
             "lab",
             "due_on",
+            "interval_days",
             "at"
           ],
           "title": "InstrumentCalibratedPayload",

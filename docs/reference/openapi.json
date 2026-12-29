@@ -80194,7 +80194,7 @@
     },
     "/commands/FailCalibration": {
       "post": {
-        "description": "Record a failed calibration. A certificate attached since the last entry is\nkept with it when its id is passed.",
+        "description": "Record a failed calibration. A certificate attached since the last calibration\nis kept with it when its id is passed.",
         "operationId": "command_FailCalibration",
         "parameters": [
           {
@@ -88194,7 +88194,7 @@
     },
     "/commands/RecordCalibration": {
       "post": {
-        "description": "Record a calibration with its certificate: the newest PDF or image attached\nsince the last entry. Read its name, then pass its id.",
+        "description": "Record a calibration with its certificate: a PDF or image attached since the\nlast calibration. Read its name, then pass its id.",
         "operationId": "command_RecordCalibration",
         "parameters": [
           {

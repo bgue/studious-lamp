@@ -1,14 +1,15 @@
 """The rules of the instrument register (ADR-0050 decisions 6 to 8): hooks of ``kit.yaml``'s
 ``Instrument`` commands and the projection of the two calibration events.
 
-The certificate is chosen here, never typed: the newest PDF or image attached to the instrument
-since the last entry. It is never taken unseen: the caller passes the id of the file that was
-shown to them, and a file attached since then is not the one the rule chooses.
+A certificate is a PDF or image attached to the instrument since its last calibration. It is never
+taken unseen: the caller passes the id of one they were shown or named, and the offers carry a
+default.
 """
 
 from __future__ import annotations
 
 from datetime import date, timedelta
+from string import ascii_lowercase, ascii_uppercase
 from typing import Any
 
 from sqlalchemy import Connection, Row, text
@@ -18,7 +19,7 @@ from tl_core.kit.hooks import CommandHooks, Ctx, Step
 from tl_core.ledger import Event, iso_utc
 
 from tl_mod_quality.errors import PunchRuleError
-from tl_mod_quality.handlers.issue_shown import quoted
+from tl_mod_quality.handlers.issue_shown import plain, quoted
 from tl_mod_quality.names import (
     ACTIVE,
     CALIBRATION,
@@ -40,26 +41,45 @@ MSG_NO_CORRECTION = "only the last calibration of an active instrument can be co
 MSG_NOTE = "say in a note what the correction changes"
 MSG_ATTACH = "attach the certificate to the instrument first"
 MSG_PASS = "to use {name}, pass certificate {file_id}"
-MSG_OTHER_FILE = "another file was attached since; read it again"
+MSG_OTHER_FILE = (
+    "that file is not a certificate this entry can use; read the instrument again"
+)
+MSG_VERSION = "to correct a calibration, pass expected_version, the version you read"
+SAID_EARLIER = (
+    "No certificate attached since the failed calibration; to use an earlier file, pass its id"
+)
+
+_FIRST_DAY = date(1900, 1, 1)
+_NAME_MAX = 80
+# a serial column lowers A to Z only on both databases, so the typed one is lowered the same way
+_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 _SERIAL_SQL = text(
     f"SELECT 1 FROM {INSTRUMENT_TABLE} i JOIN cur_core_record r ON r.id = i.id "
-    "WHERE i.scope = :scope AND LOWER(i.serial) = LOWER(:serial) AND i.id <> :id "
+    "WHERE i.scope = :scope AND LOWER(i.serial) = :serial AND i.id <> :id "
     "AND r.voided = :no AND COALESCE(r.status, :active) <> :retired LIMIT 1"
 )
 _HISTORY_SQL = text(
-    f"SELECT id, entry, on_date, certificate_file_id, certificate_name FROM {CALIBRATION_TABLE} "
+    f"SELECT id, entry, on_date, interval_days, certificate_file_id FROM {CALIBRATION_TABLE} "
     "WHERE instrument_id = :id AND replaced = :no ORDER BY seq DESC LIMIT 2"
 )
-_CERTIFICATE_SQL = text(
-    "SELECT file_id, filename, uploaded_by, uploaded_at FROM cur_files f "
+_ELIGIBLE_SQL = text(
+    "SELECT f.file_id AS file_id, f.filename AS filename, f.uploaded_by AS uploaded_by, "
+    "f.uploaded_at AS uploaded_at, e.seq AS seq, "
+    "e.seq > (SELECT MAX(seq) FROM events WHERE stream_id = :id AND event_type IN "
+    "('Instrument.Registered', 'Instrument.Calibrated', 'Instrument.CalibrationFailed')) AS fresh "
+    "FROM cur_files f "
     "JOIN events e ON e.stream_id = f.file_id AND e.event_type = 'File.Uploaded' "
     "WHERE f.scope = :scope AND f.record_id = :id AND f.status = 'available' "
     "AND f.superseded_by IS NULL "
     "AND (f.content_type LIKE :image OR f.content_type = 'application/pdf') "
     "AND e.seq > (SELECT MAX(seq) FROM events WHERE stream_id = :id AND event_type IN "
-    "('Instrument.Registered', 'Instrument.Calibrated', 'Instrument.CalibrationFailed')) "
-    "ORDER BY e.seq DESC LIMIT 1"
+    "('Instrument.Registered', 'Instrument.Calibrated')) "
+    "ORDER BY CASE WHEN f.content_type = 'application/pdf' THEN 0 ELSE 1 END, e.seq DESC"
+)
+_KEPT_SQL = text(
+    "SELECT file_id, filename FROM cur_files WHERE file_id = :file "
+    "AND status = 'available' AND superseded_by IS NULL"
 )
 
 
@@ -68,17 +88,41 @@ def history(conn: Connection, instrument_id: str) -> list[Row[Any]]:
     return list(conn.execute(_HISTORY_SQL, {"id": instrument_id, "no": False}))
 
 
-def chosen_certificate(conn: Connection, scope: str, instrument_id: str) -> Row[Any] | None:
-    """The file the next entry takes now. The caller has read the instrument as the viewer."""
+def certificates(conn: Connection, scope: str, instrument_id: str) -> list[Row[Any]]:
+    """The files an entry may take now, PDFs first, then the newest. The caller has read the
+    instrument as the viewer."""
     asked = {"scope": scope, "id": instrument_id, "image": "image/%"}
-    return conn.execute(_CERTIFICATE_SQL, asked).first()
+    return list(conn.execute(_ELIGIBLE_SQL, asked))
+
+
+def default_certificate(files: list[Row[Any]]) -> Row[Any] | None:
+    """The one an offer carries: of those attached since the last entry of any kind."""
+    return next((f for f in files if f.fresh), None)
+
+
+def kept_certificate(conn: Connection, entry: Row[Any]) -> Row[Any] | None:
+    """The file of a calibration that a correction of it may keep, when it is still good."""
+    if entry.entry != CALIBRATION:
+        return None
+    return conn.execute(_KEPT_SQL, {"file": entry.certificate_file_id}).first()
+
+
+def file_name(typed: str) -> str:
+    """A file name as it is said: plain, quoted, a long one cut in the middle."""
+    name = plain(typed)
+    if len(name) > _NAME_MAX:
+        name = f"{name[:60]}...{name[-12:]}"
+    return quoted(name)
 
 
 def _day(value: str) -> date:
     try:
-        return date.fromisoformat(value)
+        day = date.fromisoformat(value)
     except ValueError:
         raise PunchRuleError(MSG_DATE) from None
+    if day < _FIRST_DAY:
+        raise PunchRuleError(MSG_DATE)
+    return day
 
 
 def _past_day(ctx: Ctx[Any], value: str) -> date:
@@ -105,7 +149,7 @@ def _check(ctx: Ctx[Any]) -> None:
         _SERIAL_SQL,
         {
             "scope": ctx.cmd.scope,
-            "serial": ctx.cmd.serial,
+            "serial": ctx.cmd.serial.translate(_LOWER),
             "id": "" if ctx.target is None else ctx.target.id,
             "no": False,
             "active": ACTIVE,
@@ -116,13 +160,14 @@ def _check(ctx: Ctx[Any]) -> None:
         raise PunchRuleError(MSG_SERIAL)
 
 
-def _certificate(ctx: Ctx[Any]) -> tuple[str | None, str | None]:
-    """The id and name of the file the caller passed, which must be the one chosen now."""
+def _certificate(ctx: Ctx[Any], kept: Row[Any] | None = None) -> tuple[str | None, str | None]:
+    """The id and name of the file the caller passed: an eligible one, or the one ``kept``."""
     given = ctx.cmd.certificate
     if given is None:
         return None, None
-    found = chosen_certificate(ctx.conn, ctx.cmd.scope, ctx.on.id)
-    if found is None or found.file_id != given:
+    usable = certificates(ctx.conn, ctx.cmd.scope, ctx.on.id) + ([] if kept is None else [kept])
+    found = next((f for f in usable if f.file_id == given), None)
+    if found is None:
         raise PunchRuleError(MSG_OTHER_FILE)
     return str(found.file_id), str(found.filename)
 
@@ -130,33 +175,38 @@ def _certificate(ctx: Ctx[Any]) -> tuple[str | None, str | None]:
 def _prepare_calibration(ctx: Ctx[Any]) -> Step:
     cmd = ctx.cmd
     entries = history(ctx.conn, ctx.on.id)
-    replaced = None
+    replaced, kept = None, None
     if cmd.corrects_last:
+        if cmd.expected_version is None:  # else it may replace an entry its author never saw
+            raise PunchRuleError(MSG_VERSION)
         # a Failed instrument's newest entry is its failure
         if not entries or entries[0].entry != CALIBRATION:
             raise PunchRuleError(MSG_NO_CORRECTION)
         if cmd.note is None:
             raise PunchRuleError(MSG_NOTE)
         replaced = entries.pop(0)
+        kept = kept_certificate(ctx.conn, replaced)
     on = _past_day(ctx, cmd.calibrated_on)
     if entries and on < date.fromisoformat(entries[0].on_date):
         raise PunchRuleError(MSG_OLDER)
-    latest = on + timedelta(days=int(ctx.on.row["interval_days"]))
+    interval = int(ctx.on.row["interval_days"] if replaced is None else replaced.interval_days)
+    latest = on + timedelta(days=interval)
     due = latest if cmd.due_on is None else _day(cmd.due_on)
     if not on < due <= latest:
         raise PunchRuleError(MSG_DUE)
-    file_id, name = _certificate(ctx)
+    file_id, name = _certificate(ctx, kept)
     if file_id is None:
-        found = chosen_certificate(ctx.conn, cmd.scope, ctx.on.id)
-        if found is not None:
-            said = MSG_PASS.format(name=quoted(str(found.filename)), file_id=found.file_id)
-            raise PunchRuleError(said)
-        if replaced is None:
+        files = certificates(ctx.conn, cmd.scope, ctx.on.id)
+        newest = max(files, key=lambda f: f.seq, default=kept)
+        named = default_certificate(files) or newest
+        if named is None:
             raise PunchRuleError(MSG_ATTACH)
-        file_id, name = replaced.certificate_file_id, replaced.certificate_name
+        said = MSG_PASS.format(name=file_name(str(named.filename)), file_id=named.file_id)
+        raise PunchRuleError(said)
     return Step(
         values={
             "due_on": due.isoformat(),
+            "interval_days": interval,
             "certificate_file_id": file_id,
             "certificate_name": name,
             "at": _midnight(ctx, on),
@@ -166,6 +216,9 @@ def _prepare_calibration(ctx: Ctx[Any]) -> Step:
 
 def _prepare_failure(ctx: Ctx[Any]) -> Step:
     on = _past_day(ctx, ctx.cmd.failed_on)
+    entries = history(ctx.conn, ctx.on.id)
+    if entries and on < date.fromisoformat(entries[0].on_date):
+        raise PunchRuleError(MSG_OLDER)
     file_id, name = _certificate(ctx)
     values = {"certificate_file_id": file_id, "certificate_name": name, "at": _midnight(ctx, on)}
     return Step(values=values)
@@ -199,9 +252,10 @@ _REPLACE_SQL = text(
 )
 _ENTRY_SQL = text(
     f"INSERT INTO {CALIBRATION_TABLE} (id, scope, instrument_id, entry, on_date, due_on, lab, "
-    "certificate_no, certificate_file_id, certificate_name, note, replaced, seq, last_seq) "
+    "certificate_no, certificate_file_id, certificate_name, interval_days, note, replaced, seq, "
+    "last_seq) "
     "VALUES (:id, :scope, :instrument, :entry, :on, :due, :lab, :certificate_no, :file_id, "
-    ":name, :note, :no, :seq, :seq)"
+    ":name, :interval, :note, :no, :seq, :seq)"
 )
 
 
@@ -220,6 +274,7 @@ def _entry(conn: Connection, event: Event, entry: str, on: str, note: str | None
             "certificate_no": payload.get("certificate_no"),
             "file_id": payload.get("certificate_file_id"),
             "name": payload.get("certificate_name"),
+            "interval": payload.get("interval_days"),
             "note": note,
             "no": False,
             "seq": event.seq,

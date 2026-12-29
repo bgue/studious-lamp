@@ -117,6 +117,10 @@ classes:
         description: "The certificate file, or null."
       certificate_name:
         description: "Its file name, or null."
+      interval_days:
+        range: integer
+        description: "Interval in days that bounds the due date."
+        required: true
       at:
         range: datetime
         description: "Site midnight of the day, in UTC."
@@ -124,7 +128,7 @@ classes:
         annotations:
           tl:valid_time: at
     examples:
-      - value: "{\"at\": \"2026-12-01T00:00:00Z\", \"calibrated_on\": \"2026-12-01\", \"certificate_file_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P4\", \"certificate_name\": \"cert.pdf\", \"certificate_no\": \"C-7\", \"corrects_last\": null, \"due_on\": \"2027-12-01\", \"lab\": \"Metrology Ltd\", \"note\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+      - value: "{\"at\": \"2026-12-01T00:00:00Z\", \"calibrated_on\": \"2026-12-01\", \"certificate_file_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P4\", \"certificate_name\": \"cert.pdf\", \"certificate_no\": \"C-7\", \"corrects_last\": null, \"due_on\": \"2027-12-01\", \"interval_days\": 365, \"lab\": \"Metrology Ltd\", \"note\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
   InstrumentCalibrationFailedPayload:
     is_a: EventPayload
     description: >-

@@ -42518,6 +42518,7 @@
                   "certificate_no": "C-7",
                   "corrects_last": null,
                   "due_on": "2027-12-01",
+                  "interval_days": 365,
                   "lab": "Metrology Ltd",
                   "note": null,
                   "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
@@ -42607,6 +42608,10 @@
                       "description": "YYYY-MM-DD the next calibration is due.",
                       "type": "string"
                     },
+                    "interval_days": {
+                      "description": "Interval in days that bounds the due date.",
+                      "type": "integer"
+                    },
                     "lab": {
                       "description": "Who calibrated it.",
                       "type": "string"
@@ -42628,6 +42633,7 @@
                     "calibrated_on",
                     "lab",
                     "due_on",
+                    "interval_days",
                     "at"
                   ],
                   "title": "InstrumentCalibratedPayload",

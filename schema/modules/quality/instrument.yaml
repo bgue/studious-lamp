@@ -29,7 +29,8 @@ classes:
     title: Instrument
     description: >-
       One instrument. Record type `quality.Instrument`; its key is the number the allocator gives it
-      (`P123-INST-0001`, gap-free). Open: it holds no project text.
+      (`P123-INST-0001`, gap-free). Open: company plant; its free text (name, owner, lab, note, reason) is read by
+      every reader of the project.
     annotations:
       tl:current_state: true
       tl:record_types: "quality.Instrument"
@@ -123,6 +124,9 @@ classes:
         description: "The certificate file; null when none."
       certificate_name:
         description: "Name of the certificate file; null when none."
+      interval_days:
+        range: integer
+        description: "Interval in days that bounded the due date of a calibration; null for a failure."
       note:
         pattern: "^.{1,300}$"
         description: "Note of a calibration, reason of a failure."

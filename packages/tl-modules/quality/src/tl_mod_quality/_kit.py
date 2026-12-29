@@ -141,8 +141,8 @@ class EditInstrument(KitCommand):
 
 
 class RecordCalibration(KitCommand):
-    """Record a calibration with its certificate: the newest PDF or image attached
-    since the last entry. Read its name, then pass its id."""
+    """Record a calibration with its certificate: a PDF or image attached since the
+    last calibration. Read its name, then pass its id."""
 
     instrument: RecordId
     expected_version: int | None = Field(default=None, ge=1)
@@ -156,8 +156,8 @@ class RecordCalibration(KitCommand):
 
 
 class FailCalibration(KitCommand):
-    """Record a failed calibration. A certificate attached since the last entry is
-    kept with it when its id is passed."""
+    """Record a failed calibration. A certificate attached since the last calibration
+    is kept with it when its id is passed."""
 
     instrument: RecordId
     expected_version: int | None = Field(default=None, ge=1)
@@ -357,7 +357,7 @@ KIT = KitModule(
             plural="instruments",
             hidden=Hidden(
                 kind="open",
-                reason="an instrument is company plant: serial, kind and dates, no project text",
+                reason="company plant; all project readers read its name, owner, lab, note, reason",
             ),
             slug="instruments",
             view_word="quality.view",
@@ -521,6 +521,7 @@ KIT = KitModule(
                             column="replaced",
                             kind="bool",
                         ),
+                        ColumnIR(name="note", label="Note", source="typed", column="note"),
                     ),
                     order=("seq",),
                 ),
@@ -954,7 +955,14 @@ KIT = KitModule(
             doc=RecordCalibration.__doc__ or "",
             inputs=(
                 InputIR(name="calibrated_on", label="Calibrated on", kind="date", required=True),
-                InputIR(name="lab", label="Lab", kind="line", required=True, max_length=120),
+                InputIR(
+                    name="lab",
+                    label="Lab",
+                    kind="line",
+                    required=True,
+                    max_length=120,
+                    help="every reader of the project sees this",
+                ),
                 InputIR(
                     name="due_on",
                     label="Due",
@@ -965,7 +973,13 @@ KIT = KitModule(
                     name="certificate_no", label="Certificate number", kind="line", max_length=64
                 ),
                 InputIR(name="corrects_last", label="Corrects the last calibration", kind="bool"),
-                InputIR(name="note", label="Note", kind="line", max_length=300),
+                InputIR(
+                    name="note",
+                    label="Note",
+                    kind="line",
+                    max_length=300,
+                    help="every reader of the project sees this",
+                ),
                 InputIR(
                     name="certificate",
                     label="Certificate file",
@@ -979,7 +993,7 @@ KIT = KitModule(
             transitions=(("Failed", "recalibrate"),),
             event="Instrument.Calibrated",
             payload=("calibrated_on", "lab", "certificate_no", "corrects_last", "note"),
-            computed=("due_on", "certificate_file_id", "certificate_name", "at"),
+            computed=("due_on", "interval_days", "certificate_file_id", "certificate_name", "at"),
             hooks=("prepare",),
             delegation="excluded:reserved",
         ),
@@ -992,7 +1006,14 @@ KIT = KitModule(
             doc=FailCalibration.__doc__ or "",
             inputs=(
                 InputIR(name="failed_on", label="Failed on", kind="date", required=True),
-                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+                InputIR(
+                    name="reason",
+                    label="Reason",
+                    kind="line",
+                    required=True,
+                    max_length=300,
+                    help="every reader of the project sees this",
+                ),
                 InputIR(
                     name="certificate",
                     label="Certificate file",
@@ -1019,7 +1040,14 @@ KIT = KitModule(
             label="Retire",
             doc=RetireInstrument.__doc__ or "",
             inputs=(
-                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+                InputIR(
+                    name="reason",
+                    label="Reason",
+                    kind="line",
+                    required=True,
+                    max_length=300,
+                    help="every reader of the project sees this",
+                ),
             ),
             target="instrument",
             states=("Active", "Failed"),
