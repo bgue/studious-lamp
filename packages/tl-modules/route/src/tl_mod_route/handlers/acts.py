@@ -117,7 +117,7 @@ def check_waive(
     doers: set[str] = set()
     for each in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
         doers |= doer_set(facts, step_key, each)
-        doers |= sheet_authors(conn, attempt_facts(facts, step_key, each))
+        doers |= sheet_authors(conn, attempt_facts(facts, step_key, each), must_read=True)
     if actor in doers or is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_DOER)
     require_signed_before(route, views, step, ordered=is_ordered(traveler))

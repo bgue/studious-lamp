@@ -231,7 +231,7 @@ def check_step(
     if actor in doer_set(facts, step_key, attempt):
         raise ForbiddenError(MSG_DOER)
     sheets = attempt_facts(facts, step_key, attempt)
-    if actor in sheet_authors(conn, sheets, confirming=seen is not None):
+    if actor in sheet_authors(conn, sheets, must_read=seen is not None):
         raise ForbiddenError(MSG_DOER)
     if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)

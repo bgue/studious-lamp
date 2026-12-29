@@ -224,14 +224,15 @@ def doer_set(facts: Sequence[Fact], step_key: str, attempt: int) -> set[str]:
     return doers
 
 
-def sheet_authors(conn: Connection, facts: Sequence[Fact], *, confirming: bool = False) -> set[str]:
+def sheet_authors(conn: Connection, facts: Sequence[Fact], *, must_read: bool) -> set[str]:
     """The authors of the check sheets ``facts`` name: doers too (ADR-0090 d6). The author of a
-    sheet hidden from the viewer is never read; ``confirming``, such a sheet refuses the act."""
+    sheet hidden from the viewer is never read: ``must_read`` (a confirm, a waiver) such a sheet
+    refuses the act, as its author may be the actor; a refusal stays free."""
     authors: set[str] = set()
     for sheet in {f.submission_id for f in facts if f.submission_id}:
         if not confidentiality.is_hidden(conn, sheet):
             authors.add(str(conn.execute(_AUTHOR_SQL, {"id": sheet}).scalar_one_or_none()))
-        elif confirming:
+        elif must_read:
             raise ForbiddenError(MSG_EVIDENCE_HIDDEN)
     return authors
 

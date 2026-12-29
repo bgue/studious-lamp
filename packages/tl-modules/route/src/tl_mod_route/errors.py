@@ -71,7 +71,9 @@ MSG_REDONE: Final = "recorded before {step} was done again; refuse it and record
 
 # --- who (core's ``ForbiddenError``) -----------------------------------------------------------
 MSG_DOER: Final = "the person who did a step may not confirm it"
-MSG_EVIDENCE_HIDDEN: Final = "this step has evidence you may not read, so you cannot confirm it"
+MSG_EVIDENCE_HIDDEN: Final = (
+    "this step has evidence you may not read, so you cannot confirm or waive it"
+)
 MSG_ASSIGNEE: Final = "the person a step was assigned to may not confirm it"
 MSG_HOLDER: Final = "the person who held a step may not lift the hold"
 MSG_SIGN: Final = "this step needs a sign-off word you do not hold"

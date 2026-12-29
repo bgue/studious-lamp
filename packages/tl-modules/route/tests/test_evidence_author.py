@@ -13,7 +13,7 @@ from tl_mod_assign.testing import RtWorld
 from tl_mod_route import errors as e
 from tl_testkit.forms.forms_world import World as Forms
 
-UNREADABLE = "this step has evidence you may not read, so you cannot confirm it"
+UNREADABLE = "this step has evidence you may not read, so you cannot confirm or waive it"
 
 
 def _sheet(world: RtWorld, author: str = "con") -> str:
@@ -69,12 +69,15 @@ def _restrict(world: RtWorld, sheet: str) -> None:
         assert cf.is_hidden(uow.conn(), sheet, viewer)
 
 
-def test_evidence_the_confirmer_may_not_read_refuses_the_confirm(world: RtWorld) -> None:
+def test_evidence_the_actor_may_not_read_refuses_the_confirm_and_the_waiver(world: RtWorld) -> None:
     sheet = _sheet(world, "ada")
     traveler = _recorded(world, sheet)
     _restrict(world, sheet)
-    _refused(world, lambda: _act(world, "con2", "ConfirmStep", traveler), UNREADABLE)
+    for name in ("ConfirmStep", "WaiveStep"):
+        _refused(world, lambda name=name: _act(world, "con2", name, traveler), UNREADABLE)
     _act(world, "con2", "RefuseStep", traveler)  # a refusal stays free
+    # the waiver passes over the refused attempt too
+    _refused(world, lambda: _act(world, "con2", "WaiveStep", traveler, 2), UNREADABLE)
 
 
 def test_the_assignment_confirm_refuses_the_same_ways(world: RtWorld) -> None:
