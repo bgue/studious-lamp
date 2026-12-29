@@ -1,8 +1,8 @@
 """The rules of the instrument register (ADR-0050 decisions 6 to 8): hooks of ``kit.yaml``'s
 ``Instrument`` commands and the projection of the two calibration events.
 
-A certificate is a PDF or image attached to the instrument since its last calibration. It is never
-taken unseen: the caller passes the id of one they were shown or named, and the offers carry a
+A certificate is a PDF or image attached to the instrument that no calibration in force uses. It is
+never taken unseen: the caller passes the id of one they were shown or named, and the offers carry a
 default.
 """
 
@@ -41,11 +41,10 @@ MSG_NO_CORRECTION = "only the last calibration of an active instrument can be co
 MSG_NOTE = "say in a note what the correction changes"
 MSG_ATTACH = "attach the certificate to the instrument first"
 MSG_PASS = "to use {name}, pass certificate {file_id}"
+MSG_PASS_BOTH = MSG_PASS + "; to keep {kept}, pass certificate {kept_id}"
 MSG_OTHER_FILE = "that file is not a certificate this entry can use; read the instrument again"
 MSG_VERSION = "to correct a calibration, pass expected_version, the version you read"
-SAID_EARLIER = (
-    "No certificate attached since the failed calibration; to use an earlier file, pass its id"
-)
+SAID_EARLIER = "No certificate attached since the last entry; to use an earlier file, pass its id"
 
 _FIRST_DAY = date(1900, 1, 1)
 _NAME_MAX = 80
@@ -71,8 +70,8 @@ _ELIGIBLE_SQL = text(
     "WHERE f.scope = :scope AND f.record_id = :id AND f.status = 'available' "
     "AND f.superseded_by IS NULL "
     "AND (f.content_type LIKE :image OR f.content_type = 'application/pdf') "
-    "AND e.seq > (SELECT MAX(seq) FROM events WHERE stream_id = :id AND event_type IN "
-    "('Instrument.Registered', 'Instrument.Calibrated')) "
+    f"AND NOT EXISTS (SELECT 1 FROM {CALIBRATION_TABLE} c WHERE c.instrument_id = :id "
+    "AND c.certificate_file_id = f.file_id AND c.entry = :calibration AND c.replaced = :no) "
     "ORDER BY CASE WHEN f.content_type = 'application/pdf' THEN 0 ELSE 1 END, e.seq DESC"
 )
 _KEPT_SQL = text(
@@ -90,6 +89,7 @@ def certificates(conn: Connection, scope: str, instrument_id: str) -> list[Row[A
     """The files an entry may take now, PDFs first, then the newest. The caller has read the
     instrument as the viewer."""
     asked = {"scope": scope, "id": instrument_id, "image": "image/%"}
+    asked |= {"calibration": CALIBRATION, "no": False}
     return list(conn.execute(_ELIGIBLE_SQL, asked))
 
 
@@ -167,7 +167,7 @@ def _certificate(ctx: Ctx[Any], kept: Row[Any] | None = None) -> tuple[str | Non
     found = next((f for f in usable if f.file_id == given), None)
     if found is None:
         raise PunchRuleError(MSG_OTHER_FILE)
-    return str(found.file_id), str(found.filename)
+    return str(found.file_id), plain(str(found.filename))
 
 
 def _prepare_calibration(ctx: Ctx[Any]) -> Step:
@@ -195,12 +195,15 @@ def _prepare_calibration(ctx: Ctx[Any]) -> Step:
     file_id, name = _certificate(ctx, kept)
     if file_id is None:
         files = certificates(ctx.conn, cmd.scope, ctx.on.id)
-        newest = max(files, key=lambda f: f.seq, default=kept)
-        named = default_certificate(files) or newest
-        if named is None:
+        named = default_certificate(files) or max(files, key=lambda f: f.seq, default=None)
+        first = named or kept
+        if first is None:
             raise PunchRuleError(MSG_ATTACH)
-        said = MSG_PASS.format(name=file_name(str(named.filename)), file_id=named.file_id)
-        raise PunchRuleError(said)
+        said = {"name": file_name(str(first.filename)), "file_id": first.file_id}
+        if named is None or kept is None:
+            raise PunchRuleError(MSG_PASS.format(**said))
+        other = file_name(str(kept.filename))
+        raise PunchRuleError(MSG_PASS_BOTH.format(**said, kept=other, kept_id=kept.file_id))
     return Step(
         values={
             "due_on": due.isoformat(),

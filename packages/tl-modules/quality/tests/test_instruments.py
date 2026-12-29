@@ -294,8 +294,14 @@ def test_a_correction_replaces_the_last_calibration_and_keeps_its_file(world: Ki
     assert the_row(world, instrument)["calibrated_on"] == day(world, -10)
     fresh = attach_certificate(world, instrument, name="right.pdf")
     refused(
-        rules.MSG_PASS.format(name='"right.pdf"', file_id=fresh),
+        rules.MSG_PASS_BOTH.format(
+            name='"right.pdf"', file_id=fresh, kept='"cert.pdf"', kept_id=file_id
+        ),
         lambda: correct(world, instrument),
+    )
+    assert offers(world, instrument)["RecordCalibration"].shows[-1] == (
+        'This form sends "right.pdf"; to keep "cert.pdf" in a correction, '
+        f"pass certificate {file_id} on the command line or the API"
     )
     correct(world, instrument, certificate=fresh)
     assert entries(world, instrument)[-1]["certificate_name"] == "right.pdf"
@@ -466,8 +472,53 @@ def test_a_failure_does_not_close_the_window(world: KitWorld) -> None:
     assert offers(world, instrument)["RecordCalibration"].carries == {"certificate": later}
     record(world, instrument, certificate=report)
     assert entries(world, instrument)[-1]["certificate_file_id"] == report
-    # a calibration closes it
-    refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=later))
+    # the calibration in force uses it now; the other is still unused
+    refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=report))
+    record(world, instrument, certificate=later)
+
+
+def test_a_file_no_calibration_in_force_uses_stays_usable(world: KitWorld) -> None:
+    instrument = register(world)
+    jan = attach_certificate(world, instrument, name="jan.pdf")
+    jun = attach_certificate(world, instrument, name="jun.pdf")
+    record(world, instrument, calibrated_on=day(world, -200), certificate=jan)
+    assert offers(world, instrument)["RecordCalibration"].shows[:2] == [
+        rules.SAID_EARLIER,
+        f'Also attached: "jun.pdf" ({jun})',
+    ]
+    for run in (record, fail):
+        refused(rules.MSG_OTHER_FILE, lambda r=run: r(world, instrument, certificate=jan))
+    record(world, instrument, certificate=jun)
+    assert [e["certificate_name"] for e in entries(world, instrument)] == ["jan.pdf", "jun.pdf"]
+
+
+def test_the_file_of_a_replaced_entry_is_usable_again(world: KitWorld) -> None:
+    instrument = register(world)
+    wrong = attach_certificate(world, instrument, name="march.pdf")
+    other = attach_certificate(world, instrument, name="february.pdf")
+    record(world, instrument, calibrated_on=day(world, -30), certificate=wrong)
+    correct(world, instrument, calibrated_on=day(world, -30), certificate=other)
+    refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=other))
+    record(world, instrument, certificate=wrong)
+    correct(world, instrument, certificate=wrong)  # keeps its own
+    refused(rules.MSG_OTHER_FILE, lambda: record(world, instrument, certificate=wrong))
+
+
+def test_the_stored_certificate_name_is_plain(world: KitWorld) -> None:
+    instrument = register(world)
+    file_id = attach_certificate(world, instrument, name="a\x1b[2Jb\u202ec.pdf")
+    record(world, instrument, certificate=file_id)
+    correct(world, instrument, certificate=file_id)  # the kept one too
+    report = attach_certificate(world, instrument, name="d\x1b\u202ee.pdf")
+    fail(world, instrument, certificate=report)
+    stored = [e["certificate_name"] for e in entries(world, instrument)]
+    assert stored == ["a [2Jb c.pdf", "a [2Jb c.pdf", "d e.pdf"]
+    sql = "SELECT payload FROM events WHERE stream_id = :i AND event_type LIKE 'Instrument.%'"
+    said = [
+        json.loads(p) if isinstance(p, str) else p
+        for p in (row["payload"] for row in world.rows(sql, i=instrument))
+    ]
+    assert [p["certificate_name"] for p in said if "certificate_name" in p] == stored
 
 
 @pytest.mark.parametrize(
@@ -491,7 +542,7 @@ def test_a_file_name_is_plain_and_short_where_it_is_said(world: KitWorld, typed:
     with pytest.raises(ServiceError) as again:
         correct(world, instrument)
     assert not [c for c in kept + str(again.value) if c in "\x1b\u202e"]
-    assert len(kept) < 200 and len(str(again.value)) < 200
+    assert len(kept) < 200 and len(str(again.value)) < 300
 
 
 def test_the_offers_show_the_certificate_and_carry_it(world: KitWorld) -> None:

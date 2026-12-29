@@ -177,14 +177,17 @@ def instrument_actions(conn: Connection, record_id: str, holds: Holds) -> list[A
         also.append(f"and {len(others) - 3} more")
     entries = history(conn, record_id)
     kept = kept_certificate(conn, entries[0]) if entries else None
-    keeps = (
-        []
-        if kept is None
-        else [
-            f"A correction of the last calibration can keep {file_name(str(kept.filename))}: "
-            f"certificate {kept.file_id}"
+    keeps: list[str] = []
+    if kept is not None:
+        name = file_name(str(kept.filename))
+        keeps = [
+            f"A correction of the last calibration can keep {name}: certificate {kept.file_id}"
         ]
-    )
+        if found is not None:
+            keeps = [
+                f"This form sends {file_name(str(found.filename))}; to keep {name} in a "
+                f"correction, pass certificate {kept.file_id} on the command line or the API"
+            ]
     for offer in offers:
         if offer.command in certified:
             lines = [said, *also, *(keeps if offer.command == "RecordCalibration" else [])]

@@ -78,13 +78,14 @@ Owner is plain text, not a party reference (a kit record input refuses a company
 
 ## Round 2 rulings (security review; these replace what they contradict)
 - F1 serial: the typed serial is lowered A to Z only, in Python, and compared with `LOWER(serial)`.
-- F2 eligible: a file of this record, available, not superseded, `image/*` or PDF, `File.Uploaded` above the newest `Registered|Calibrated` (a failure does not close the window). Any eligible id is taken.
-  Default (offers show and carry it): eligible and uploaded since the last entry of any kind; PDF first, then newest. None after a failure with only older files: the offer says so. Other eligible files: at most 3 "Also attached" lines, then "and N more".
-  Without `certificate`: refused naming the default, else the newest eligible file. A file attached after the page was drawn is never taken: only the passed id is.
+- F2, F11 eligible: a file of this record, available, not superseded, `image/*` or PDF, and not the certificate of a calibration entry that is not replaced. No window by time. Any eligible id is taken.
+  Default (offers show and carry it): eligible and uploaded since the last entry of any kind; PDF first, then newest. None when only earlier files exist: the offer says so. Other eligible files: at most 3 "Also attached" lines, then "and N more".
+  Without `certificate`: refused naming the default, else the newest eligible file; a correction also names the kept file. A file attached after the page was drawn is never taken: only the passed id is.
 - F3 a correction keeps the replaced entry's file only while it is available and not superseded.
 - F4 `interval_days` is on `CalibrationEntry` (null for a failure) and computed in `Instrument.Calibrated`; a correction is bounded by the replaced entry's.
-- F5 `corrects_last` needs `expected_version`; no file is kept unless its id is passed; the offer names the kept file and its id.
+- F5, F12, F14 `corrects_last` needs `expected_version`; no file is kept unless its id is passed; the offer names the kept file and its id, and with a default says which of the two the form sends.
 - F6 a day before 1900-01-01 is refused as no date. F7 a said file name is plain and, past 80 characters, cut in the middle.
+- F13 `certificate_name` in the event is the plain name.
 - F8 `failed_on` is not before the newest entry not replaced.
 - F9 company plant; its free text (name, owner, lab, note, reason) is read by every reader of the project (the declared reason is shorter: the generated line limit). `history` ends with `note`.
 - F10 payload `at` of a failure is the site midnight. `effective_at` is the recording time, as for every kit event.

@@ -141,8 +141,8 @@ class EditInstrument(KitCommand):
 
 
 class RecordCalibration(KitCommand):
-    """Record a calibration with its certificate: a PDF or image attached since the
-    last calibration. Read its name, then pass its id."""
+    """Record a calibration with its certificate: an attached PDF or image that no
+    calibration in force uses. Read its name, then pass its id."""
 
     instrument: RecordId
     expected_version: int | None = Field(default=None, ge=1)
@@ -156,8 +156,8 @@ class RecordCalibration(KitCommand):
 
 
 class FailCalibration(KitCommand):
-    """Record a failed calibration. A certificate attached since the last calibration
-    is kept with it when its id is passed."""
+    """Record a failed calibration. An attached certificate that no calibration in
+    force uses is kept with it when its id is passed."""
 
     instrument: RecordId
     expected_version: int | None = Field(default=None, ge=1)
