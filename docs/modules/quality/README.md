@@ -57,6 +57,20 @@ An agent never clears, verifies, edits, reopens or voids. An agent may propose a
 until a person accepts it, and the accepting person's word decides (`quality.punch.raise`). Acceptance runs `RaisePunchItem` as that
 person.
 
+## Issue steps: who may confirm when (P2-QUAL)
+A step of an issue is confirmed by a person who holds `route.step.confirm` (and the step's sign word, when it names one), who did
+not record it and is not assigned to it. The steps go in order, on every surface (the sign, refuse and waive commands of the issue,
+`ConfirmStep` on its traveler, web, API, accepted proposals):
+
+- A step is confirmed or waived only when every step before it is confirmed or waived:
+  `the steps before this one are not signed yet: ...`.
+- A step recorded before an earlier step was done again is not confirmed:
+  `recorded before <name> (<key>) was done again; refuse it and record it again`. Do both; a waiver of the step is also open.
+- A refusal is free of both rules. No offer proposes a confirmation that would be refused.
+- Reopening a signed step leaves the later confirmations standing; a controller reopens those too if they must be redone.
+
+Travelers of scope items and register items are not ordered this way.
+
 ## Inspections and checklists (P2-INSP slice 1, as built)
 Design: [inspections.md](../../build-spec/module-designs/inspections.md). Runbook: [inspections.md](../../runbooks/inspections.md).
 Reference: [inspections.md](../../reference/inspections.md). Package: `packages/tl-modules/quality/README.md`.

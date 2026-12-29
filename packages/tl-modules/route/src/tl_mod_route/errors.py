@@ -67,6 +67,7 @@ MSG_NOT_WAIVABLE: Final = "that step cannot be waived"
 MSG_ATTEMPT_OPEN: Final = "that step still has an open attempt"
 MSG_LINKED: Final = "this step waits for a linked record to be closed"
 MSG_BEFORE: Final = "the steps before this one are not signed yet: {steps}"
+MSG_REDONE: Final = "recorded before {step} was done again; refuse it and record it again"
 
 # --- who (core's ``ForbiddenError``) -----------------------------------------------------------
 MSG_DOER: Final = "the person who did a step may not confirm it"

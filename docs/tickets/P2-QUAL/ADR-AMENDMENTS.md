@@ -23,3 +23,6 @@
 - d6 (assignment, scan code): refused for every traveler of a `quality.Issue`, with or without a subject.
 - d1: `quality.Issue` is the one traveler subject type that may hide through another record.
 - New (gate steps): a gate step follows the newest reinspection of its inspection; an accepted and verified one is final (piece G1).
+- New (the ordered traveler, SR2a): `TravelerSubject.ordered` (default false; `quality.Issue` sets it). The steps of an ordered traveler are confirmed and waived in order: each included step before the step is Confirmed or
+  Waived, signed or not. A step is also not confirmed when a step before it was recorded after this step's newest fact of the open attempt (order is the traveler's own version, never a clock); it is refused and
+  recorded again. A refusal is free of both rules, a waiver of the step is free of the second. Scope items and register items are not ordered. A reopened step leaves later confirmations standing (Q21, open).

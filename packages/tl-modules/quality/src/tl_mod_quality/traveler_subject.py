@@ -1,6 +1,8 @@
 """What a route traveler reads of an issue (ADR-0051 d1): its type picks the route
 (``applies_to.subtype``) and the register fields are what a step's ``when`` may name.
 
+Its steps are confirmed and waived in order (``ordered``).
+
 Its ``close`` step waits while a ``car`` or ``ncr`` raised against it is Open. The blocker takes no
 viewer: ``RaiseIssue`` is the only writer of ``about_id``, and it gives such an issue the root of
 the one it is raised against (``handlers.issue.root_of``), so it is never classed above it."""
@@ -42,4 +44,5 @@ ISSUE_SUBJECT = TravelerSubject(
     subtype_field="issue_type",
     reserved=_FIELDS,
     blockers=_blockers,
+    ordered=True,
 )

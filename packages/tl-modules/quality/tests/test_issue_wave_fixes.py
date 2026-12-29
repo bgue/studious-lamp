@@ -182,6 +182,10 @@ def test_a_reopened_disposition_holds_the_signature_on_close(site: Site) -> None
     refused(lambda: site.sign(ncr, "close"), RouteStateError, waits(DISPOSITION))
     assert row(world, ncr)["issue_status"] == "Open"
     site.pass_step(ncr, "disposition")
+    said = errors.MSG_REDONE.format(step=DISPOSITION)  # close was recorded before (SR2a)
+    refused(lambda: site.sign(ncr, "close"), RouteStateError, said)
+    do(world, "con", "RefuseIssueStep", issue=ncr, step="close", reason="again")
+    site.record(ncr, "close")
     site.sign(ncr, "close")
     assert row(world, ncr)["issue_status"] == "Closed"
 
@@ -197,11 +201,9 @@ def test_a_whole_ncr_is_waived_in_route_order(site: Site) -> None:
     refused(lambda: waive("close"), RouteStateError, waits(DISPOSITION, CORRECT, VERIFY))
     refused(lambda: waive("verify"), RouteStateError, waits(DISPOSITION, CORRECT))
     assert world.count("events") == events
+    refused(lambda: waive("correct"), RouteStateError, waits(DISPOSITION))
     offered = offers(world, ncr, "con")["WaiveIssueStep"]
-    assert [line.split(" (")[1].rstrip(")") for line in offered.shows] == [
-        "disposition",
-        "correct",
-    ]
+    assert [line.split(" (")[1].rstrip(")") for line in offered.shows] == ["disposition"]
     for key in ("disposition", "correct", "verify", "close"):
         waive(key)
     assert row(world, ncr)["issue_status"] == "Closed"

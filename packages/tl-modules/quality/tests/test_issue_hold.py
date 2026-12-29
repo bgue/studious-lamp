@@ -370,15 +370,17 @@ _SHIPPED = FIXTURES / "packages" / "co.acme.quality-routes@1.0.0.yaml"
 
 @pytest.fixture
 def shipped(new_db: Callable[[], DbTarget], schema_dir: Path) -> Any:
-    """The shipped NCR and CAR routes, their evidence taken off and the signature of ``close``
-    too: a signed ``close`` is confirmed only after every other step (SR1 F2), and these tests
-    hold a traveler whose ``close`` came early."""
+    """The shipped NCR and CAR routes, their evidence taken off, and the signature and ``after``
+    of ``close`` too: a signed ``close`` is confirmed only after every other step (SR1 F2), and an
+    issue's steps only after those before them (SR2a), and these tests hold a traveler whose
+    ``close`` came early."""
     routes = yaml.safe_load(_SHIPPED.read_text("utf-8"))["routes"]
     for route in routes:
         for step in route["steps"]:
             step.pop("evidence", None)
             if step["key"] == "close":
                 step.pop("sign")
+                step.pop("after", None)
     path = schema_dir / f"{PACKAGE}.yaml"
     package = yaml.safe_load(path.read_text("utf-8"))
     package["routes"] = routes
