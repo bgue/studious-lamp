@@ -4,7 +4,7 @@
 - `test_a_later_version_must_follow_the_version_held` published the same forms at the same versions and expected a
   refusal, which the spec now accepts. It now changes each title and still expects the refusal.
 - The version check is in the function `tl ledger verify` shares with the rebuild, so `verify` reports it too.
-- The check does not count `Record.BodyStored` (no projector counts it) and leaves out records of absent modules.
+- The check leaves out records of absent modules.
 
 ## What changed
 - F1: the forms loader leaves a form alone when the newest, Published template of the same package has its version and
@@ -44,5 +44,12 @@ Nothing: no schema, event, command, access word, baseline, pin or snapshot.
 ## Open points
 - An edition that raises a form's version retires the earlier template. An open traveler whose route step names the
   earlier version then cannot fill it anew (read in `tl_mod_route/form_source.py`, not run). Shipped editions do not.
-- `Record.BodyStored` that changes no index field leaves the envelope one version behind the stream, so the next write
-  to that record may be refused as stale (read in `tl_core/extypes/body.py`, not run). Not touched here.
+
+## After the review (orchestrator)
+- F1 MD: naming `core_record` alone still lost statuses and versions. A selection that names it is now a rebuild of all; the runbook and
+  the `just` example say so.
+- F2 LO: `bound_record_type` joins the refused contents in the test.
+- The stored body point was real (probe: the second body change without an index field was refused for good).
+  `RecordBodyProjector` now moves the envelope's version; the version check counts the event. An older ledger: one full rebuild.
+- Gates: `gate-pg` on the changed tests and `tests/extypes` 461; adapters, core, extypes, property, archive, settings 5920;
+  dev MCP rebuild 8; API and CLI files 109; dev/tests 474; `just check` 0.

@@ -3,7 +3,8 @@
 * ``TypeRegistrationProjector``: ``TypeRegistration.*`` events into ``cur_core_type_registration``,
   one row per registered type version.
 * ``RecordBodyProjector``: ``Record.BodyStored`` into ``cur_core_record_body``, the pointer to the
-  current body of an object-backed record.
+  current body of an object-backed record. It also moves the record's envelope to the event's
+  version: a body whose index fields stay the same writes no other event.
 * ``BodyQuarantineTable``: creates ``tl_body_quarantine``, operational state that no event produces
   (a rebuild must never clear a quarantine), like the ``wh_*`` tables.
 
@@ -200,6 +201,12 @@ _BODY_UPDATE = text(
 )
 
 
+_BODY_TOUCH = text(
+    "UPDATE cur_core_record SET version = :version, last_seq = :seq, updated_at = :updated_at "
+    "WHERE id = :record_id"
+)
+
+
 class RecordBodyProjector:
     name = "record_bodies"
     handles = frozenset({RECORD_BODY_STORED})
@@ -224,6 +231,7 @@ class RecordBodyProjector:
             "seq": event.seq,
             "updated_at": iso_utc(event.recorded_at),
         }
+        conn.execute(_BODY_TOUCH, {**values, "version": event.stream_version})
         if conn.execute(_BODY_FIND, {"record_id": event.stream_id}).first() is not None:
             conn.execute(_BODY_UPDATE, values)
             return

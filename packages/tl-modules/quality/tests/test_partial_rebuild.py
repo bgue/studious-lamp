@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 from sqlalchemy import inspect, text
@@ -13,8 +12,6 @@ from test_issue_commands import schema_dir
 from test_issue_hold import make_world
 from tl_adapters.db import DbTarget, make_engine, open_uow, rebuild_projections
 from tl_cli.main import app
-from tl_core.ledger import NewEvent
-from tl_core.util import new_ulid
 from tl_mod_assign.testing import RtWorld
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
@@ -100,40 +97,12 @@ def test_a_damaged_ledger_is_reported_and_a_full_rebuild_repairs_it(world: RtWor
     assert world.rows(ENVELOPE) == live
 
 
-def append_body_stored(world: RtWorld, stream: str) -> None:
-    """``Record.BodyStored`` as ``tl_core.extypes.body`` appends it: the envelope does not count
-    it."""
-    (found,) = world.rows("SELECT version, type FROM cur_core_record WHERE id = :i", i=stream)
-    pointer: dict[str, Any] = {"uri": "k", "hash": "0" * 64, "size": 2, "schema_hash": "0" * 64}
-    with open_uow(world.db) as uow:
-        uow.append(
-            stream_id=stream,
-            stream_type=found["type"],
-            scope="project:P123",
-            expected_version=int(found["version"]),
-            events=[
-                NewEvent(
-                    event_type="Record.BodyStored",
-                    payload={"stream_id": stream, "pointer": pointer, "previous_hash": None},
-                )
-            ],
-            actor="user:ada",
-            source="test",
-            correlation_id=new_ulid(),
-        )
-
-
-def test_a_stored_body_is_not_a_difference(world: RtWorld) -> None:
+def test_a_rebuild_of_the_envelope_is_a_rebuild_of_all(world: RtWorld) -> None:
     made = populated(world)
-    append_body_stored(world, made["instrument"])
-    result = run(world.db, "ledger", "verify")
-    assert result.exit_code == 0, result.output
-    assert "version check" not in result.stderr
-
-
-def test_the_dev_tool_selection_of_only_the_owner_still_replays_it(world: RtWorld) -> None:
-    populated(world)
+    live = world.rows(ENVELOPE)
     with open_uow(world.db) as uow:
-        uow.conn().execute(text("UPDATE cur_core_record SET title = 'changed'"))
-    rebuild_projections(world.db, types=["core_record"])
-    assert not world.rows("SELECT id FROM cur_core_record WHERE title = 'changed'")
+        uow.conn().execute(text("UPDATE cur_core_record SET title = 'x', status = NULL"))
+    result = run(world.db, "projections", "rebuild", "--only", "core_record")
+    assert result.exit_code == 0, result.output
+    assert world.rows(ENVELOPE) == live
+    calibrate(world, made["instrument"], 0)

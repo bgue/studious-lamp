@@ -279,7 +279,9 @@ def test_an_edition_that_repeats_the_forms_writes_no_template_event(world: Regis
     assert int(world.scalar(count)) == written
 
 
-@pytest.mark.parametrize("part", ["title", "fields", "channels", "numbering_code", "answer_class"])
+@pytest.mark.parametrize(
+    "part", ["title", "fields", "channels", "numbering_code", "answer_class", "bound_record_type"]
+)
 def test_the_same_version_with_other_content_is_refused(world: RegistryWorld, part: str) -> None:
     _publish(world, PACKAGE.read_text(encoding="utf-8"))
     data = _data()
@@ -296,6 +298,8 @@ def test_the_same_version_with_other_content_is_refused(world: RegistryWorld, pa
         form["channels"] = ["web"] if form["channels"] != ["web"] else ["web", "message"]
     elif part == "numbering_code":
         form["numbering_code"] = None
+    elif part == "bound_record_type":
+        form["bound_record_type"] = "awp.IWP"
     else:
         form["answer_class"] = None if form.get("answer_class") else "internal"
     refusal = _refused(world, data)
