@@ -41,6 +41,7 @@ from tl_tui.widgets.activity_screen import ActivityScreen
 from tl_tui.widgets.compare_screen import CompareScreen
 from tl_tui.widgets.log_screen import LogAction, LogScreen
 from tl_tui.widgets.record_screen import open_record
+from tl_tui.widgets.settled_table import SettledTable
 
 PANELS = ("snapshot", "look_ahead", "orphans")
 SNAPSHOT_PAGE = 50  # snapshots read at a time (the service allows 200)
@@ -105,7 +106,7 @@ class ScheduleScreen(LogScreen[ScheduleView]):
     async def on_mount(self) -> None:  # pyright: ignore[reportIncompatibleMethodOverride]
         panel = self.query_one("#log-panel")
         panel.can_focus = False  # Tab goes from the list to the snapshots
-        table = DataTable[Any](id="sc-snapshots", cursor_type="row", zebra_stripes=True)
+        table = SettledTable[Any](id="sc-snapshots", cursor_type="row", zebra_stripes=True)
         table.add_columns(*SNAPSHOT_COLUMNS)
         await panel.mount(table, before=0)
 

@@ -6,6 +6,7 @@ the assign and route views); its rows are in the report under *Blocked*.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -14,15 +15,22 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_mod_forms import my_forms as my_forms_module
 from tl_mod_forms.my_forms import MyFormRow, my_forms, period_of, shift_window
+from tl_testkit.clock import pinned_clock
 from tl_testkit.forms.forms_world import SCOPE, World
 
 UMA = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 ROB = cf.Viewer(actor="user:rob", level=0, account="user:rob")
 BOT = cf.Viewer(actor="agent:bot", level=0, account="")
 
-NOW = datetime.now(UTC)
+NOW = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)  # the one instant of the writes and the reads
 TODAY = NOW.date()
 DAY = timedelta(days=1)
+
+
+@pytest.fixture(autouse=True)
+def clock() -> Iterator[None]:
+    with pinned_clock(NOW):
+        yield
 
 
 def distribute(world: World, audience: list[str], **more: Any) -> str:

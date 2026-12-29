@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -13,9 +14,17 @@ from tl_core.jobs.types import Claim
 from tl_mod_scaffold import inspections_due
 from tl_mod_scaffold.inspections_due import InspectionsDueKind, job_id, parse_job_id, request
 from tl_mod_scaffold.names import JOB_KIND, JOB_SOURCE
+from tl_testkit.clock import pinned_clock
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
-TODAY = datetime.now(UTC).date()
+NOW = datetime.now(UTC)
+TODAY = NOW.date()
+
+
+@pytest.fixture(autouse=True)
+def clock() -> Iterator[None]:
+    with pinned_clock(NOW):  # a scaffold tagged over midnight is still tagged "today"
+        yield
 
 
 def run(world: World, day: date) -> int:

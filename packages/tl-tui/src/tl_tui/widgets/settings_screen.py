@@ -36,6 +36,7 @@ from tl_tui.settings_text import (
 )
 from tl_tui.widgets.setting_form import Action, SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
+from tl_tui.widgets.settled_table import SettledTable
 
 COLUMNS = ("Setting", "Value", "Type", "Origin", "Lock")
 
@@ -89,7 +90,7 @@ class SettingsScreen(ModalScreen[None]):
         with Vertical():
             yield Static("", markup=False, id="settings-title")
             yield Input(placeholder="Filter by name or description", id="settings-filter")
-            yield DataTable[str](id="settings-table", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="settings-table", cursor_type="row", zebra_stripes=True)
             yield Static("", markup=False, id="settings-detail")
             yield Static("", markup=False, id="settings-status")
             yield Static(self.KEY_HINTS, markup=False, id="settings-hints")

@@ -29,6 +29,7 @@ from tl_tui.settings_text import (
 )
 from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.setting_form import SettingForm
+from tl_tui.widgets.settled_table import SettledTable
 
 
 class SettingHistory(ModalScreen[bool], PeopleLabelled):
@@ -62,7 +63,7 @@ class SettingHistory(ModalScreen[bool], PeopleLabelled):
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static(f"History of {self.key}", markup=False, id="history-title")
-            yield DataTable[str](id="history-table", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="history-table", cursor_type="row", zebra_stripes=True)
             yield Static(self.KEY_HINTS, markup=False, id="history-status")
 
     def on_mount(self) -> None:

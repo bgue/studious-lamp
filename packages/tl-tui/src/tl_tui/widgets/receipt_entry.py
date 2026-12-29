@@ -48,6 +48,7 @@ from tl_tui.receipt_entry_text import (
     saved_not_attached_text,
     saved_text,
 )
+from tl_tui.widgets.settled_table import SettledTable
 
 #: The inputs in tab order; ``Enter`` moves to the next one, and in the last one adds the line.
 _INPUT_ORDER: tuple[str, ...] = tuple(
@@ -132,7 +133,7 @@ class ReceiptEntryScreen(ModalScreen[None]):
                 yield Input(value="good", id="l-condition", classes="entry-cell")
             yield Static("", markup=False, classes="entry-error", id="err-entry")
             yield Static("Lines", markup=False, id="entry-lines-title")
-            yield DataTable(id="entry-lines", cursor_type="row", zebra_stripes=False)
+            yield SettledTable(id="entry-lines", cursor_type="row", zebra_stripes=False)
             yield Static("", markup=False, classes="entry-error", id="err-lines")
             yield Static("", markup=False, id="entry-status")
             yield Static(KEYS, markup=False, id="entry-keys")

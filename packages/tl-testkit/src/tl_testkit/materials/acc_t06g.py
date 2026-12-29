@@ -316,7 +316,9 @@ def movements_at(size: tuple[int, int], client: WithWorkPackage) -> None:
         if w == 170:
             header = header_row(text, "Date", "Kind", "For")
             check(bool(header), f"movements {w}: the header has For", "")
-            # seen once on a hosted runner after the full wait: say what the table held and drew
+            # A hosted runner once drew "WP-" after the full wait: a paint before the table's idle
+            # step cached the cells at the header's width (tl_tui.widgets.settled_table). The check
+            # stays, and says what the table held and drew.
             table = screen.query_one("#log-table", DataTable)
             widths = [(str(c.label), c.content_width) for c in table.ordered_columns]
             held = [[str(cell) for cell in table.get_row_at(i)] for i in range(table.row_count)]

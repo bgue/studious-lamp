@@ -43,6 +43,7 @@ from tl_tui.labels_load import forget_labels
 from tl_tui.widgets.account_forms import AccountForm, PasswordForm, TokenForm, TokenShown
 from tl_tui.widgets.module_roles_log import ModuleRolesLog
 from tl_tui.widgets.prompt import PromptScreen
+from tl_tui.widgets.settled_table import SettledTable
 
 
 class AdminScreen(ModalScreen[None]):
@@ -96,8 +97,8 @@ class AdminScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static("", markup=False, id="admin-title")
-            yield DataTable[str](id="admin-accounts", cursor_type="row", zebra_stripes=True)
-            yield DataTable[str](id="admin-tokens", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="admin-accounts", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="admin-tokens", cursor_type="row", zebra_stripes=True)
             yield Static("", markup=False, id="admin-detail")
             yield Static("", markup=False, id="admin-status")
             yield Static(self.KEY_HINTS, markup=False, id="admin-hints")
