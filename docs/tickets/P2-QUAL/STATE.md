@@ -18,8 +18,8 @@ K6 p mrg f d96ca4737 an offer carries what is shown; reviewed with Q3b
 Q3b p mrg f a602bcbe8 step acts and offers
 SR1 p mrg f c95432dc7 wave review F1 to F9, two rounds
 Q4 p mrg f 937790000 demo, both databases; seed adopts the routes; rerun on the merge, 9 of 9 on both
-U4a p todo f - spec r10; after K6, Q3b merge
-U4b p todo f - spec r10; after U4a; splits at 600
+U4a p mrg f 2f2d256d7 instrument register, three review rounds
+U4b p disp f - on U4a; splits to U4c at 600
 
 ## DEC
 D1 2026-12-24 p2/qual cut from p2/register; README "Re-plan r1".
@@ -42,6 +42,8 @@ D18 2026-12-28 Kit conformance takes reasoned exemptions `<Command> version` and
 D19 2026-12-28 An act on an issue step never guesses its step: screens carry the step they drew, the command line and API name it. A guessed step let a form sent twice record the next step (Q3b review F3).
 D20 2026-12-28 A step that names `sign` is confirmed or waived only after every included step before it is (wave review F2).
 D21 2026-12-28 An edit of an issue that needs a step the traveler left out is refused until a controller adds the step (wave review F4; Q20).
+D22 2026-12-29 A certificate is any available PDF or image of the instrument that no calibration in force uses, taken only when its id is named (U4a review F2, F11; replaces the window of the spec).
+D23 2026-12-29 A correction keeps the interval of the entry it replaces; a failure is never dated before the newest entry (U4a review F4, F8).
 
 ## SEC
 Wave review 2026-12-28 at a602bcbe8: F1 HI, F2 F3 F4 MD, F5 F6 LO open, SR1; no leak, no step passed without its word or by its doer.
@@ -67,12 +69,12 @@ Q15 may a person sign an issue step whose form they filled in, when another pers
 Q16 U4b: in `hard` mode, is a reject or conditional reading with a bad instrument refused too? default no: a failed result is a safety fact, recorded with a warning. needs owner raised r10
 Q17 U4b: no `issue-calibration` route in force when a calibration fails. default the failure is still recorded, no issue, raised by hand later. needs owner raised r10
 Q18 U4b: results already recorded or verified with a failed instrument. default nothing by itself: the impact read lists them, a person decides in the CAL issue. needs owner raised r10
-Q19 U4a: the server takes as certificate the newest image or PDF attached since the last entry, whoever attached it. default accept; the controller is shown the file and its uploader before recording, and a later file is refused. needs owner raised r10
+Q19 U4a: any project user may attach the file a controller takes as certificate; default accept: the controller is shown name and uploader and names the file (D22). needs owner raised r10
 Q20 raising an issue from minor to critical needs client concurrence: refuse the edit until a controller adds that step? default yes (D21). needs owner raised wave review F4
 Q21 reopening a signed step (a new disposition) leaves later signatures, such as client concurrence, standing. default: stays, the controller reopens them too. needs owner raised wave review
 
 ## NEXT
-1. Dispatch U4a (`U4a-instruments.md`) on p2/register, then U4b; U4b holds the security questions.
+1. U4b is being built (p2/register-u4b); it holds the security questions. If it stops after sections 1 to 3, the rest is U4c.
 2. t7, never written: routes `issue-deficiency` and `issue-qsr` (raising either answers "no route is in force"); after U4b, in the package version that follows 1.1.0.
 3. DONE: whole suite, security review with U4b's six questions, `docs/reports/P2-QUAL.md`, STATUS line, learnings.
 4. Owner packet: every open Q above before any trunk merge.

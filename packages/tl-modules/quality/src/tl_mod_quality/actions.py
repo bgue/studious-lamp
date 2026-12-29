@@ -15,10 +15,23 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import Connection, text
+from tl_core import sitetime
 from tl_core.actions import ActionOffer, Holds, Level
+from tl_core.kit.offers import actions_hook
 
+from tl_mod_quality._kit import KIT
+from tl_mod_quality.handlers.instrument import (
+    SAID_EARLIER,
+    certificates,
+    default_certificate,
+    file_name,
+    history,
+    kept_certificate,
+)
+from tl_mod_quality.handlers.issue_shown import name_of, wrap
 from tl_mod_quality.handlers.issue_steps import step_offers
 from tl_mod_quality.names import (
     CHECKLIST,
@@ -130,6 +143,56 @@ def issue_actions(
         offers.append(ActionOffer(command="VoidIssue", label="Void"))
     if actor is not None and holds("user"):
         offers += step_offers(conn, record_id, actor=actor)
+    return offers
+
+
+_INSTRUMENT_ACTS = actions_hook(KIT, "Instrument")
+_SCOPE_SQL = text("SELECT scope FROM cur_core_record WHERE id = :id")
+
+
+def instrument_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
+    """The kit's offers. The two that take a certificate show the files they may take, or that
+    there is none, and carry the default's id, so that a person never sends a file they were not
+    shown."""
+    offers = _INSTRUMENT_ACTS(conn, record_id, holds)
+    certified = {"RecordCalibration", "FailCalibration"}
+    if not certified & {o.command for o in offers}:
+        return offers
+    scope = str(conn.execute(_SCOPE_SQL, {"id": record_id}).scalar_one())
+    files = certificates(conn, scope, record_id)
+    found = default_certificate(files)
+    carries: dict[str, str] = {}
+    said = SAID_EARLIER if files else "No certificate attached since the last entry"
+    if found is not None:
+        at = datetime.fromisoformat(str(found.uploaded_at))
+        said = (
+            f"Certificate: {file_name(str(found.filename))}, attached by "
+            f"{name_of(conn, str(found.uploaded_by))} on "
+            f"{sitetime.site_day(conn, scope, at).isoformat()}"
+        )
+        carries["certificate"] = str(found.file_id)
+    others = [f for f in files if f is not found]
+    also = [f"Also attached: {file_name(str(f.filename))} ({f.file_id})" for f in others[:3]]
+    if len(others) > 3:
+        also.append(f"and {len(others) - 3} more")
+    entries = history(conn, record_id)
+    kept = kept_certificate(conn, entries[0]) if entries else None
+    keeps: list[str] = []
+    if kept is not None:
+        name = file_name(str(kept.filename))
+        keeps = [
+            f"A correction of the last calibration can keep {name}: certificate {kept.file_id}"
+        ]
+        if found is not None:
+            keeps = [
+                f"This form sends {file_name(str(found.filename))}; to keep {name} in a "
+                f"correction, pass certificate {kept.file_id} on the command line or the API"
+            ]
+    for offer in offers:
+        if offer.command in certified:
+            lines = [said, *also, *(keeps if offer.command == "RecordCalibration" else [])]
+            offer.shows = [part for line in lines for part in wrap(line)]
+            offer.carries = carries
     return offers
 
 

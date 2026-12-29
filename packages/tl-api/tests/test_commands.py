@@ -416,6 +416,10 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "VoidTraveler",
             # P2-QUAL-Q3a: voiding an issue
             "VoidIssue",
+            # P2-QUAL-U4a: the instrument register's controlling acts
+            "RecordCalibration",
+            "FailCalibration",
+            "RetireInstrument",
         )
     }
     assert {s.name for s in COMMANDS if effective_access(s) == "controller"} == {

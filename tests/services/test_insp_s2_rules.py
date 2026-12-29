@@ -14,4 +14,6 @@ NAMES |= {"VerifyInspection", "ReinspectInspection", "CancelInspection"}
 def test_the_quality_rows_of_the_inspection_pass_every_rule() -> None:
     issue = {"RaiseIssue", "EditIssue", "VoidIssue"}
     issue |= {f"{act}IssueStep" for act in ("Record", "Sign", "Refuse", "Reopen", "Waive")}
-    assert problems("quality", PUNCH | NAMES | issue) == []
+    instrument = {"RegisterInstrument", "EditInstrument", "RecordCalibration"}
+    instrument |= {"FailCalibration", "RetireInstrument"}
+    assert problems("quality", PUNCH | NAMES | issue | instrument) == []

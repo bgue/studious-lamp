@@ -48,6 +48,11 @@ _EVENT_WORDS: dict[str, str] = {
     "Issue.Raised": "Raised",
     "Issue.Edited": "Changed",
     "Issue.Voided": "Voided",
+    "Instrument.Registered": "Registered",
+    "Instrument.Edited": "Changed",
+    "Instrument.Calibrated": "Calibrated",
+    "Instrument.CalibrationFailed": "Failed calibration",
+    "Instrument.Retired": "Retired",
 }
 
 

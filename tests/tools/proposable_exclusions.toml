@@ -16,6 +16,12 @@ SignIssueStep = "act: signing is a person's signature"
 RefuseIssueStep = "act: refusing is a person's signature"
 ReopenIssueStep = "act: reopening is the controller's decision"
 WaiveIssueStep = "act: waiving is the controller's decision"
+# P2-QUAL U4a instruments: the register is closed to agents
+RegisterInstrument = "person acts directly"
+EditInstrument = "person acts directly"
+RecordCalibration = "act: a calibration record says a person saw the certificate"
+FailCalibration = "act: failing a calibration is the controller's decision"
+RetireInstrument = "act: retiring is the controller's decision"
 # P2-I4A S2 requisitions (the row is `propose_requisition`, RaiseRequisition)
 ApproveRequisition = "act: approving a request is the approver's decision"
 RejectRequisition = "act: rejecting a request is the approver's decision"

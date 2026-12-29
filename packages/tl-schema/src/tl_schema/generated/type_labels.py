@@ -66,6 +66,7 @@ TYPE_LABELS: Final[dict[str, str]] = {
     "qr.ScanCode": "Scan code",
     "quality.Checklist": "Checklist",
     "quality.Inspection": "Inspection",
+    "quality.Instrument": "Instrument",
     "quality.Issue": "Issue",
     "quality.PunchItem": "Punch item",
     "requisitions.GeneralRequisition": "General requisition",

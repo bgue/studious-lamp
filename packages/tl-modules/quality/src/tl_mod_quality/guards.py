@@ -8,6 +8,7 @@ from tl_core.services.errors import UnsupportedRecordTypeError
 
 from tl_mod_quality.errors import PunchStateError
 from tl_mod_quality.names import (
+    ACTIVE,
     CANCELLED,
     DRAFT,
     ISSUE_TABLE,
@@ -21,6 +22,7 @@ MSG_VOID = "a void punch item accepts no further change"
 MSG_RETIRED = "a retired checklist accepts no further change"
 MSG_CANCELLED = "a cancelled inspection accepts no further change"
 MSG_ISSUE_NOT_OPEN = "this issue is not open"
+MSG_INSTRUMENT_RETIRED = "a retired instrument accepts no further change"
 _STATE = text("SELECT status FROM cur_core_record WHERE id = :id")
 _ISSUE_STATUS = text(f"SELECT issue_status FROM {ISSUE_TABLE} WHERE id = :id")
 
@@ -49,6 +51,12 @@ def not_retired(conn: Connection, record_id: str, slot: str | None) -> None:
     """The generic-command guard: refuse a checklist that is Retired."""
     del slot
     _refuse_state(conn, record_id, DRAFT, RETIRED, MSG_RETIRED)
+
+
+def not_retired_instrument(conn: Connection, record_id: str, slot: str | None) -> None:
+    """The generic-command guard: refuse an instrument that is Retired."""
+    del slot
+    _refuse_state(conn, record_id, ACTIVE, RETIRED, MSG_INSTRUMENT_RETIRED)
 
 
 def not_cancelled(conn: Connection, record_id: str, slot: str | None) -> None:

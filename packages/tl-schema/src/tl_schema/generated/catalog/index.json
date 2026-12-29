@@ -1274,6 +1274,51 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Instrument.Calibrated.v1",
+      "event_type": "Instrument.Calibrated",
+      "payload_class": "InstrumentCalibratedPayload",
+      "sample": "samples/Instrument.Calibrated.v1.json",
+      "schema": "schemas/Instrument.Calibrated.v1.json",
+      "title": "An instrument was calibrated.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Instrument.CalibrationFailed.v1",
+      "event_type": "Instrument.CalibrationFailed",
+      "payload_class": "InstrumentCalibrationFailedPayload",
+      "sample": "samples/Instrument.CalibrationFailed.v1.json",
+      "schema": "schemas/Instrument.CalibrationFailed.v1.json",
+      "title": "An instrument failed calibration.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Instrument.Edited.v1",
+      "event_type": "Instrument.Edited",
+      "payload_class": "InstrumentEditedPayload",
+      "sample": "samples/Instrument.Edited.v1.json",
+      "schema": "schemas/Instrument.Edited.v1.json",
+      "title": "Fields of an instrument changed; null keeps the stored value.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Instrument.Registered.v1",
+      "event_type": "Instrument.Registered",
+      "payload_class": "InstrumentRegisteredPayload",
+      "sample": "samples/Instrument.Registered.v1.json",
+      "schema": "schemas/Instrument.Registered.v1.json",
+      "title": "An instrument was registered.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Instrument.Retired.v1",
+      "event_type": "Instrument.Retired",
+      "payload_class": "InstrumentRetiredPayload",
+      "sample": "samples/Instrument.Retired.v1.json",
+      "schema": "schemas/Instrument.Retired.v1.json",
+      "title": "An instrument was retired.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.IntakeCode.Issued.v1",
       "event_type": "IntakeCode.Issued",
       "payload_class": "IntakeCodeIssuedPayload",

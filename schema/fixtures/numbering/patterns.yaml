@@ -224,6 +224,12 @@ patterns:
     template: "{project}-{form}-{seq:4}"
     type_code: FRM
     gap_free: true
+  - id: quality.Instrument
+    record_type: quality.Instrument
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: INST
+    gap_free: true
   # Quality issues (ADR-0050): one record type; the command gives {kind} (NCR, CAR, QSR, DEF, CAL), so each prefix
   # counts on its own, gap-free: P123-NCR-0001. Keep it last: a key of another pattern is read as that pattern first.
   - id: quality.Issue

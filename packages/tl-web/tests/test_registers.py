@@ -182,6 +182,7 @@ def test_the_log_has_the_seven_regions_and_the_cells_of_kit_ui(site: Site) -> No
     assert doc.status() == "2 scaffolds: 1 Requested, 1 In Use"
     assert [a.text() for a in doc.root.find(id="registers").find_all("a")] == [
         "Issues",
+        "Instruments",
         "Scaffolds",
         "Technical items",
     ]
@@ -597,6 +598,7 @@ def test_the_index_lists_the_registers_the_person_may_view(site: Site) -> None:
     doc = site.person("vera").doc(f"/web/p/{P}/registers")
     assert [a.get("href") for a in doc.root.find(id="registers").find_all("a")] == [
         f"/web/p/{P}/registers/issues",
+        f"/web/p/{P}/registers/instruments",
         LOG,
         f"/web/p/{P}/registers/technical-items",
     ]
@@ -722,7 +724,13 @@ def test_a_second_register_is_served_by_the_same_page(site: Site) -> None:
         record = uma.doc(f"/web/p/{P}/records/{first}").root.find(id="rec-body")
         assert record is not None and "Details" in [h.text() for h in record.find_all("h3")]
         nav = [a.text() for a in doc.root.find(id="registers").find_all("a")]
-        assert nav == ["Issues", "Scaffold requests", "Scaffolds", "Technical items"]
+        assert nav == [
+            "Issues",
+            "Instruments",
+            "Scaffold requests",
+            "Scaffolds",
+            "Technical items",
+        ]
 
 
 # --- a phone -----------------------------------------------------------------------------------

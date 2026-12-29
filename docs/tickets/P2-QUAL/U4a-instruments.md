@@ -6,7 +6,7 @@ Read: ADR-0050 d6 to d8; `module-kit.md`; `handlers/issue_steps.py` (`_PHOTOS_SQ
 
 ## Record `Instrument` (`quality.Instrument`), declared once in `schema/modules/quality/kit.yaml`
 - `noun: instrument`, `slug: instruments`, `view_word: quality.view`, `agent_read` false, export default, `closed: [Retired]`, `while_open: [AddLink, AttachFile, link_life]`,
-  `hidden: {open: "an instrument is company plant: serial, kind and dates, no project text"}`. No `SUBJECT_LINKS` row, no confidential source. Attached certificates are read by whoever reads the record.
+  `hidden: {open: ...}` company plant (*Round 2 rulings*, F9). No `SUBJECT_LINKS` row, no confidential source. Attached certificates are read by whoever reads the record.
 - LinkML: new `schema/modules/quality/instrument.yaml` (imported by `module.yaml` and `events.yaml`). Class `Instrument` (`tl:table cur_quality_instrument`, `tl:offline: none`, `tl:ix_serial`):
   `id, scope, serial` (64, required), `instrument_kind` (64, required), `range_text` (120), `owner` (120, plain text), `interval_days` (integer, required), `calibrated_on, due_on, failed_on, retired_on` (date pattern), `last_seq`.
   Class `CalibrationEntry` (`tl:table cur_quality_calibration`, `tl:ix_instrument`): `id` (the event id), `scope, instrument_id, entry` (`calibration`|`failure`), `on_date, due_on, lab, certificate_no, certificate_file_id, certificate_name, note, replaced` (boolean), `seq, last_seq`.
@@ -33,13 +33,7 @@ The title cannot be edited (the kit has no envelope edit). A field sent empty ke
 - `RecordCalibration` (`prepare`): history = entries not `replaced`. Without `corrects_last`: `calibrated_on` >= the newest entry's `on_date` (so in Failed >= `failed_on`).
   With `corrects_last`: state Active, the newest entry is a calibration, `note` required; that entry is marked replaced and the date is held against the entry before it.
   `due_on`: empty = `calibrated_on + interval_days`; given: > `calibrated_on` and <= that sum (a certificate may shorten the interval, never extend it).
-- Certificate (server chooses, no id on a screen): the newest file of this record with status `available`, not superseded, `image/%` or `application/pdf`, whose `File.Uploaded` seq is above the newest
-  `Instrument.Registered|Calibrated|CalibrationFailed` seq of the stream. Calibration: required ("attach the certificate to the instrument first"), except `corrects_last`, which keeps the replaced entry's file when there is none.
-  Failure: optional. SQL as `_PHOTOS_SQL`, ids from the scoped record only.
-- **The controller sees the file (Q3b review F1, D19).** The certificate is never taken unseen. Both commands get an optional input `certificate` (a file id, a `question` the form does not ask when carried).
-  The offers of the two acts are wrapped (`actions[INSTRUMENT]`): `shows` = "Certificate: <file name>, attached by <display name> on <day>", or "No certificate attached since the last entry"; `carries = {certificate: <file id>}` when there is one.
-  `RecordCalibration` without `certificate`: refused, naming the file and its id ("to use <name>, pass certificate <id>"), or `attach the certificate ... first`. `FailCalibration` without it records no file. A given id must be the file the rule above chooses NOW,
-  else "another file was attached since; read it again". So a file attached after the page was drawn is never taken. `corrects_last` with none new keeps the replaced entry's file and says so in `shows`.
+- Certificate: see *Round 2 rulings*.
 - Projector: the two custom events write the row (calibration: sets `calibrated_on, due_on`, clears `failed_on`; failure: sets `failed_on`) and one history row; `replaced` is set by the calibration that corrects.
   `tables: [cur_quality_instrument, cur_quality_calibration]` on both, so a rebuild empties them. `retired_on` = today.
 
@@ -64,7 +58,7 @@ No shipped ledger holds these events: the two tables are new and empty. An exist
 ## Tests (both databases; `tests/test_instruments.py`; each fails without its guard)
 - Register; serial refused twice (also other case), free after Retire, same serial in a second project accepted.
 - Due date: computed, shortened, longer refused; future date refused; older than newest refused; `corrects_last` replaces, keeps the file, refused in Failed and after a failure.
-- Certificate: none, before the last calibration, quarantined, non-image non-PDF: refused. Newest of two is taken; a file attached after the form was drawn is refused, on the web, the terminal, the command line and the API; no `certificate` given: refused with the name.
+- Certificate: none, before the last calibration, quarantined, non-image non-PDF: refused. Newest of two is taken; a file attached after the form was drawn is never taken, on the web, the terminal, the command line and the API; no `certificate` given: refused with the name.
 - Fail then calibrate: states, `failed_on` cleared, history rows; Retired takes no command and no `AttachFile`.
 - `overdue` and `due` with `due_on` yesterday, today, tomorrow, none; a site zone where the UTC day differs.
 - Words: reader runs nothing, user cannot calibrate or fail, agent POST refused and register answers as unknown to it; hidden and foreign ids answer as missing.
@@ -81,3 +75,17 @@ Schema; record type and number `INST`; three words; five command names; permissi
 ## Changed from the design (the code wins)
 Owner is plain text, not a party reference (a kit record input refuses a company-wide party). State is a workflow, not a stored status. Surfaces are the kit's register routes, not `/quality/instruments`.
 `interval_days` and dates are checked in hooks (inputs have no numeric bounds). Certificate chosen by the server (the Q3b rule: no file id on a screen). Report `docs/reports/P2-QUAL/U4a.md`, at most 60 lines.
+
+## Round 2 rulings (security review; these replace what they contradict)
+- F1 serial: the typed serial is lowered A to Z only, in Python, and compared with `LOWER(serial)`.
+- F2, F11 eligible: a file of this record, available, not superseded, `image/*` or PDF, and not the certificate of a calibration entry that is not replaced. No window by time. Any eligible id is taken.
+  Default (offers show and carry it): eligible and uploaded since the last entry of any kind; PDF first, then newest. None when only earlier files exist: the offer says so. Other eligible files: at most 3 "Also attached" lines, then "and N more".
+  Without `certificate`: refused naming the default, else the newest eligible file; a correction also names the kept file. A file attached after the page was drawn is never taken: only the passed id is.
+- F3 a correction keeps the replaced entry's file only while it is available and not superseded.
+- F4 `interval_days` is on `CalibrationEntry` (null for a failure) and computed in `Instrument.Calibrated`; a correction is bounded by the replaced entry's.
+- F5, F12, F14 `corrects_last` needs `expected_version`; no file is kept unless its id is passed; the offer names the kept file and its id, and with a default says which of the two the form sends.
+- F6 a day before 1900-01-01 is refused as no date. F7 a said file name is plain and, past 80 characters, cut in the middle.
+- F13 `certificate_name` in the event is the plain name.
+- F8 `failed_on` is not before the newest entry not replaced.
+- F9 company plant; its free text (name, owner, lab, note, reason) is read by every reader of the project (the declared reason is shorter: the generated line limit). `history` ends with `note`.
+- F10 payload `at` of a failure is the site midnight. `effective_at` is the recording time, as for every kit event.

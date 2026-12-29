@@ -1,0 +1,26 @@
+# Workflow of an instrument (ADR-0050 decision 7): Active, Failed after a failed calibration, Retired. A calibration
+# brings a failed one back. Due and Overdue are read from the dates and are not states. Retired is final. Every move
+# is a command of the quality module (by_module), so the file names no role: who may do what is the access word of
+# each command (ADR-0013). No constraint guard.
+id: quality.instrument
+version: 1
+record_type: quality.Instrument
+scope: company
+initial_state: Active
+states:
+  - name: Active
+  - name: Failed
+  - name: Retired
+transitions:
+  - name: fail
+    label: Calibration failed
+    from: [Active]
+    to: Failed
+  - name: recalibrate
+    label: Calibrated again
+    from: [Failed]
+    to: Active
+  - name: retire
+    label: Retire the instrument
+    from: [Active, Failed]
+    to: Retired

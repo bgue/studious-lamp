@@ -277,7 +277,9 @@ def raise_ncr(world: World) -> str:
     states = step_states(world, ncr)
     check(states["disposition"] == "ready", f"the steps are {states}")
     check("client-concurrence" in states, "a major NCR has no client concurrence")
-    shown = json.loads(world.tl_ok(USER, "quality", "show", key, "--project", PROJECT, "--json"))
+    shown = json.loads(
+        world.tl_ok(USER, "quality", "show-issues", key, "--project", PROJECT, "--json")
+    )
     check(shown["row"]["stage"] == "disposition", f"show says stage {shown['row']['stage']}")
     world.put(work=work, ncr=ncr)
     return (
@@ -532,12 +534,12 @@ def register_rows(world: World) -> str:
 
     def exported(*more: str) -> list[dict[str, Any]]:
         said = world.tl_ok(
-            USER, "quality", "export", "--project", PROJECT, "--format", "jsonl", *more
+            USER, "quality", "export-issues", "--project", PROJECT, "--format", "jsonl", *more
         )
         return [json.loads(line) for line in said.splitlines() if line.startswith("{")]
 
-    every = listed("list", "--all-columns", "--json")
-    opened = listed("open", "--all-columns", "--json")
+    every = listed("list-issues", "--all-columns", "--json")
+    opened = listed("open-issues", "--all-columns", "--json")
 
     for name, rows, export in (
         ("list", every, exported()),
@@ -825,9 +827,9 @@ def record_surfaces(doors: Doors, world: World, records: dict[str, str]) -> list
                 never_key,
             )
             add(
-                f"tl quality show ({label})",
+                f"tl quality show-issues ({label})",
                 READ_ONLY,
-                lambda v: doors.cli(READ_ONLY, "quality", "show", v, "--project", PROJECT),
+                lambda v: doors.cli(READ_ONLY, "quality", "show-issues", v, "--project", PROJECT),
                 key,
                 never_key,
             )
@@ -886,7 +888,7 @@ def lists(doors: Doors) -> dict[str, Callable[[], Answer]]:
     out["web register export"] = lambda: doors.page(
         READ_ONLY, f"/web/p/{PROJECT}/registers/issues/export?format=csv"
     )
-    for verb in ("list", "open", "export"):
+    for verb in ("list-issues", "open-issues", "export-issues"):
         out[f"tl quality {verb}"] = lambda v=verb: doors.cli(
             READ_ONLY, "quality", v, "--project", PROJECT
         )

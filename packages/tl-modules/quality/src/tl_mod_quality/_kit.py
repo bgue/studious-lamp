@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from tl_core.kit.fields import Block, KitCommand, Line, RecordId
 from tl_schema.kit.ir import (
+    ChildIR,
     ColumnIR,
     CommandIR,
     EventIR,
@@ -112,6 +113,64 @@ class WaiveIssueStep(KitCommand):
     expected_version: int | None = Field(default=None, ge=1)
     step: Line | None = Field(default=None, min_length=1, max_length=64)
     traveler_version: int | None = None
+    reason: Line = Field(min_length=1, max_length=300)
+
+
+class RegisterInstrument(KitCommand):
+    """Register a measuring instrument. It is never calibrated until one is recorded."""
+
+    title: Line = Field(min_length=1, max_length=200)
+    serial: Line = Field(min_length=1, max_length=64)
+    instrument_kind: Line = Field(min_length=1, max_length=64)
+    interval_days: int
+    range_text: Line | None = Field(default=None, min_length=1, max_length=120)
+    owner: Line | None = Field(default=None, min_length=1, max_length=120)
+
+
+class EditInstrument(KitCommand):
+    """Change fields of an instrument. A field left empty keeps its value; a new
+    interval applies from the next calibration."""
+
+    instrument: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    serial: Line | None = Field(default=None, min_length=1, max_length=64)
+    instrument_kind: Line | None = Field(default=None, min_length=1, max_length=64)
+    range_text: Line | None = Field(default=None, min_length=1, max_length=120)
+    owner: Line | None = Field(default=None, min_length=1, max_length=120)
+    interval_days: int | None = None
+
+
+class RecordCalibration(KitCommand):
+    """Record a calibration with its certificate: an attached PDF or image that no
+    calibration in force uses. Read its name, then pass its id."""
+
+    instrument: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    calibrated_on: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    lab: Line = Field(min_length=1, max_length=120)
+    due_on: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    certificate_no: Line | None = Field(default=None, min_length=1, max_length=64)
+    corrects_last: bool | None = None
+    note: Line | None = Field(default=None, min_length=1, max_length=300)
+    certificate: Line | None = Field(default=None, min_length=1, max_length=40)
+
+
+class FailCalibration(KitCommand):
+    """Record a failed calibration. An attached certificate that no calibration in
+    force uses is kept with it when its id is passed."""
+
+    instrument: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    failed_on: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    reason: Line = Field(min_length=1, max_length=300)
+    certificate: Line | None = Field(default=None, min_length=1, max_length=40)
+
+
+class RetireInstrument(KitCommand):
+    """Retire an instrument. It takes no further change."""
+
+    instrument: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
     reason: Line = Field(min_length=1, max_length=300)
 
 
@@ -289,8 +348,261 @@ KIT = KitModule(
                 "steps_key",
             ),
         ),
+        RecordIR(
+            name="Instrument",
+            record_type="quality.Instrument",
+            table="cur_quality_instrument",
+            view="v_quality_instrument",
+            noun="instrument",
+            plural="instruments",
+            hidden=Hidden(
+                kind="open",
+                reason="company plant; all project readers read its name, owner, lab, note, reason",
+            ),
+            slug="instruments",
+            view_word="quality.view",
+            states=("Active", "Failed", "Retired"),
+            closed=("Retired",),
+            while_open=(
+                "AcceptLink",
+                "AddLink",
+                "AttachFile",
+                "DeclineLink",
+                "FlagLink",
+                "RepinLink",
+                "RetractLink",
+                "VerifyLink",
+            ),
+            columns=(
+                ColumnIR(name="key", label="Number", source="envelope", column="key"),
+                ColumnIR(name="title", label="Name", source="envelope", column="title"),
+                ColumnIR(
+                    name="instrument_kind", label="Kind", source="typed", column="instrument_kind"
+                ),
+                ColumnIR(name="serial", label="Serial", source="typed", column="serial"),
+                ColumnIR(
+                    name="state", label="State", source="envelope", column="status", kind="state"
+                ),
+                ColumnIR(
+                    name="calibrated_on",
+                    label="Calibrated",
+                    source="typed",
+                    column="calibrated_on",
+                    kind="date",
+                ),
+                ColumnIR(name="due_on", label="Due", source="typed", column="due_on", kind="date"),
+                ColumnIR(
+                    name="failed_on",
+                    label="Failed",
+                    source="typed",
+                    column="failed_on",
+                    kind="date",
+                ),
+                ColumnIR(name="range_text", label="Range", source="typed", column="range_text"),
+                ColumnIR(name="owner", label="Owner", source="typed", column="owner"),
+                ColumnIR(
+                    name="interval_days",
+                    label="Interval (days)",
+                    source="typed",
+                    column="interval_days",
+                    kind="int",
+                ),
+                ColumnIR(
+                    name="retired_on",
+                    label="Retired",
+                    source="typed",
+                    column="retired_on",
+                    kind="date",
+                ),
+            ),
+            filters=(
+                FilterIR(
+                    name="state",
+                    label="State",
+                    kind="choice",
+                    terms=(Term(source="envelope", column="status", op="eq"),),
+                    choices=("Active", "Failed", "Retired"),
+                ),
+                FilterIR(
+                    name="instrument_kind",
+                    label="Kind",
+                    kind="choice",
+                    terms=(Term(source="typed", column="instrument_kind", op="eq"),),
+                ),
+                FilterIR(
+                    name="overdue",
+                    label="Overdue",
+                    kind="flag",
+                    terms=(
+                        Term(source="envelope", column="status", op="eq", values=("Active",)),
+                        Term(source="typed", column="due_on", op="lt", today=True),
+                    ),
+                ),
+                FilterIR(
+                    name="never",
+                    label="Never calibrated",
+                    kind="flag",
+                    terms=(
+                        Term(source="envelope", column="status", op="eq", values=("Active",)),
+                        Term(source="typed", column="due_on", op="null"),
+                    ),
+                ),
+            ),
+            lists=(
+                ListIR(
+                    name="all",
+                    label="Instruments",
+                    columns=("key", "title", "instrument_kind", "serial", "state", "due_on"),
+                    drop=("instrument_kind", "serial"),
+                ),
+                ListIR(
+                    name="due",
+                    label="Due or overdue",
+                    columns=("key", "title", "instrument_kind", "serial", "state", "due_on"),
+                    drop=("instrument_kind", "serial"),
+                    where=(
+                        Term(source="envelope", column="status", op="eq", values=("Active",)),
+                        Term(source="typed", column="due_on", op="lte", today=True),
+                    ),
+                    order=(("due_on", "asc"), ("key", "asc")),
+                ),
+            ),
+            detail=(
+                "key",
+                "title",
+                "instrument_kind",
+                "serial",
+                "state",
+                "calibrated_on",
+                "due_on",
+                "failed_on",
+                "range_text",
+                "owner",
+                "interval_days",
+                "retired_on",
+            ),
+            children=(
+                ChildIR(
+                    name="history",
+                    label="History",
+                    table="cur_quality_calibration",
+                    parent_column="instrument_id",
+                    columns=(
+                        ColumnIR(
+                            name="entry", label="Entry", source="typed", column="entry", kind="enum"
+                        ),
+                        ColumnIR(
+                            name="on_date",
+                            label="Date",
+                            source="typed",
+                            column="on_date",
+                            kind="date",
+                        ),
+                        ColumnIR(
+                            name="due_on", label="Due", source="typed", column="due_on", kind="date"
+                        ),
+                        ColumnIR(name="lab", label="Lab", source="typed", column="lab"),
+                        ColumnIR(
+                            name="certificate_no",
+                            label="Certificate number",
+                            source="typed",
+                            column="certificate_no",
+                        ),
+                        ColumnIR(
+                            name="certificate_name",
+                            label="Certificate",
+                            source="typed",
+                            column="certificate_name",
+                        ),
+                        ColumnIR(
+                            name="replaced",
+                            label="Replaced",
+                            source="typed",
+                            column="replaced",
+                            kind="bool",
+                        ),
+                        ColumnIR(name="note", label="Note", source="typed", column="note"),
+                    ),
+                    order=("seq",),
+                ),
+            ),
+        ),
     ),
     events=(
+        EventIR(
+            event_type="Instrument.Registered",
+            ops=(
+                RowOp(
+                    op="insert",
+                    table="cur_quality_instrument",
+                    key=(),
+                    set=(
+                        ("id", Value(source="stream")),
+                        ("scope", Value(source="scope")),
+                        ("serial", Value(source="payload", name="serial", required=True)),
+                        (
+                            "instrument_kind",
+                            Value(source="payload", name="instrument_kind", required=True),
+                        ),
+                        ("range_text", Value(source="payload", name="range_text")),
+                        ("owner", Value(source="payload", name="owner")),
+                        (
+                            "interval_days",
+                            Value(source="payload", name="interval_days", required=True),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        EventIR(
+            event_type="Instrument.Edited",
+            ops=(
+                RowOp(
+                    op="update",
+                    table="cur_quality_instrument",
+                    key=(("id", Value(source="stream")),),
+                    set=(
+                        ("serial", Value(source="payload", name="serial")),
+                        ("instrument_kind", Value(source="payload", name="instrument_kind")),
+                        ("range_text", Value(source="payload", name="range_text")),
+                        ("owner", Value(source="payload", name="owner")),
+                        ("interval_days", Value(source="payload", name="interval_days")),
+                    ),
+                    keep_if_null=(
+                        "serial",
+                        "instrument_kind",
+                        "range_text",
+                        "owner",
+                        "interval_days",
+                    ),
+                ),
+            ),
+        ),
+        EventIR(
+            event_type="Instrument.Calibrated",
+            ops=(),
+            custom=True,
+            tables=("cur_quality_instrument", "cur_quality_calibration"),
+        ),
+        EventIR(
+            event_type="Instrument.CalibrationFailed",
+            ops=(),
+            custom=True,
+            tables=("cur_quality_instrument", "cur_quality_calibration"),
+        ),
+        EventIR(
+            event_type="Instrument.Retired",
+            ops=(
+                RowOp(
+                    op="update",
+                    table="cur_quality_instrument",
+                    key=(("id", Value(source="stream")),),
+                    set=(
+                        ("retired_on", Value(source="payload", name="retired_on", required=True)),
+                    ),
+                ),
+            ),
+        ),
         EventIR(
             event_type="Issue.Raised",
             ops=(
@@ -590,6 +902,162 @@ KIT = KitModule(
             target="issue",
             delegation="excluded:reserved",
         ),
+        CommandIR(
+            name="RegisterInstrument",
+            kind="create",
+            record="Instrument",
+            word="quality.instrument.edit",
+            label="Register an instrument",
+            doc=RegisterInstrument.__doc__ or "",
+            inputs=(
+                InputIR(name="title", label="Name", kind="line", required=True, max_length=200),
+                InputIR(name="serial", label="Serial", kind="line", required=True, max_length=64),
+                InputIR(
+                    name="instrument_kind", label="Kind", kind="line", required=True, max_length=64
+                ),
+                InputIR(name="interval_days", label="Interval (days)", kind="int", required=True),
+                InputIR(name="range_text", label="Range", kind="line", max_length=120),
+                InputIR(name="owner", label="Owner", kind="line", max_length=120),
+            ),
+            event="Instrument.Registered",
+            payload=("serial", "instrument_kind", "range_text", "owner", "interval_days"),
+            title="title",
+            hooks=("check",),
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="EditInstrument",
+            kind="act",
+            record="Instrument",
+            word="quality.instrument.edit",
+            label="Edit",
+            doc=EditInstrument.__doc__ or "",
+            inputs=(
+                InputIR(name="serial", label="Serial", kind="line", max_length=64),
+                InputIR(name="instrument_kind", label="Kind", kind="line", max_length=64),
+                InputIR(name="range_text", label="Range", kind="line", max_length=120),
+                InputIR(name="owner", label="Owner", kind="line", max_length=120),
+                InputIR(name="interval_days", label="Interval (days)", kind="int"),
+            ),
+            target="instrument",
+            states=("Active", "Failed"),
+            event="Instrument.Edited",
+            payload=("serial", "instrument_kind", "range_text", "owner", "interval_days"),
+            hooks=("check",),
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="RecordCalibration",
+            kind="act",
+            record="Instrument",
+            word="quality.instrument.calibrate",
+            label="Record calibration",
+            doc=RecordCalibration.__doc__ or "",
+            inputs=(
+                InputIR(name="calibrated_on", label="Calibrated on", kind="date", required=True),
+                InputIR(
+                    name="lab",
+                    label="Lab",
+                    kind="line",
+                    required=True,
+                    max_length=120,
+                    help="every reader of the project sees this",
+                ),
+                InputIR(
+                    name="due_on",
+                    label="Due",
+                    kind="date",
+                    help="empty: the date plus the interval; it may only be sooner",
+                ),
+                InputIR(
+                    name="certificate_no", label="Certificate number", kind="line", max_length=64
+                ),
+                InputIR(name="corrects_last", label="Corrects the last calibration", kind="bool"),
+                InputIR(
+                    name="note",
+                    label="Note",
+                    kind="line",
+                    max_length=300,
+                    help="every reader of the project sees this",
+                ),
+                InputIR(
+                    name="certificate",
+                    label="Certificate file",
+                    kind="line",
+                    max_length=40,
+                    help="the file id, as the offer or the refusal gives it",
+                ),
+            ),
+            target="instrument",
+            states=("Active", "Failed"),
+            transitions=(("Failed", "recalibrate"),),
+            event="Instrument.Calibrated",
+            payload=("calibrated_on", "lab", "certificate_no", "corrects_last", "note"),
+            computed=("due_on", "interval_days", "certificate_file_id", "certificate_name", "at"),
+            hooks=("prepare",),
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="FailCalibration",
+            kind="act",
+            record="Instrument",
+            word="quality.instrument.fail",
+            label="Fail calibration",
+            doc=FailCalibration.__doc__ or "",
+            inputs=(
+                InputIR(name="failed_on", label="Failed on", kind="date", required=True),
+                InputIR(
+                    name="reason",
+                    label="Reason",
+                    kind="line",
+                    required=True,
+                    max_length=300,
+                    help="every reader of the project sees this",
+                ),
+                InputIR(
+                    name="certificate",
+                    label="Certificate file",
+                    kind="line",
+                    max_length=40,
+                    help="the file id, as the offer lists it",
+                ),
+            ),
+            target="instrument",
+            states=("Active",),
+            transitions=(("Active", "fail"),),
+            event="Instrument.CalibrationFailed",
+            payload=("failed_on", "reason"),
+            computed=("certificate_file_id", "certificate_name", "at"),
+            hooks=("prepare",),
+            delegation="excluded:reserved",
+            confirm="Record a failed calibration? It is Failed until calibrated again.",
+        ),
+        CommandIR(
+            name="RetireInstrument",
+            kind="act",
+            record="Instrument",
+            word="quality.instrument.fail",
+            label="Retire",
+            doc=RetireInstrument.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="reason",
+                    label="Reason",
+                    kind="line",
+                    required=True,
+                    max_length=300,
+                    help="every reader of the project sees this",
+                ),
+            ),
+            target="instrument",
+            states=("Active", "Failed"),
+            transitions=(("Active", "retire"), ("Failed", "retire")),
+            event="Instrument.Retired",
+            payload=("reason",),
+            computed=("retired_on",),
+            hooks=("prepare",),
+            delegation="excluded:reserved",
+        ),
     ),
 )
 
@@ -602,4 +1070,9 @@ MODELS = (
     RefuseIssueStep,
     ReopenIssueStep,
     WaiveIssueStep,
+    RegisterInstrument,
+    EditInstrument,
+    RecordCalibration,
+    FailCalibration,
+    RetireInstrument,
 )

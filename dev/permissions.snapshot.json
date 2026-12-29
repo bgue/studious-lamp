@@ -505,6 +505,11 @@
    "module": "forms",
    "word": "forms.template.edit"
   },
+  "EditInstrument": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.instrument.edit"
+  },
   "EditIssue": {
    "delegation": "excluded:reserved",
    "module": "quality",
@@ -559,6 +564,11 @@
    "delegation": "excluded:reserved",
    "module": "correspondence",
    "word": "controller"
+  },
+  "FailCalibration": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.instrument.fail"
   },
   "FlagLink": {
    "delegation": "unmarked (closed to agents)",
@@ -875,6 +885,11 @@
    "module": "engineering",
    "word": "user"
   },
+  "RecordCalibration": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.instrument.calibrate"
+  },
   "RecordExternalPackage": {
    "delegation": "excluded:reserved",
    "module": "awp",
@@ -974,6 +989,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "admin"
+  },
+  "RegisterInstrument": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.instrument.edit"
   },
   "RegisterIntegrationApp": {
    "delegation": "unmarked (closed to agents)",
@@ -1194,6 +1214,11 @@
    "delegation": "excluded:reserved",
    "module": "forms",
    "word": "forms.template.publish"
+  },
+  "RetireInstrument": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.instrument.fail"
   },
   "RetireItem": {
    "delegation": "excluded:reserved",
