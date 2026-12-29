@@ -22482,6 +22482,13 @@
       },
       "InstrumentImpact": {
         "properties": {
+          "failures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/ImpactRow"
@@ -22520,7 +22527,8 @@
           "since",
           "until",
           "total",
-          "rows"
+          "rows",
+          "failures"
         ],
         "title": "InstrumentImpact",
         "type": "object"
@@ -132016,7 +132024,7 @@
     },
     "/quality/instruments/{key}/impact": {
       "get": {
-        "description": "The inspections that took a reading with the instrument while its calibration is in doubt.\n404 `record_not_found` when the instrument is missing, in another project or hidden. Closed to\nagents, as the instrument register is.",
+        "description": "The inspections that took a reading with the instrument. After a calibration failure: those\nof the days the failure puts in doubt, of the newest failure day or of `failed_on`; a day\nwithout a failure is refused. Never failed: those since its newest calibration.\n404 `record_not_found` when the instrument is missing, in another project or hidden. Closed to\nagents, as the instrument register is.",
         "operationId": "get_instrument_impact",
         "parameters": [
           {
@@ -132058,6 +132066,25 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "A day of `failures`, YYYY-MM-DD.",
+            "in": "query",
+            "name": "failed_on",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A day of `failures`, YYYY-MM-DD.",
+              "title": "Failed On"
             }
           }
         ],

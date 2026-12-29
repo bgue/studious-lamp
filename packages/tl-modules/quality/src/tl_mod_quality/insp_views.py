@@ -22,7 +22,7 @@ import csv
 import io
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from sqlalchemy import Connection, text
@@ -430,6 +430,12 @@ def inspection_detail(
         version=int(raw["version"]),
         failed=_failed(questions, answers),
     )
+
+
+def for_caller(detail: InspectionDetail, actor: str) -> InspectionDetail:
+    """``detail`` as ``actor`` is served it: the instrument register is closed to agents, so an
+    agent is given no instrument of the result."""
+    return replace(detail, instruments=[]) if actor.startswith("agent:") else detail
 
 
 def inspection_counts(

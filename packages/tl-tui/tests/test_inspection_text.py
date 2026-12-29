@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import pytest
 from tl_mod_quality import insp_views
@@ -136,6 +137,19 @@ def test_the_result_section_lists_the_failed_question_by_text_and_note(client: F
 def test_a_passing_inspection_has_no_failed_line(client: FakeClient) -> None:
     result = sections(inspection_page(detail_of(client, KEY_VERIFIED)).sections)["Result"]
     assert "Gauge fitted?" not in props_of(result)
+
+
+def test_the_instruments_row_says_each_one_and_its_warning(client: FakeClient) -> None:
+    detail = detail_of(client, KEY_DONE)
+    assert "Instruments" not in props_of(sections(inspection_page(detail).sections)["Result"])
+    used = [
+        insp_views.InstrumentUse(key="P123-INST-0001", name="Torque wrench", warning=None),
+        insp_views.InstrumentUse(key="P123-INST-0002", name="Gauge", warning="calibration overdue"),
+    ]
+    page = inspection_page(replace(detail, instruments=used))
+    row = props_of(sections(page.sections)["Result"])["Instruments"]
+    assert row.startswith("P123-INST-0001 Torque wrench, P123-INST-0002 Gauge")
+    assert row.endswith("calibration overdue") and row.count("overdue") == 1
 
 
 def test_the_punch_keys_appear_in_their_section(client: FakeClient) -> None:

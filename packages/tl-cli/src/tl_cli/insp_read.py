@@ -14,6 +14,7 @@ from typing import Annotated
 
 import typer
 from tl_adapters.db import DbTarget, open_uow
+from tl_api.routes.registers import MSG_AGENT
 from tl_core import confidentiality as cf
 from tl_mod_quality import calibration, insp_views
 from tl_mod_quality.names import POINTS
@@ -116,6 +117,7 @@ def insp_show(
         found = insp_views.inspection_detail(uow.conn(), scope, key, viewer=viewer)
     if found is None:
         fail(f"no inspection {key}")
+    found = insp_views.for_caller(found, actor)
     r = found.row
     properties = [
         ("Point", r.point),
@@ -172,25 +174,34 @@ def insp_impact(
         int, typer.Option("--limit", min=1, max=calibration.MAX_LIMIT, help="Rows (default 50).")
     ] = 50,
     offset: Annotated[int, typer.Option("--offset", min=0, help="Rows to skip.")] = 0,
+    failed_on: Annotated[
+        str | None, typer.Option("--failed-on", help="The day of an earlier failure.")
+    ] = None,
 ) -> None:
-    """The inspections read with an instrument while its calibration is in doubt.
+    """The inspections read with an instrument: after a calibration failure those of the days it
+    puts in doubt, else those since its newest calibration. Closed to agents.
 
-    The window, then `<key>  <title>  <day>  <result>  <state>  <subject>  <warning>` each; the
-    last line is `<shown> of <total>`. An absent or hidden instrument is
-    `error: no instrument <key>`.
+    The window, the earlier failure days when there are any, then
+    `<key>  <title>  <day>  <result>  <state>  <subject>  <warning>` each; the last line is
+    `<shown> of <total>`. An absent or hidden instrument is `error: no instrument <key>`.
     """
     db: DbTarget = ctx.obj
     scope = scope_of(project)
     viewer = enter(db, scope, actor)
+    if actor.startswith("agent:"):
+        fail(f"forbidden: {MSG_AGENT}")
     with service_errors(), open_uow(db, readonly=True) as uow:
         conn = uow.conn()
         found = calibration.find_instrument(conn, scope, key, viewer=viewer)
         if found is None:
             fail(f"no instrument {key}")
-        since, until, total, rows = calibration.impact(
-            conn, scope, found, viewer=viewer, limit=limit, offset=offset
+        since, until, total, rows, failures = calibration.impact(
+            conn, scope, found, viewer=viewer, limit=limit, offset=offset, failed_on=failed_on
         )
     typer.echo(calibration.window_words(since, until))
+    earlier = calibration.earlier_words(failures, key)
+    if earlier is not None:
+        typer.echo(earlier)
     for r in rows:
         typer.echo(
             f"{r.key}  {cell(r.title, 40)}  {r.reading_on}  {cell(r.result)}  {r.state}  "

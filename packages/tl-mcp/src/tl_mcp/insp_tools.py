@@ -118,7 +118,7 @@ def get_inspection_impl(ctx: McpContext, *, project: str, key: str) -> insp_view
         )
     if found is None:
         raise RecordNotFoundError(f"no inspection {key}")
-    return found
+    return insp_views.for_caller(found, ctx.actor)
 
 
 def list_checklists_impl(

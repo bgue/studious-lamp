@@ -7,6 +7,7 @@ records.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
@@ -23,6 +24,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import typer
 from fastapi.testclient import TestClient
+from mcp_types import CallToolResult
 from test_issue_commands import row, schema_dir, traveler_of
 from test_issue_hold import make_world
 from test_issue_step_acts import Site, do
@@ -39,6 +41,7 @@ from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_core.services.settings import ChangeSetting, handle_change_setting
 from tl_core.util import new_ulid
+from tl_mcp.server import build_server
 from tl_mod_assign.testing import FIXTURES, RtWorld
 from tl_mod_quality import calibration, insp_views
 from tl_mod_quality.commands import RecordInspectionResult
@@ -47,6 +50,7 @@ from tl_mod_quality.handlers import instrument as rules
 from tl_mod_quality.handlers import issue as issue_rules
 from tl_mod_quality.testing import PACKAGE
 from tl_testkit.api.harness import Harness, ensure_agent
+from tl_testkit.mcp.mcp_harness import McpHarness
 from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import IWP, SCOPE
 from typer.testing import CliRunner
@@ -408,13 +412,7 @@ def test_the_detail_names_the_instruments_the_viewer_reads(world: RtWorld) -> No
     ]
 
 
-def test_the_command_line_takes_a_key_and_shows_it(
-    world: RtWorld, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    item = instrument(world)
-    calibrate(world, item, -1)
-    inspection = scheduled(world)
-    monkeypatch.setattr(insp_write, "acting", lambda db, actor: actor)
+def command_line(world: RtWorld) -> typer.Typer:
     root = typer.Typer()
 
     @root.callback()
@@ -422,6 +420,17 @@ def test_the_command_line_takes_a_key_and_shows_it(
         ctx.obj = world.db
 
     root.add_typer(insp_cli.app, name="insp")
+    return root
+
+
+def test_the_command_line_takes_a_key_and_shows_it(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = instrument(world)
+    calibrate(world, item, -1)
+    inspection = scheduled(world)
+    monkeypatch.setattr(insp_write, "acting", lambda db, actor: actor)
+    root = command_line(world)
     monkeypatch.setattr(insp_read, "enter", lambda db, scope, actor: cf.LOWEST)
     env = {"TL_ENV": "dev", "TL_DB": str(world.db), "COLUMNS": "400"}
     base = ["insp", "record", key_of(world, inspection), "--project", "P123"]
@@ -445,7 +454,7 @@ def impacted(
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()
         viewer = cf.viewer_for_actor(conn, f"user:{who}")
-        since, until, total, rows = calibration.impact(conn, SCOPE, item, viewer=viewer, **page)
+        since, until, total, rows, _ = calibration.impact(conn, SCOPE, item, viewer=viewer, **page)
     return since, until, total, [r.key for r in rows]
 
 
@@ -498,23 +507,26 @@ def client(harness: Harness, who: str) -> TestClient:
 
 
 def seen(
-    world: RtWorld, harness: Harness, item: str, who: str, monkeypatch: pytest.MonkeyPatch
+    world: RtWorld,
+    harness: Harness,
+    item: str,
+    who: str,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_on: str | None = None,
 ) -> tuple[Any, str, Any]:
     """What ``who`` gets: the route, the command line and the record page's section."""
     url = f"/quality/instruments/{key_of(world, item)}/impact?project=P123"
+    if failed_on is not None:
+        url += f"&failed_on={failed_on}"
     got = client(harness, who).get(url)
     assert got.status_code == 200, got.text
     with open_uow(world.db, readonly=True) as uow:
         viewer = cf.viewer_for_actor(uow.conn(), f"user:{who}")
     monkeypatch.setattr(insp_read, "enter", lambda db, scope, actor: viewer)
-    root = typer.Typer()
-
-    @root.callback()
-    def main_(ctx: typer.Context) -> None:
-        ctx.obj = world.db
-
-    root.add_typer(insp_cli.app, name="insp")
+    root = command_line(world)
     argv = ["insp", "impact", key_of(world, item), "--project", "P123"]
+    if failed_on is not None:
+        argv += ["--failed-on", failed_on]
     line = CliRunner().invoke(root, argv, env={"TL_DB": str(world.db), "COLUMNS": "400"})
     assert line.exit_code == 0, line.output
     found = registry.find_register("instruments")
@@ -567,6 +579,206 @@ def test_the_route_answers_unknown_as_missing_and_agents_are_closed(
     agent.headers.update({"Authorization": f"Bearer {token}"})
     url = f"/quality/instruments/{key_of(world, item)}/impact?project=P123"
     assert agent.get(url).status_code == 403
+
+
+# --- each failure keeps its window ----
+
+
+def failures_of(world: RtWorld, item: str, failed_on: str | None = None) -> Any:
+    with open_uow(world.db, readonly=True) as uow:
+        since, until, total, rows, failures = calibration.impact(
+            uow.conn(), SCOPE, item, failed_on=failed_on
+        )
+    assert total == len(rows)
+    return since, until, [r.key for r in rows], failures
+
+
+def twice_failed(world: RtWorld) -> tuple[str, dict[int, str]]:
+    """Calibrate, read, fail, calibrate, read, fail again, calibrate; and a later reading."""
+    set_setting(world, MODE, "soft", "company")
+    item = instrument(world)
+    calibrate(world, item, -30)
+    keys = {-25: read_on(world, item, -25)}
+    fail(world, item, -20)
+    calibrate(world, item, -15)
+    keys |= {offset: read_on(world, item, offset) for offset in (-15, -12)}
+    fail(world, item, -8)
+    calibrate(world, item, -5)
+    keys[-3] = read_on(world, item, -3)
+    return item, keys
+
+
+def test_a_later_failure_hides_no_reading_of_an_earlier_one(world: RtWorld) -> None:
+    item, keys = twice_failed(world)
+    days = [day(-8).isoformat(), day(-20).isoformat()]
+    newest = (day(-15).isoformat(), day(-5).isoformat(), [keys[-15], keys[-12]], days)
+    assert failures_of(world, item) == newest
+    assert failures_of(world, item, days[0]) == newest
+    assert failures_of(world, item, days[1]) == (
+        day(-30).isoformat(),
+        day(-15).isoformat(),
+        [keys[-25], keys[-15]],
+        days,
+    )
+
+
+def test_two_failures_of_one_day_are_one_window(world: RtWorld) -> None:
+    set_setting(world, MODE, "soft", "company")
+    item = instrument(world)
+    calibrate(world, item, -30)
+    keys = [read_on(world, item, -20)]
+    fail(world, item, -10)
+    calibrate(world, item, -10)
+    fail(world, item, -10)
+    calibrate(world, item, -5)
+    keys.append(read_on(world, item, -7))
+    assert failures_of(world, item) == (
+        day(-30).isoformat(),
+        day(-5).isoformat(),
+        keys,
+        [day(-10).isoformat()],
+    )
+
+
+def test_a_day_without_a_failure_is_refused_on_each_surface(
+    world: RtWorld, harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = instrument(world)
+    calibrate(world, item, -30)
+    none = day(-9).isoformat()
+    said = f"no calibration failure on {none}"
+    refused(said, lambda: failures_of(world, item, none))
+    fail(world, item, -10)
+    refused(said, lambda: failures_of(world, item, none))
+    url = f"/quality/instruments/{key_of(world, item)}/impact?project=P123&failed_on={none}"
+    got = client(harness, "rob").get(url)
+    assert got.status_code == 422 and said in got.text, got.text
+    monkeypatch.setattr(insp_read, "enter", lambda db, scope, actor: cf.LOWEST)
+    argv = ["insp", "impact", key_of(world, item), "--project", "P123", "--failed-on", none]
+    line = CliRunner().invoke(command_line(world), argv, env={"TL_DB": str(world.db)})
+    assert line.exit_code == 1 and f"error: {said}" in line.output, line.output
+
+
+def test_the_earlier_failures_are_named_when_there_is_more_than_one(
+    world: RtWorld, harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item, keys = twice_failed(world)
+    key, older = key_of(world, item), day(-20).isoformat()
+    named = f"Earlier failures: {older}, with: tl insp impact {key} --failed-on <day>"
+    route, line, sections = seen(world, harness, item, "rob", monkeypatch)
+    assert route["failures"] == [day(-8).isoformat(), older]
+    assert line.splitlines()[1] == named and line.endswith("2 of 2\n")
+    assert sections[0].heading == "Readings to review"
+    assert sections[0].note.endswith(f"tl insp impact {key}. {named}")
+
+
+def test_the_five_readers_on_an_earlier_failure(
+    world: RtWorld, harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item, keys = twice_failed(world)
+    older = day(-20).isoformat()
+
+    def look(who: str) -> tuple[Any, str, Any]:
+        return seen(world, harness, item, who, monkeypatch, failed_on=older)
+
+    before = {who: look(who) for who in READERS}
+    secret = read_on(world, item, -24, subject=world.hidden_record())
+    for who in READERS:
+        route, line, sections = look(who)
+        if who not in CLEARED:
+            assert (route, line, sections) == before[who], who
+            assert secret not in line
+            continue
+        assert [r["key"] for r in route["rows"]] == [keys[-25], secret, keys[-15]]
+        assert route["total"] == 3 and secret in line and line.endswith("3 of 3\n")
+
+
+def test_an_instrument_that_never_failed_is_not_said_to_be_in_doubt(
+    world: RtWorld, harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = instrument(world)
+    calibrate(world, item, -30)
+    read_on(world, item, -3)
+    route, line, sections = seen(world, harness, item, "rob", monkeypatch)
+    assert route["failures"] == [] and "failure" not in line.lower()
+    assert sections[0].heading == "Readings since calibration"
+    assert "doubt" not in sections[0].note and "failure" not in sections[0].note
+
+
+# --- the register is closed to agents ----
+
+
+def agent_client(harness: Harness) -> TestClient:
+    ensure_agent(harness)
+    agent = TestClient(harness.app, raise_server_exceptions=False)
+    token = add_token(harness.settings.tokens_path, "agent:triage")
+    agent.headers.update({"Authorization": f"Bearer {token}"})
+    return agent
+
+
+def inspected(world: RtWorld) -> tuple[str, str]:
+    """``(inspection key, instrument key)`` of a recorded result that names an instrument."""
+    item = instrument(world)
+    calibrate(world, item, -1)
+    inspection = scheduled(world)
+    record(world, inspection, [item])
+    return key_of(world, inspection), key_of(world, item)
+
+
+def test_the_route_gives_an_agent_no_instruments(world: RtWorld, harness: Harness) -> None:
+    inspection, used = inspected(world)
+    url = f"/quality/inspections/{inspection}?project=P123"
+    person = client(harness, "rob").get(url).json()
+    assert [u["key"] for u in person["instruments"]] == [used]
+    got = agent_client(harness).get(url)
+    assert got.status_code == 200, got.text
+    assert got.json()["instruments"] == [] and used not in got.text
+
+
+def test_the_tool_gives_an_agent_no_instruments(world: RtWorld, tmp_path: Path) -> None:
+    inspection, used = inspected(world)
+    env = McpHarness.build(tmp_path / "mcp", target=world.db)
+
+    def got(actor: str) -> Any:
+        server = build_server(env.factory, actor=actor)
+        arguments = {"project": "P123", "key": inspection}
+        result = asyncio.run(server.call_tool("get_inspection", arguments))
+        assert isinstance(result, CallToolResult) and not result.is_error
+        return result.structured_content
+
+    try:
+        assert [u["key"] for u in got("user:rob")["instruments"]] == [used]
+        assert got("agent:triage")["instruments"] == []
+    finally:
+        env.close()
+
+
+def as_checked(world: RtWorld, argv: list[str], actor: str, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The command line for ``actor`` once ``enter`` has let it through (on a server ledger that
+    takes a session, which these tests leave to the sign-in's own tests)."""
+    monkeypatch.setattr(insp_read, "enter", lambda db, scope, who: cf.LOWEST)
+    env = {"TL_DB": str(world.db), "COLUMNS": "400"}
+    return CliRunner().invoke(command_line(world), [*argv, "--actor", actor], env=env)
+
+
+def test_the_command_line_gives_an_agent_no_instruments(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inspection, used = inspected(world)
+    argv = ["insp", "show", inspection, "--project", "P123"]
+    person = as_checked(world, argv, "user:rob", monkeypatch)
+    assert person.exit_code == 0 and used in person.output, person.output
+    agent = as_checked(world, argv, "agent:triage", monkeypatch)
+    assert agent.exit_code == 0, agent.output
+    assert used not in agent.output and "Instrument" not in agent.output
+
+
+def test_the_impact_verb_refuses_an_agent(world: RtWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    item = instrument(world)
+    argv = ["insp", "impact", key_of(world, item), "--project", "P123"]
+    line = as_checked(world, argv, "agent:triage", monkeypatch)
+    said = "error: forbidden: this register is not open to agents\n"
+    assert line.exit_code == 1 and line.output == said, line.output
 
 
 # --- the calibration issue ----------------------------------------------------------------------

@@ -16,6 +16,7 @@ from sqlalchemy import Connection, Row, text
 from tl_core import confidentiality
 from tl_core.kit.reads import KitSection
 
+from tl_mod_quality.errors import InspectionRuleError
 from tl_mod_quality.names import (
     CALIBRATION,
     CALIBRATION_TABLE,
@@ -101,15 +102,24 @@ def find_instrument(
     return None if found is None else str(found)
 
 
-def window(entries: Iterable[Any]) -> tuple[str | None, str | None]:
-    """``(since, until)``, the days whose readings are in doubt, both ends included; ``None`` is
-    open. After a failure: from the calibration before the newest one to the calibration after it.
-    Never failed: from the newest calibration on."""
+def failure_days(entries: Iterable[Any]) -> list[str]:
+    """Every day of a failure, newest first."""
+    return sorted({e.on_date for e in entries if e.entry == FAILURE}, reverse=True)
+
+
+def window(entries: Iterable[Any], failed_on: str | None = None) -> tuple[str | None, str | None]:
+    """``(since, until)``, the days of the readings to review, both ends included; ``None`` is
+    open. After the failures of ``failed_on`` (the newest failure day when not given): from the
+    calibration before the first of them to the calibration after the last. Never failed: from the
+    newest calibration on."""
     ordered = sorted(entries, key=lambda e: e.seq)
-    failed = next((e.seq for e in reversed(ordered) if e.entry == FAILURE), None)
+    on = failed_on or next(iter(failure_days(ordered)), None)
+    failed = [e.seq for e in ordered if e.entry == FAILURE and e.on_date == on]
     calibrations = [e for e in ordered if e.entry == CALIBRATION]
-    before = [e.on_date for e in calibrations if failed is None or e.seq < failed]
-    after = [e.on_date for e in calibrations if failed is not None and e.seq > failed]
+    if not failed:
+        return calibrations[-1].on_date if calibrations else None, None
+    before = [e.on_date for e in calibrations if e.seq < failed[0]]
+    after = [e.on_date for e in calibrations if e.seq > failed[-1]]
     return before[-1] if before else None, after[0] if after else None
 
 
@@ -121,11 +131,17 @@ def impact(
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
     limit: int = 50,
     offset: int = 0,
-) -> tuple[str | None, str | None, int, list[ImpactRow]]:
-    """``(since, until, total, rows)``: the inspections the viewer may read that took a reading
-    with the instrument inside :func:`window`, by day then key. ``total`` counts only those. The
-    caller has read the instrument as the viewer."""
-    since, until = window(entries_of(conn, instrument_id))
+    failed_on: str | None = None,
+) -> tuple[str | None, str | None, int, list[ImpactRow], list[str]]:
+    """``(since, until, total, rows, failures)``: the inspections the viewer may read that took a
+    reading with the instrument inside :func:`window` of ``failed_on``, by day then key. ``total``
+    counts only those; ``failures`` is :func:`failure_days`. A ``failed_on`` that is none of them
+    is refused. The caller has read the instrument as the viewer."""
+    history = entries_of(conn, instrument_id)
+    failures = failure_days(history)
+    if failed_on is not None and failed_on not in failures:
+        raise InspectionRuleError(f"no calibration failure on {failed_on}")
+    since, until = window(history, failed_on)
     visible, extra = confidentiality.not_hidden_each("r.id", viewer)
     conds = ["u.instrument_id = :id", "u.scope = :scope", "r.voided = :no", visible]
     params: dict[str, Any] = {**extra, "id": instrument_id, "scope": scope, "no": False}
@@ -158,7 +174,7 @@ def impact(
         ImpactRow(**{**dict(f), "warning": None if f["warning"] is None else SAID[f["warning"]]})
         for f in found
     ]
-    return since, until, int(total), rows
+    return since, until, int(total), rows, failures
 
 
 def window_words(since: str | None, until: str | None) -> str:
@@ -166,17 +182,30 @@ def window_words(since: str | None, until: str | None) -> str:
     return f"Readings from {start} to {'now' if until is None else until}"
 
 
+def earlier_words(failures: list[str], key: str) -> str | None:
+    """How the windows of the failures before the newest are asked for; ``None`` when there is no
+    such failure."""
+    if len(failures) < 2:
+        return None
+    days = ", ".join(failures[1:])
+    return f"Earlier failures: {days}, with: tl insp impact {key} --failed-on <day>"
+
+
 def instrument_sections(conn: Connection, scope: str, row: Mapping[str, Any]) -> list[KitSection]:
     """The record page's table of affected inspections (``ModuleSpec.detail_sections``), as the
     viewer of the read; none when there is no row."""
     viewer = confidentiality.current_viewer()
-    since, until, total, rows = impact(conn, scope, str(row["id"]), viewer=viewer)
+    since, until, total, rows, failures = impact(conn, scope, str(row["id"]), viewer=viewer)
     if not rows:
         return []
     note = (
         f"{window_words(since, until)}. {len(rows)} of {total}, "
         f"more with: tl insp impact {row['key']}"
     )
+    earlier = earlier_words(failures, str(row["key"]))
+    if earlier is not None:
+        note = f"{note}. {earlier}"
+    title = "Readings to review" if failures else "Readings since calibration"
     cells = tuple((r.key, r.title, r.reading_on, r.result or "", r.warning or "") for r in rows)
     columns = ("Number", "Title", "Reading", "Result", "Warning")
-    return [KitSection("impact", "Readings to review", note, columns, cells)]
+    return [KitSection("impact", title, note, columns, cells)]

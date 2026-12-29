@@ -142,7 +142,7 @@ def get_inspection(
             holds=lambda level: holds_access(principal, actor, level),
             holder=holder_for_principal(principal),
         )
-        return replace(detail, actions=offered.actions)
+        return replace(views.for_caller(detail, actor), actions=offered.actions)
 
 
 @router.get("/quality/checklists", operation_id="list_checklists")
@@ -183,10 +183,11 @@ def get_checklist(ctx: Ctx, actor: Reader, project: str, key: str) -> views.Chec
 
 @dataclass(frozen=True)
 class InstrumentImpact:
-    since: str | None  # the first day whose readings are in doubt; None is open
+    since: str | None  # the first day of the window; None is open
     until: str | None  # the last; None is open
     total: int  # the inspections the caller may read, not only those of this page
     rows: list[calibration.ImpactRow]
+    failures: list[str]  # every day of a calibration failure, newest first
 
 
 @router.get("/quality/instruments/{key}/impact", operation_id="get_instrument_impact")
@@ -197,8 +198,13 @@ def get_instrument_impact(
     key: str,
     limit: Annotated[int, Query(ge=1, le=calibration.MAX_LIMIT)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    failed_on: Annotated[
+        str | None, Query(max_length=10, description="A day of `failures`, YYYY-MM-DD.")
+    ] = None,
 ) -> InstrumentImpact:
-    """The inspections that took a reading with the instrument while its calibration is in doubt.
+    """The inspections that took a reading with the instrument. After a calibration failure: those
+    of the days the failure puts in doubt, of the newest failure day or of `failed_on`; a day
+    without a failure is refused. Never failed: those since its newest calibration.
     404 `record_not_found` when the instrument is missing, in another project or hidden. Closed to
     agents, as the instrument register is."""
     if actor.startswith("agent:"):
@@ -209,7 +215,7 @@ def get_instrument_impact(
         found = calibration.find_instrument(conn, scope, key, viewer=viewer)
         if found is None:
             raise RecordNotFoundError(MSG_INSTRUMENT_NOT_FOUND)
-        since, until, total, rows = calibration.impact(
-            conn, scope, found, viewer=viewer, limit=limit, offset=offset
+        since, until, total, rows, failures = calibration.impact(
+            conn, scope, found, viewer=viewer, limit=limit, offset=offset, failed_on=failed_on
         )
-    return InstrumentImpact(since=since, until=until, total=total, rows=rows)
+    return InstrumentImpact(since=since, until=until, total=total, rows=rows, failures=failures)

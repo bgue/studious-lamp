@@ -20,7 +20,7 @@ Actor: the signed-in person (`tl login`); the ledger from `--db` or `TL_DB`.
 | `ls` | `--project`, `--state`, `--point`, `--area`, `--inspector user:X`, `--subject KEY`, `--for KEY`, `--limit N` (default 200) | `quality.view` | read |
 | `show KEY` | `--project` | `quality.view` | read |
 | `export` | `--project`, `--format csv\|jsonl` | `quality.view` | read |
-| `impact KEY` | `--project`, `--limit N` (default 50), `--offset N` | `quality.view` | read |
+| `impact KEY` | `--project`, `--limit N` (default 50), `--offset N`, `--failed-on DAY` | `quality.view`; closed to agents | read |
 
 `record` prints `recorded <KEY>  version <v>`, `result accept|reject|conditional`, `punch <n>`. `ls` ends with `<shown> of <total>`.
 
@@ -48,7 +48,7 @@ filter. Command writes go through the command door with the names of the table b
 | `GET /quality/inspections` | `list_inspections` | `project` (required), `state`, `point`, `area`, `inspector`, `subject`, `for`, `limit` (1 to 500, default 200) | rows and total |
 | `GET /quality/inspections/export` | `export_inspections` | `project`, `format` (`csv` default, or `jsonl`), `state`, `point`, `area`, `inspector`, `subject`, `for`, `limit` (default 200) | the export rows |
 | `GET /quality/inspections/{key}` | `get_inspection` | `project` | one inspection with answers and punch keys |
-| `GET /quality/instruments/{key}/impact` | `get_instrument_impact` | `project`, `limit` (1 to 500, default 50), `offset` | `since`, `until`, `total`, rows; closed to agents |
+| `GET /quality/instruments/{key}/impact` | `get_instrument_impact` | `project`, `limit` (1 to 500, default 50), `offset`, `failed_on` | `since`, `until`, `total`, rows, `failures`; closed to agents |
 | `GET /quality/checklists` | `list_checklists` | `project`, `state`, `discipline`, `limit` | rows and total |
 | `GET /quality/checklists/{key}` | `get_checklist` | `project` | one checklist with questions |
 
@@ -62,9 +62,14 @@ An instrument is unfit that day when it is retired, its calibration failed or it
 conditional result is always recorded with the warning. Naming no instrument is never refused. Results recorded or verified
 before a failure are not changed: `tl insp impact` lists them and a person decides.
 
+An agent reading an inspection is given no instruments. After a failure the impact read takes the newest failure day, or
+`failed_on`; an instrument that never failed lists the readings since its newest calibration.
+A reading back-dated to before a failure is recorded without a warning and is listed by the impact read.
+When the calibration route in force cannot be started, the failure is refused with the reason.
+
 Known limit: the forms runner and the screens send no instruments, so only the CLI and the API record them.
 
-A ledger written before this takes the new table with `tl projections rebuild --only quality_inspection`.
+A ledger written before this takes the new table with `tl projections rebuild --only quality_inspection`. Before the rebuild it cannot show an inspection.
 
 ## MCP
 Module tool registrar `tl_mcp.insp_tools:register_insp_tools`; each tool is closed until listed for the agent.
