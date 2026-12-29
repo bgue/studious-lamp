@@ -782,8 +782,8 @@ def test_the_register_routes_show_each_reader_only_what_they_may_read(
         def get(path: str, **params: Any) -> Any:
             return client.get(path, params=params, headers=headers)  # noqa: B023
 
-        if reader == "bot":  # an agent: the register is not open to it
-            assert get(base).json() == []
+        if reader == "bot":  # an agent: the scaffold register is not open to it
+            assert [r["slug"] for r in get(base).json()] == ["systems"]
             for path in (listing, f"{listing}/export", options, f"{listing}/records/{missing}"):
                 assert get(path).status_code == 403, path
             for row in made.values():
@@ -798,6 +798,7 @@ def test_the_register_routes_show_each_reader_only_what_they_may_read(
         assert hidden, reader  # every reader has something to be kept from (the unknown class)
 
         assert [r["slug"] for r in get(base).json()] == [
+            "systems",  # P2-COMPLETIONS S2: a system is at the lowest class
             "issues",
             "instruments",
             "scaffolds",

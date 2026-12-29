@@ -353,9 +353,9 @@ def _mcp_values(hidden: Any) -> dict[str, list[Any]]:
         # P2-MOD2-S5: get_locations (a record key) and get_model (a Models record id)
         "record_key": [*hidden.numbers.values(), "P123-THR-0001", "P123-IWP-0001", "x"],
         "model_id": [*all_ids, "x"],
-        # P2-KIT: list_register and get_register_record. No register of these worlds is open to
-        # agents (`agent_read`), so both answer as for an unknown one; one that is belongs here.
-        "register": ["scaffolds", "x"],
+        # P2-KIT: list_register and get_register_record. A register not open to agents
+        # (`agent_read`) answers as an unknown one; `systems` (P2-COMPLETIONS S2) is open.
+        "register": ["scaffolds", "systems", "x"],
     }
 
 
