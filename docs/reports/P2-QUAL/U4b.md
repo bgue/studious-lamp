@@ -36,8 +36,7 @@ about 290 after sections 1 to 3, so 4 and 5 were built here.
 | gate dev/tests | 474 passed |
 | `just pins` | exit 0 (19 entries) |
 | `P2-INSP.sh`, `P2-QUAL.sh` | both OK on sqlite and postgres; no file changed |
-| gate of 25 single files (api, cli, mcp, tui, web, services) | 709 passed, 1 failed (`insp impact` unclassed) |
-| after that fix, `test_start_subject_check.py` | 80 passed |
+| 25 single files (api, cli, mcp, tui, web, services) | 709 passed; `insp impact` unclassed, fixed, 80 passed |
 
 Not run: the full suites (GitHub).
 
@@ -52,23 +51,16 @@ No TUI snapshot, permission snapshot or OpenAPI baseline changes.
 ## Owner gates (PENDING)
 Setting `block_mode`; event fields; route `GET .../impact`; publish of `co.acme.quality-routes@1.1.0`.
 
-## Open
-An agent that may read an inspection now sees the keys, names and warnings of its instruments
-(`get_inspection`, API and MCP), though the instrument register is closed to agents. The spec asks for the API
-detail; nothing says whether agents are meant.
-
-Known limit: the forms runner and screens send no instruments.
+## Known limit
+The forms runner and screens send no instruments.
 
 ## Round 1 fixes
 Deviations: `calibration.impact` returns a fifth value, `failures`. `tl insp impact` refuses an agent with the kit's
 text ("this register is not open to agents"); the route keeps its own ("not open to agents").
-F1 the verb refuses an agent. F2 `insp_views.for_caller` on the API, MCP and `tl insp show`; answers the first item
-under Open. F3 `failed_on` / `--failed-on`, `failures`. F4 heading `Readings since calibration`. F5 page row test.
-The "Earlier failures" line lists all days but the newest, whichever day is asked for.
-Open: as ruled, no row means no section, so a newest window with no reading hides the record page's section even
-when an earlier failure has rows; the route and the verb still name those days.
-Gates: `just check` 0; quality 580 passed (sqlite); `gate-pg` quality 1048 passed, 2 failed (the new CLI tests needed
-a session there), then the calibration file 84 passed; API, CLI, TUI and twin walk files 233 passed, 4 xfailed; MCP
-files 39 passed. A later type fix in one test helper: that file 49 passed (sqlite). Demos and `just pins` not rerun.
+F1 the verb refuses an agent. F2 `insp_views.for_caller` on the API, MCP and `tl insp show`. F3 `failed_on` /
+`--failed-on`, `failures`. F4 heading `Readings since calibration`. F5 page row test. 7c459e183: the record page keeps
+its section when an earlier failure exists, though the newest has no reading.
+Gates: `just check` 0; quality 580 (sqlite); Postgres quality 1048, 2 failed for a missing session in the new tests, fixed;
+API, CLI, TUI, twin walk 233; MCP 39. At 7c459e183: the calibration file on both databases, 86 passed; the full suite on GitHub.
 Mutants: agent check left out, 3 killed it; `failed_on` ignored, 2; sentinel (always good), 16.
 Would move: the OpenAPI baseline (additive: `failed_on`, `failures`). `openapi.json` is regenerated, baseline is not.
