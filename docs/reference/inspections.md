@@ -62,7 +62,8 @@ An instrument is unfit that day when it is retired, its calibration failed or it
 conditional result is always recorded with the warning. Naming no instrument is never refused. Results recorded or verified
 before a failure are not changed: `tl insp impact` lists them and a person decides.
 
-An agent reading an inspection is given no instruments. After a failure the impact read takes the newest failure day, or
+An agent reading an inspection here is given no instruments; the generic record reads (`/records`, links, history, search) still show it an
+instrument (owner question Q32). After a failure the impact read takes the newest failure day, or
 `failed_on`; an instrument that never failed lists the readings since its newest calibration.
 A reading back-dated to before a failure is recorded without a warning and is listed by the impact read.
 When the calibration route in force cannot be started, the failure is refused with the reason.

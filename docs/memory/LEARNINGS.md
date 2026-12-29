@@ -523,3 +523,19 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-REQ1-2** · 2026-12-28 · tags: tests, security
   A demo that waives a hold proves only that the hold goes away. Drive the record on to the act the hold guards: no waived package could go Ready since P2-I5, and no test asked.
   Evidence: P2-REQ1 D27, `docs/reports/P2-REQ1/R2.md`. Status: active
+
+- **L-P2-QUAL-1** · 2026-12-29 · tags: tests, schema
+  A new edition of a package is tested published over the older one, on one ledger, with a record in work. Editions 1.1.0 and 1.2.0 passed every test alone and could not be published where 1.0.0 was. A seed package edition also moves the record counts in `tests/tools`.
+  Evidence: DONE review F1, `test_issue_editions.py`. Status: active
+
+- **L-P2-QUAL-2** · 2026-12-29 · tags: projections, tests
+  A rebuild of one projector is safe only for a table no other projector writes. Compare every table before and after each `--only NAME`, then run a command on a record: the count of replayed events says nothing. `core_record` and `pset_values` are therefore rebuilt with all.
+  Evidence: `docs/reports/P2-QUAL/SR2b.md`. Status: active
+
+- **L-P2-QUAL-3** · 2026-12-29 · tags: security, tests
+  Ask of every signature what happens when the signed work is done again. Order tests that only walk forward passed; the holes were a check recorded before the redo, and a step without a sign word. Name an unsigned step in each order test.
+  Evidence: DONE review F2, F3; `test_issue_step_order.py`. Status: active
+
+- **L-P2-QUAL-4** · 2026-12-29 · tags: docs, process
+  Write the runbook by running each command on the demo project. It found three things no test had: a verb that hides a warning, a list that leaves issues out, a step with no command line verb.
+  Evidence: `docs/runbooks/quality-issues.md`, DEFERRED. Status: active

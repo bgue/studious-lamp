@@ -35,6 +35,7 @@ from tl_mod_route.errors import (
     MSG_INSPECTION_STEP,
     MSG_LINKED,
     MSG_NOT_DONE,
+    MSG_REDONE,
     MSG_SIGN,
     RouteRuleError,
     RouteStateError,
@@ -74,6 +75,7 @@ from tl_mod_route.names import (
 )
 from tl_mod_route.readiness import StepView, TravelerRow, linked_of, load_row
 from tl_mod_route.route_source import route_of, step_def
+from tl_mod_route.subjects import subjects
 
 _ASSIGNEE_SQL = text(
     f"SELECT a.id FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
@@ -168,15 +170,34 @@ def steps_before(route: RouteDef, key: str) -> set[str]:
     return found
 
 
-def require_signed_before(route: RouteDef, views: Sequence[StepView], step: StepDef) -> None:
-    """``MSG_BEFORE`` when a step that names ``sign`` would be signed or waived while an included
-    step before it is neither Confirmed nor Waived: a signature comes after what it signs (D20)."""
-    if step.sign is None:
+def is_ordered(traveler: TravelerRow) -> bool:
+    """Whether the traveler's subject type asks for its steps in order."""
+    return subjects()[traveler.subject_type].ordered
+
+
+def require_signed_before(
+    route: RouteDef, views: Sequence[StepView], step: StepDef, *, ordered: bool
+) -> None:
+    """``MSG_BEFORE`` when a step would be confirmed or waived while an included step before it is
+    neither Confirmed nor Waived: for every step of an ``ordered`` traveler, and elsewhere for a
+    step that names ``sign``, as a signature comes after what it signs (D20)."""
+    if step.sign is None and not ordered:
         return
     before = steps_before(route, step.key)
     open_ = {v.key for v in views if v.state not in (CONFIRMED, WAIVED)} & before
     if waiting := [f"{s.name} ({s.key})" for s in route.steps if s.key in open_]:
         raise RouteStateError(MSG_BEFORE.format(steps=", ".join(waiting)))
+
+
+def require_not_redone(route: RouteDef, facts: Sequence[Fact], step: StepDef, attempt: int) -> None:
+    """``MSG_REDONE`` when a step before this one was recorded after the newest fact of this open
+    attempt: what was checked is not what is there now. The order is the traveler's own version,
+    never a clock. A step left out takes no fact."""
+    mine = max((f.version for f in attempt_facts(facts, step.key, attempt)), default=0)
+    before = steps_before(route, step.key)
+    later = {f.step_key for f in facts if f.step_key in before and f.version > mine}
+    if redone := next((s for s in route.steps if s.key in later), None):
+        raise RouteStateError(MSG_REDONE.format(step=f"{redone.name} ({redone.key})"))
 
 
 def check_step(
@@ -211,7 +232,10 @@ def check_step(
         raise ForbiddenError(MSG_ASSIGNEE)
     if seen is not None:
         if step is not None:  # a refusal stays free
-            require_signed_before(route, views, step)
+            ordered = is_ordered(traveler)
+            require_signed_before(route, views, step, ordered=ordered)
+            if ordered:
+                require_not_redone(route, facts, step, attempt)
         check_seen(facts, step_key, attempt, seen)
     return view
 

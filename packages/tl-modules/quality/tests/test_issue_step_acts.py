@@ -233,14 +233,15 @@ def site(new_db: Callable[[], DbTarget], schema_dir: Path, tmp_path: Path) -> An
 
 @pytest.fixture
 def plain_site(new_db: Callable[[], DbTarget], schema_dir: Path, tmp_path: Path) -> Any:
-    """The shipped routes with no ``sign`` on the NCR's ``verify`` and ``close``. A signed step
-    waits for every step before it (SR1 F2), so only such a route has two steps to sign at once,
-    or a ``close`` passed before the rest."""
+    """The shipped routes with no ``sign`` and no ``after`` on the NCR's ``verify`` and ``close``.
+    An issue's step waits for every step before it (SR2a), so only steps beside each other give two
+    to sign at once, or a ``close`` passed before the rest."""
     package = yaml.safe_load(SHIPPED.read_text("utf-8"))
     (route,) = [r for r in package["routes"] if r["id"] == "issue-ncr"]
     for step in route["steps"]:
         if step["key"] in ("verify", "close"):
             step.pop("sign")
+            step.pop("after")
     (schema_dir / f"{PACKAGE}.yaml").unlink()
     (schema_dir / SHIPPED.name).write_text(yaml.safe_dump(package, sort_keys=False), "utf-8")
     with use_provider(DirectorySchemaProvider(schema_dir)):
@@ -317,10 +318,10 @@ def test_no_act_guesses_its_step_even_when_one_fits(site: Site) -> None:
         PunchRuleError,
         which("Client concurrence (client-concurrence)"),
     )
-    refused(  # the signed steps wait for what is before them
+    refused(  # each step waits for what is before it
         lambda: do(world, "con", "WaiveIssueStep", issue=ncr, step=empty, reason="n/a"),
         PunchRuleError,
-        which("Disposition (disposition)", "Correction (correct)"),
+        which("Disposition (disposition)"),
     )
     assert world.count("events") == events
     site.record(ncr, "disposition")
