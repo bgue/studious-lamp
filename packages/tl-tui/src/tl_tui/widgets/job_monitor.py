@@ -26,6 +26,7 @@ from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.messages import empty_text
 from tl_tui.widgets.people_labels import PeopleLabelled
+from tl_tui.widgets.settled_table import SettledTable
 
 MAX_JOBS = 500
 REFRESH_S = 2.0
@@ -71,7 +72,7 @@ class JobMonitorScreen(ModalScreen[None], PeopleLabelled):
         with Vertical():
             what = f" of {self.derived}" if self.derived else ""
             yield Static(f"Jobs{what} in {self.project}", markup=False, id="jobs-title")
-            yield DataTable[str](id="jobs-table", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="jobs-table", cursor_type="row", zebra_stripes=True)
             yield Static("", markup=False, id="jobs-detail")
             yield Static("", markup=False, id="jobs-status")
             yield Static(self.KEY_HINTS, markup=False, id="jobs-hints")

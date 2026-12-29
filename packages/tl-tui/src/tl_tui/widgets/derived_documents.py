@@ -36,6 +36,7 @@ from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.messages import empty_text
 from tl_tui.widgets.job_monitor import JobMonitorScreen
 from tl_tui.widgets.publish_preview import PublishPreviewScreen
+from tl_tui.widgets.settled_table import SettledTable
 
 MAX_DERIVED = 1000
 
@@ -99,7 +100,7 @@ class DerivedDocumentsScreen(ModalScreen[None]):
         with Vertical():
             yield Static(f"Derived documents of {self.project}", markup=False, id="dd-title")
             yield Input(placeholder="Filter by key or title", id="dd-filter")
-            yield DataTable[str](id="dd-table", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="dd-table", cursor_type="row", zebra_stripes=True)
             yield Static("", markup=False, id="dd-detail")
             yield Static("", markup=False, id="dd-status")
             yield Static(self.KEY_HINTS, markup=False, id="dd-hints")

@@ -34,6 +34,7 @@ from tl_tui.record_activity_text import (
     row_matches,
 )
 from tl_tui.record_text import history_cells, history_columns
+from tl_tui.widgets.settled_table import SettledTable
 
 PAGE_SIZE = 120
 
@@ -84,7 +85,7 @@ class ActivityTab(Vertical, can_focus=True):
     def compose(self) -> ComposeResult:
         yield Static("", id="activity-title", markup=False)
         yield Input(placeholder="Filter", id="activity-filter")
-        yield DataTable(id="activity-table", cursor_type="row", zebra_stripes=True)
+        yield SettledTable(id="activity-table", cursor_type="row", zebra_stripes=True)
         yield Static("", id="activity-why", markup=False)
         yield Static("Nothing recorded yet.", id="activity-empty", markup=False)
         yield Static("", id="activity-hint", markup=False)
