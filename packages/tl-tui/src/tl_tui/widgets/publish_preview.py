@@ -38,6 +38,7 @@ from tl_tui.derive_text import (
 )
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.widgets.settled_table import SettledTable
 
 MAX_PLAN_ROWS = 2000
 
@@ -99,7 +100,7 @@ class PublishPreviewScreen(ModalScreen[bool]):
         with Vertical():
             yield Static(f"Publish {self.derived}", markup=False, id="pp-title")
             yield Static("", markup=False, id="pp-header")
-            yield DataTable[str](id="pp-table", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="pp-table", cursor_type="row", zebra_stripes=True)
             yield Static("", markup=False, id="pp-detail")
             yield Static("", markup=False, id="pp-status")
             yield Static(self.KEY_HINTS, markup=False, id="pp-hints")

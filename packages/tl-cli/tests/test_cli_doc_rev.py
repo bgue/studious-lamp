@@ -6,8 +6,8 @@ the revisions under test are made with the CLI.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import datetime
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -17,11 +17,19 @@ from engcli_support import ordinary_env
 from tl_adapters.db import DbTarget
 from tl_cli.main import app
 from tl_core.sitetime import DEFAULT_ZONE
+from tl_testkit.clock import pinned_clock
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
 
 runner = CliRunner()
-TODAY = datetime.now(ZoneInfo(DEFAULT_ZONE)).date().isoformat()  # the site day
+NOW = datetime.now(UTC)
+TODAY = NOW.astimezone(ZoneInfo(DEFAULT_ZONE)).date().isoformat()  # the site day
+
+
+@pytest.fixture(autouse=True)
+def clock() -> Iterator[None]:
+    with pinned_clock(NOW):  # the CLI stamps the instant TODAY was read from
+        yield
 
 
 @pytest.fixture

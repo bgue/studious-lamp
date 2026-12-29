@@ -33,6 +33,7 @@ from tl_tui.schedule_text import (
     snapshot_name,
     trend_lines,
 )
+from tl_tui.widgets.settled_table import SettledTable
 
 PAGE = 200
 
@@ -84,7 +85,7 @@ class ActivityScreen(ModalScreen[None]):
         with Vertical():
             yield Static(f"Activities of {self.code}", markup=False, id="ac-title")
             yield Input(placeholder="Filter by activity id or name", id="ac-filter")
-            yield DataTable[str](id="ac-table", cursor_type="row", zebra_stripes=True)
+            yield SettledTable[str](id="ac-table", cursor_type="row", zebra_stripes=True)
             yield Static("", markup=False, id="ac-detail")
             yield Static("", markup=False, id="ac-status")
             yield Static(self.KEY_HINTS, markup=False, id="ac-hints")

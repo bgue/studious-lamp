@@ -47,5 +47,13 @@ held check dropped (3), left-out set emptied (1), `after` mark dropped from `sin
   is `ConfirmStep` per line in order, which leaves the assignment in Done. In `DEFERRED.md`, with the two other limits
   (F5 mark counts direct `after` steps only; a held gate of a route that no longer loads).
 
+## Round 2 (code at `c95432dc7`)
+F7 chain that names an issue, F8 a gate follows every earlier step, F9 the agent stays named after a resend; each failed first.
+Moved: `test_issue_commands::a_constraint_is_never_in_the_chain` (F7: the beside text first, then that rule taken out), and the
+round 1 test of `steps_before` (F8: a gate follows the plain step before it).
+Mutants: sentinel 5 failed; F7 3, F8 2, F9 1 failed (3 of 3 killed).
+Gates: check passed; quality, route, assign, confidentiality 1705 passed, 4 xfailed; API and MCP issue tests 11 passed;
+`gate-pg` quality, route 1445 passed, 1 skipped; demo P2-RT1 passed on SQLite and Postgres.
+
 ## Learnings (candidate)
 - A rule on the order of signatures makes a signed last step the only completing act; tests of "signed early" need an unsigned step.

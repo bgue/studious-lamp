@@ -42,6 +42,7 @@ from tl_tui.log_text import (
 )
 from tl_tui.messages import empty_text
 from tl_tui.widgets.busy import busy_of, run_command
+from tl_tui.widgets.settled_table import SettledTable
 
 STATE_COLUMNS = frozenset(
     {"State", "Status", "Timing", "Bar", "Conformance", "Number check"}
@@ -77,7 +78,7 @@ PANEL_FOLD_ATTR = "log_panel_folded"  # on the app: the fold chosen this session
 PANEL_CELL = "p panel"
 
 
-class LogTable(DataTable[str]):
+class LogTable(SettledTable[str]):
     """The list. ``Ctrl+End`` goes to the very last row, whether or not it is in the table yet."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

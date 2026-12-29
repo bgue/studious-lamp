@@ -44,6 +44,7 @@ from tl_tui.links_text import (  # noqa: F401 - the moved names stay importable 
 )
 from tl_tui.messages import OpenRecord, RecordChanged, StatusMessage, empty_text
 from tl_tui.widgets.prompt import PromptScreen
+from tl_tui.widgets.settled_table import SettledTable
 
 __all__ = [
     "COLUMNS",
@@ -99,7 +100,7 @@ class LinksTab(Vertical, can_focus=True):
         self._missing: list[MissingLink] = []  # the last read, redrawn on a mode switch
 
     def compose(self) -> ComposeResult:
-        yield DataTable(id="links-table", cursor_type="row")
+        yield SettledTable(id="links-table", cursor_type="row")
         yield Static("", id="links-missing", markup=False)
         yield Static("", id="links-note", markup=False)
 
