@@ -99,14 +99,14 @@ def test_the_third_edition_publishes_and_adds_only_its_two_routes(world: Registr
     assert world.package(package_id).state == "Published"
     assert new.routes[: len(old.routes)] == old.routes and new.forms[: len(old.forms)] == old.forms
     added = {r.id: r for r in new.routes[len(old.routes) :]}
-    assert {i: {s.key: s.sign for s in r.steps} for i, r in added.items()} == {
-        "issue-qsr": {
-            "issue": None,
-            "response": None,
-            "accept": "quality.issue.close",
-            "close": "quality.issue.close",
-        },
-        "issue-deficiency": {"fix": None, "verify": None},
+    assert {i: [(s.key, s.after, s.sign) for s in r.steps] for i, r in added.items()} == {
+        "issue-qsr": [
+            ("issue", [], None),
+            ("response", ["issue"], None),
+            ("accept", ["response"], "quality.issue.close"),
+            ("close", ["accept"], "quality.issue.close"),
+        ],
+        "issue-deficiency": [("fix", [], None), ("verify", ["fix"], None)],
     }
     named = {s.evidence.form for r in added.values() for s in r.steps if s.evidence is not None}
     assert named == {f.form_code for f in new.forms[len(old.forms) :]}

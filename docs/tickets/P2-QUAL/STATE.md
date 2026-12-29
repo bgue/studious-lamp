@@ -20,6 +20,7 @@ SR1 p mrg f c95432dc7 wave review F1 to F9, two rounds
 Q4 p mrg f 937790000 demo, both databases; seed adopts the routes; rerun on the merge, 9 of 9 on both
 U4a p mrg f 2f2d256d7 instrument register, three review rounds
 U4b p mrg f 7c459e183 calibration block, impact read, calibration issue; no U4c
+t7 t gr f - routes qsr and deficiency, package 1.2.0
 
 ## DEC
 D1 2026-12-24 p2/qual cut from p2/register; README "Re-plan r1".
@@ -75,6 +76,8 @@ Q19 U4a: any project user may attach the file a controller takes as certificate;
 Q20 raising an issue from minor to critical needs client concurrence: refuse the edit until a controller adds that step? default yes (D21). needs owner raised wave review F4
 Q21 reopening a signed step (a new disposition) leaves later signatures, such as client concurrence, standing. default: stays, the controller reopens them too. needs owner raised wave review
 Q22 a reading back-dated to before a known failure is recorded without a warning; the impact read lists it. default stays. needs owner raised U4b review
+Q23 may the person who fixed a deficiency confirm its check, when somebody else recorded the check? default yes: the rule is per step. Barring it is an engine change. needs owner raised t7 review
+Q24 may one controller waive both steps of a deficiency, with reasons, and so close it alone? default yes, as for any route. needs owner raised t7 review
 
 ## NEXT
 1. t7, never written: routes `issue-deficiency` and `issue-qsr` (raising either answers "no route is in force"), in `co.acme.quality-routes@1.2.0`; the seed adopts it.

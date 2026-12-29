@@ -28,7 +28,7 @@ DAY = TODAY.isoformat()
 SECTIONS = "core,engineering,awp,constraints,quality"
 SOURCED = "core,engineering,awp,constraints"
 #: The records of the quality routes the section puts in force: the package, the pin of P200 and
-#: the seven forms its steps name.
+#: the twelve forms its steps name.
 ROUTES = 14
 SECTION_TYPES = (
     "quality.PunchItem",

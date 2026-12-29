@@ -1,7 +1,7 @@
 # Quality routes, third edition (P2-QUAL t7; ADR-0050 decision 2). The two routes of 1.0.0 and the calibration finding of
 # 1.1.0 unchanged, and two more: `issue-qsr` (a surveillance report) and `issue-deficiency`, with the three forms their
 # steps name. The check of a fixed deficiency names no `sign`: whoever may confirm a step confirms it, never the person who
-# recorded the fix. With this edition every kind of issue a person can raise has a route.
+# recorded that same step. With this edition every kind of issue a person can raise has a route.
 package: co.acme.quality-routes
 version: 1.2.0
 kind: company
