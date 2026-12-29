@@ -30,6 +30,7 @@ Q21 Membership removable only through completions? default yes needs owner raise
 Q22 A tag whose class has no ITR does not hold the certificate? default yes needs owner raised r1
 Q23 Accept the proposed ADR-0090 amendment lines (README)? needs owner raised r1
 Q24 `tl_mod_quality/traveler_subject.py` `_blockers` reads with no viewer filter; accept or change? needs owner raised r1
+Q25 A tag is renamed, split, merged or deleted after it joined a subsystem or got its ITRs (S1 review N1: its traveler can still complete, its successor has none). Default (S4): the old tag holds the certificate as `replaced or deleted` until a person removes it; the successor is assigned and gets its own ITRs. needs owner raised S1 review
 ## NEXT
 1. S1 and S2 run side by side (builder), full review each.
 2. After S2 merges: write T1 (Haiku; checklist of 01-tiers §6) and S3 spec.
