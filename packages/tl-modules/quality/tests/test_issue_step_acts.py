@@ -30,7 +30,13 @@ from tl_mod_assign.testing import SPEC, RtWorld
 from tl_mod_quality.errors import PunchRuleError, PunchStateError, StaleVersionError
 from tl_mod_quality.handlers import issue_steps as steps
 from tl_mod_quality.testing import PACKAGE
-from tl_mod_route.errors import MSG_DOER, MSG_LINKED, RouteRuleError, RouteStateError
+from tl_mod_route.errors import (
+    MSG_DOER,
+    MSG_EVIDENCE_HIDDEN,
+    MSG_LINKED,
+    RouteRuleError,
+    RouteStateError,
+)
 from tl_mod_route.handlers.common import facts_of
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.forms.forms_world import answer
@@ -663,6 +669,9 @@ def test_evidence_the_signer_may_not_read_is_not_named_and_not_signed(
         )
     assert "SignIssueStep" not in offers(world, ncr, "con")
     events = world.count("events")
+    said: tuple[type[Exception], str] = (PunchStateError, steps.MSG_UNREADABLE)
+    if what == "form":  # the route refuses a hidden check sheet first (ADR-0090 d6)
+        said = (ForbiddenError, MSG_EVIDENCE_HIDDEN)
     for version in (site.version(ncr), None):
         refused(
             lambda version=version: do(
@@ -673,8 +682,7 @@ def test_evidence_the_signer_may_not_read_is_not_named_and_not_signed(
                 step="correct",
                 traveler_version=version,
             ),
-            PunchStateError,
-            steps.MSG_UNREADABLE,
+            *said,
         )
     assert world.count("events") == events
 
