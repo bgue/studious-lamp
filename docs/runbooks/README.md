@@ -9,6 +9,7 @@ Operational procedures, one file per alert or recovery path (§24.6). Template: 
 - `settings.md` — about:config: read, change, lock, schedule, undo and move settings; carry out a pending effect (P0-I8).
 - `proposal-review-queue.md` — review, accept or reject what AI agents proposed through MCP (P0-I6).
 - `simulator.md` — run, seed, inject into and check a simulated project (`tl sim`, `just seed`).
+- `quality-issues.md` — raise, sign and close quality issues; register, calibrate and fail instruments (P2-QUAL).
 - `rebuild-projections.md` — rebuild the `cur_*` tables from the ledger.
 - `schema-package-change.md` — change a company or project pset package.
 - `tui-dev.md` — run the TUI on the dev ledger.

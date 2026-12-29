@@ -2,7 +2,7 @@
 
 Purpose: the punch list (brief §9 M5, first slice). One record type, `quality.PunchItem` (`P123-PUN-0001`), raised,
 edited, cleared, verified, reopened and voided through six module commands. Human docs: `docs/modules/quality/README.md`
-and the runbook `docs/runbooks/punch-list.md`.
+and the runbooks `docs/runbooks/punch-list.md` and `docs/runbooks/quality-issues.md`.
 
 ## Files
 - Schema: `schema/modules/quality/` (`module.yaml`, `punch_item.yaml`, `events.yaml`); workflow
