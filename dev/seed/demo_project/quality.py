@@ -23,7 +23,7 @@ flange one is revised once) and 18 inspections whose final states are fixed by p
 conditional result raises its punch items through the handler, not through this section.
 
 First of all the section puts the quality routes in force (P2-QUAL-Q4), so that an issue can be
-raised on a fresh project: ``ipetrov`` drafts and submits ``co.acme.quality-routes@1.0.0``, the
+raised on a fresh project: ``ipetrov`` drafts and submits ``co.acme.quality-routes@1.2.0``, the
 administrator approves and publishes it (the approver is never the author) and adopts it for P200.
 No issue is seeded.
 """
@@ -166,7 +166,7 @@ NO_SOURCES_NOTE = (
 
 
 ROUTES_PACKAGE = "co.acme.quality-routes"
-ROUTES_VERSION = "1.0.0"
+ROUTES_VERSION = "1.2.0"
 ROUTES_FILE = (
     Path(__file__).resolve().parents[3]
     / "schema"
