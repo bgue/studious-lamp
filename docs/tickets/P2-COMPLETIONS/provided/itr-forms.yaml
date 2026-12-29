@@ -1,0 +1,46 @@
+- form_code: itr-pump-a01
+  version: 1
+  title: Pump installation check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: nameplate_matches, text: 'Does the nameplate match the tag data sheet?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: grouting_complete, text: 'Are the baseplate, grouting and anchor bolts complete?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: piping_connected, text: 'Is the piping connected without strain on the nozzles?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+- form_code: itr-pump-a02
+  version: 1
+  title: Pump alignment check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: alignment_in_tolerance, text: 'Is the coupling alignment within tolerance?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: guard_fitted, text: 'Is the coupling guard fitted?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+- form_code: itr-motor-a01
+  version: 1
+  title: Motor installation check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: nameplate_matches, text: 'Does the nameplate match the tag data sheet?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: earthing_connected, text: 'Are the earth connections made and tight?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: terminations_complete, text: 'Are the cable terminations complete and the terminal box closed?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+- form_code: itr-valve-a01
+  version: 1
+  title: Valve installation check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: tag_matches, text: 'Does the valve tag match the data sheet?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: flow_direction_correct, text: 'Is the valve installed in the correct flow direction?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: accessible, text: 'Is the valve accessible for operation and maintenance?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
