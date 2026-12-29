@@ -68,4 +68,5 @@ def spec() -> ModuleSpec:
         cli_groups=("tl_cli.tag:app",),
         reports=("tl_mod_engineering.report_rows:REPORTS",),
         offline_drafts={},  # no drafting commands (offline-classes spec, section 4)
+        traveler_subjects=("tl_mod_engineering.traveler_subject:TAG_SUBJECT",),
     )

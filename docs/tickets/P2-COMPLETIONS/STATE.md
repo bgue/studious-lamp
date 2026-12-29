@@ -2,7 +2,7 @@
 r1 (2026-12-29): re-plan only; no suite, `just check` not re-run (ck=0 is the base as merged). README "Re-plan r1" wins.
 Pieces are `p2/register-comp-*`, cut from `p2/comp-plan`, merged one by one into `p2/register`; no own integration branch.
 ## BOARD
-S1 p disp f c6f3a8b5d link source, tag subject, evidence author
+S1 p mrg f 948ae3d75 link source, tag subject, evidence author
 S2 p disp f - module spine, turnover traveler
 T1 t todo l - ITR routes and check sheets; after S2
 S3 p todo f - assign, remove, generate; after S1 S2 T1

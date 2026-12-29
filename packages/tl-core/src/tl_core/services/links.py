@@ -55,6 +55,7 @@ CONSTRAINT_RECORD_TYPE = "core.Constraint"
 MSG_HELD_LINK = (
     "a readiness check reads this link: removing it needs the core.constraint.waive access word"
 )
+MSG_MODULE_LINK = "this link is kept by its module; change it there"
 MSG_HELD_PIN = "a pin that a readiness check reads names an issued revision of its document"
 
 
@@ -176,8 +177,11 @@ MODULE_COMMAND_TARGETS: frozenset[str] = frozenset({"schedule.ActivityRef"})
 #: Link sources only the system may claim: a rule, an enricher, an import, a mapping and a thread
 #: dispatch write links no person made, and a link of such a source is kept by the module that wrote
 #: it. A client that could claim one would make a link nobody can retract (P1-I2 security review;
-#: ``thread_dispatch`` joined with P1-I7, ADR-0017).
-SYSTEM_LINK_SOURCES = frozenset({"rule", "enricher", "import", "mapping", "thread_dispatch"})
+#: ``thread_dispatch`` joined with P1-I7, ADR-0017). ``module``: a link a module keeps through its
+#: own commands (ADR-0090 d4).
+SYSTEM_LINK_SOURCES = frozenset(
+    {"rule", "enricher", "import", "mapping", "thread_dispatch", "module"}
+)
 _SAME_ENDS_SQL = text(
     "SELECT link_id, status, declined FROM cur_links "
     "WHERE from_id = :from_id AND to_id = :to_id AND relation = :relation"
@@ -473,6 +477,8 @@ def _act(
         raise LinkNotFoundError(f"no link {cmd.link_id!r} in scope {cmd.scope!r}")
     if not by_module:
         require_link_visible(uow, link, cmd.link_id, cmd.scope)
+        if link.source == "module":
+            raise UnsupportedRecordTypeError(MSG_MODULE_LINK)
         _require_owner_allows(uow, link, event_type, cmd.actor, payload.get("pin"))
     next_status(link.status, event_type, flag=flag)  # raises InvalidLinkTransitionError
     if same_pin_is_noop and link.status == "active" and link.pin == payload["pin"]:
@@ -566,7 +572,8 @@ def handle_add_link(
 
     ``by_module`` is for a module or service path: its own command makes the link, so the type's
     generic-command allow-list, the reserved ``supersedes`` relation and the system link sources
-    (``rule``, ``enricher``, ``import``, ``mapping``, ``thread_dispatch``) do not apply. It is a
+    (``rule``, ``enricher``, ``import``, ``mapping``, ``thread_dispatch``, ``module``) do not
+    apply. It is a
     Python argument, not a field of the command, so no client can set it.
 
     ``system_source`` is the narrow form for automation (P1-I7, ADR-0017): it lets the command
