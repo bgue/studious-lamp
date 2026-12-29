@@ -18,8 +18,9 @@ D5 2026-12-29 Demo package lives in `dev/seed/demo_project/data/`, not `schema/f
 D6 2026-12-29 Slice 1 needs neither register S7 nor P2-RT2A; `open_issues` and `itp_compliance` not needed
 D7 2026-12-29 Generic link acts refused on `module` links, else any link user empties a subsystem past its hold (S1)
 D8 2026-12-29 Orchestrator check of r1: the author rule covers waivers and quality issues (ADR-0090 d6 says every traveler; closes P2-QUAL Q15); the certificate shows members changed since signing.
-D9 2026-12-29 After S1: `applies_to.subtype` takes capitals (a tag's subtype is its class code, `Pump`); T1 and S3 name classes as the standards spell them.
+D9 2026-12-29 After S1: `applies_to.subtype` is a tag class code for `engineering.Tag` routes only (`Pump`; review F2); T1 and S3 name classes as the standards spell them.
 D10 2026-12-29 After S1: a waiver, like a confirm, is refused when a sheet of any attempt is hidden from the actor; a refusal stays free.
+D11 2026-12-29 For S3 (S1 review note): a person's own `belongs_to` on the same two records makes the module's `AddLink` raise DuplicateLinkError; S3 reserves `completions.System` in `MODULE_COMMAND_TARGETS` or handles the duplicate.
 ## SEC
 none yet. Wave review at W4 over `<p2/completions base>..<head>`: S1 doer and links, S4 filtered reads in the blocker.
 ## OPEN
