@@ -79,3 +79,15 @@ Setting `block_mode`; event fields; the new route `GET .../impact`; publish of `
 5. Does anything about a hidden record reach the CAL issue, its title or its traveler, and can the raise inside `FailCalibration` do more than the person's words allow?
 6. Is every file taken as a certificate one of that instrument's, available, and unchanged since it was shown in the history?
 Report `docs/reports/P2-QUAL/U4b.md`, at most 60 lines.
+
+## Round 1 rulings (review of 3f8cfee5e: F1, F2, F3 MD; F4, F5 LO)
+- **F1** `tl insp impact` refuses an agent after `enter`, with the text the kit's closed register gives (`kit_group.py` `_reading`). Test with an agent actor.
+- **F2** An agent gets no instruments in an inspection: the register is closed to agents, so its keys, names and warnings are too. `instruments` is `[]` for an `agent:` caller at the three callers that serve one: API `get_inspection`, `tl_mcp/insp_tools.py`, `tl insp show`. One helper, one test per caller. A person's answer is unchanged.
+  Generic record routes stay as they are (open owner question on closed modules; not this piece).
+- **F3** Each failure keeps its own window, so a later failure hides no reading. `impact(..., failed_on: str | None = None)`: the failures of that day; without it, of the day of the newest failure. `since` = the last calibration before the first failure of that day (by `seq`), `until` = the first after its last failure.
+  A day without a failure is refused in the module's own error style, the same on API (`?failed_on=`) and CLI (`--failed-on`). The answer also names every failure day, newest first (`failures`, API field; CLI and section only when there is more than one: `Earlier failures: <days>, with: tl insp impact <KEY> --failed-on <day>`).
+  Still two statements plus one count. Tests: calibrate, read, fail, calibrate, fail again: both windows; two failures of one day; a day without one; the five readers on an earlier failure.
+- **F4** An instrument that never failed: section title `Readings since calibration`, no word of doubt in the note; the route and verb descriptions say both cases.
+- **F5** One case in `test_inspection_text.py` for the "Instruments" row, with and without a warning.
+- `docs/reference/inspections.md` gains three lines: before the rebuild an older ledger cannot show an inspection; a reading back-dated to before a failure is recorded without a warning and is listed by the impact read; when the calibration route in force cannot be started the failure is refused with the reason.
+Gates: `just check`; quality tests on both databases; the API, CLI, MCP and TUI test files touched, plus route set, verb class and MCP pins; `just gen` output committed. Two mutants: the agent check of F2 left out; `failed_on` ignored.
