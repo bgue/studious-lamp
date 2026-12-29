@@ -674,6 +674,20 @@ def test_the_earlier_failures_are_named_when_there_is_more_than_one(
     assert sections[0].note.endswith(f"tl insp impact {key}. {named}")
 
 
+def test_the_page_names_an_earlier_failure_when_the_newest_has_no_reading(
+    world: RtWorld, harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = instrument(world)
+    for offset in (-30, -15):
+        calibrate(world, item, offset)
+        if offset == -30:
+            read_on(world, item, -25)
+        fail(world, item, offset + 5)
+    _, _, (section,) = seen(world, harness, item, "rob", monkeypatch)
+    assert section.rows == () and ". 0 of 0, " in section.note
+    assert f"Earlier failures: {day(-25).isoformat()}, " in section.note
+
+
 def test_the_five_readers_on_an_earlier_failure(
     world: RtWorld, harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:

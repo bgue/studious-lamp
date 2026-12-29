@@ -91,3 +91,4 @@ Report `docs/reports/P2-QUAL/U4b.md`, at most 60 lines.
 - **F5** One case in `test_inspection_text.py` for the "Instruments" row, with and without a warning.
 - `docs/reference/inspections.md` gains three lines: before the rebuild an older ledger cannot show an inspection; a reading back-dated to before a failure is recorded without a warning and is listed by the impact read; when the calibration route in force cannot be started the failure is refused with the reason.
 Gates: `just check`; quality tests on both databases; the API, CLI, MCP and TUI test files touched, plus route set, verb class and MCP pins; `just gen` output committed. Two mutants: the agent check of F2 left out; `failed_on` ignored.
+- After round 1: the record page keeps its section when an earlier failure exists, though the newest one has no reading.

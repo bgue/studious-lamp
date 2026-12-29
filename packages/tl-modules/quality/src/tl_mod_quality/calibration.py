@@ -193,16 +193,16 @@ def earlier_words(failures: list[str], key: str) -> str | None:
 
 def instrument_sections(conn: Connection, scope: str, row: Mapping[str, Any]) -> list[KitSection]:
     """The record page's table of affected inspections (``ModuleSpec.detail_sections``), as the
-    viewer of the read; none when there is no row."""
+    viewer of the read; none when there is no row and no earlier failure to ask for."""
     viewer = confidentiality.current_viewer()
     since, until, total, rows, failures = impact(conn, scope, str(row["id"]), viewer=viewer)
-    if not rows:
+    earlier = earlier_words(failures, str(row["key"]))
+    if not rows and earlier is None:
         return []
     note = (
         f"{window_words(since, until)}. {len(rows)} of {total}, "
         f"more with: tl insp impact {row['key']}"
     )
-    earlier = earlier_words(failures, str(row["key"]))
     if earlier is not None:
         note = f"{note}. {earlier}"
     title = "Readings to review" if failures else "Readings since calibration"
