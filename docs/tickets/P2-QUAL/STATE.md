@@ -20,7 +20,9 @@ SR1 p mrg f c95432dc7 wave review F1 to F9, two rounds
 Q4 p mrg f 937790000 demo, both databases; seed adopts the routes; rerun on the merge, 9 of 9 on both
 U4a p mrg f 2f2d256d7 instrument register, three review rounds
 U4b p mrg f 7c459e183 calibration block, impact read, calibration issue; no U4c
-t7 t gr f - routes qsr and deficiency, package 1.2.0
+t7 t mrg f 005b56f1b routes qsr and deficiency, package 1.2.0
+SR2a p disp f - DONE review F2, F3: a check never outlives its work
+SR2b p disp f - DONE review F1, F4: editions follow, partial rebuild
 
 ## DEC
 D1 2026-12-24 p2/qual cut from p2/register; README "Re-plan r1".
@@ -49,6 +51,7 @@ D24 2026-12-29 An agent is given no instruments in an inspection: the instrument
 D25 2026-12-29 Each calibration failure keeps its own window of readings to review; a later failure hides none (U4b review F3).
 
 ## SEC
+DONE review 2026-12-29 at 005b56f1b: F1 to F4 MD, SR2; no leak, no sign word bypassed.
 Wave review 2026-12-28 at a602bcbe8: F1 HI, F2 F3 F4 MD, F5 F6 LO open, SR1; no leak, no step passed without its word or by its doer.
 F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
 F2 MD fixed@cdb0829fb U1a four guards without a failing test
@@ -81,7 +84,7 @@ Q24 may one controller waive both steps of a deficiency, with reasons, and so cl
 Q25 an inspection step on an issue's route (a company edition; none is shipped) is confirmed by its inspection, also before the fix or for a fix that was redone. Order it too, with a way to inspect again? default yes, as its own piece before such a route is published. needs owner raised SR2a review
 
 ## NEXT
-1. t7, never written: routes `issue-deficiency` and `issue-qsr` (raising either answers "no route is in force"), in `co.acme.quality-routes@1.2.0`; the seed adopts it.
+1. SR2a and SR2b are being built (`SR2-done-review-fixes.md`); until SR2b is in, use a full `projections rebuild`, not `--only`.
 2. DONE: whole suite, security review with U4b's six questions, `docs/reports/P2-QUAL.md`, STATUS line, learnings.
 3. Owner packet: every open Q above before any trunk merge.
 
