@@ -125,27 +125,30 @@ def create_projection_tables(conn: Connection, registry: ProjectorRegistry, dial
 #: The projector that copies columns of the module projectors: any partial rebuild includes it.
 _SUBJECT_PROJECTOR = "core_subject"
 
-#: The projector that owns the envelope, its table, and the copy a rebuild without it keeps. Every
-#: other projector also writes the envelope (state, psets, version), so it is never rebuilt alone.
+#: The projector that owns the envelope, its table, and the copy a rebuild without it keeps.
 _ENVELOPE_PROJECTOR = "core_record"
 _ENVELOPE_TABLE = "cur_core_record"
 _ENVELOPE_KEPT = "tmp_rebuild_envelope"
+
+#: Projectors never rebuilt alone, as others write their tables too: every projector writes the
+#: envelope (state, psets, version), and ``core_record`` writes the ``cur_pset_values`` rows.
+_SHARED_PROJECTORS = frozenset({_ENVELOPE_PROJECTOR, "pset_values"})
 
 
 def selected_projectors(
     registry: ProjectorRegistry, types: Sequence[str] | None
 ) -> list[Projector]:
     """The projectors a rebuild of ``types`` runs (``None``: all), in registry order. A selection
-    also rebuilds ``core_subject`` when the registry has it; one that names ``core_record`` is a
-    rebuild of all, as the others fill the rest of its rows. An unknown name raises ``KeyError``
-    on an ``InMemoryRegistry`` and is ignored by any other."""
+    also rebuilds ``core_subject`` when the registry has it; one that names a projector of
+    ``_SHARED_PROJECTORS`` is a rebuild of all. An unknown name raises ``KeyError`` on an
+    ``InMemoryRegistry`` and is ignored by any other."""
     every = list(registry.all())
     if types is None:
         return every
     wanted = set(types)
     if isinstance(registry, InMemoryRegistry):
         registry.named(wanted)  # refuses an unknown name
-    if _ENVELOPE_PROJECTOR in wanted:
+    if wanted & _SHARED_PROJECTORS:
         return every
     wanted.add(_SUBJECT_PROJECTOR)
     return [projector for projector in every if projector.name in wanted]

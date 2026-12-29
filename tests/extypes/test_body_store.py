@@ -23,6 +23,7 @@ from tl_core.extypes.errors import (
 )
 from tl_core.extypes.loader import default_loader
 from tl_core.ledger import ConcurrencyError
+from tl_core.projection.subject import version_drift
 from tl_core.query import QuerySpec, parse, run_query
 from tl_core.services.commands import CreateRecord, VoidRecord
 from tl_core.services.errors import RecordNotFoundError, RecordVoidedError
@@ -160,6 +161,8 @@ def test_a_body_change_without_index_fields_leaves_the_record_open_to_the_next(
     for text_ in ("One.", "Two."):
         store_again(world, made.stream_id, {**LIFT_BODY, "method_statement": text_})
         assert world.row(made.stream_id)["version"] == len(world.stream(made.stream_id))
+        with world.factory(readonly=True) as uow:
+            assert version_drift(uow.conn()) == []
     live = world.row(made.stream_id)
     rebuild_projections(world.db)
     assert world.row(made.stream_id) == live
