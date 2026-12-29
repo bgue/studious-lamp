@@ -8662,6 +8662,7 @@ Fields of an instrument changed; null keeps the stored value. Stream type `quali
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `instrument_kind` | string or null | no | What it is, or null. |
 | `interval_days` | integer or null | no | Days between calibrations, or null. |
 | `owner` | string or null | no | Owner, or null. |
@@ -8720,6 +8721,7 @@ An instrument was registered. Stream type `quality.Instrument`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `instrument_kind` | string | yes | What it is. |
 | `interval_days` | integer | yes | Days between calibrations. |
 | `owner` | string or null | no | Owner, or null. |
@@ -8778,6 +8780,7 @@ An instrument was retired. Stream type `quality.Instrument`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `reason` | string | yes | Why, at most 300 characters. |
 | `record_id` | string | yes | The instrument. |
 | `retired_on` | string | yes | YYYY-MM-DD. |

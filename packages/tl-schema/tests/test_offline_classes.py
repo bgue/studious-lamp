@@ -75,6 +75,7 @@ SPEC_RECORDS: dict[str, str] = {
     "qr.ScanCode": "none",  # P2-QR S1
     "quality.Checklist": "none",
     "quality.Inspection": "draft_only",
+    "quality.Instrument": "none",
     # P2-QUAL-U1a: design quality-issue-engine section 2 ("offline class draft_only"); no draft
     # command is declared yet, so RaiseIssue is refused offline (test_offline_capture)
     "quality.Issue": "draft_only",

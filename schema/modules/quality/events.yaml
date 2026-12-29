@@ -50,6 +50,11 @@ classes:
         range: integer
         description: "Days between calibrations."
         required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
     examples:
       - value: "{\"instrument_kind\": \"Torque wrench\", \"interval_days\": 365, \"owner\": \"Acme\", \"range_text\": \"20 to 100 Nm\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"serial\": \"TW-100\"}"
   InstrumentEditedPayload:
@@ -74,6 +79,11 @@ classes:
       interval_days:
         range: integer
         description: "Days between calibrations, or null."
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
     examples:
       - value: "{\"instrument_kind\": null, \"interval_days\": 180, \"owner\": \"Acme\", \"range_text\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"serial\": null}"
   InstrumentCalibratedPayload:
@@ -161,6 +171,11 @@ classes:
       retired_on:
         description: "YYYY-MM-DD."
         required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
     examples:
       - value: "{\"reason\": \"Broken\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"retired_on\": \"2026-12-09\"}"
   IssueRaisedPayload:

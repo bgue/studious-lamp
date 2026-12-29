@@ -1,5 +1,6 @@
 """P2-QUAL-Q2: what the suite needed to run over a module that is partly hand-written. The case is
-the issue of the quality module, beside punch items, checklists and inspections."""
+the issue of the quality module, beside punch items, checklists and inspections (and, since U4a, the
+instrument, a case of its own, so this one is run as one of several)."""
 
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ def test_without_the_exemption_the_wrong_type_is_tried_and_found(
     """The picker list holds ``awp.IWP`` and ``engineering.Tag``; a third type stands in for one
     that is off the list, which the handler takes."""
     with pytest.raises(AssertionError, match="answers a wrong type Raised against"):
-        check(replace(CASE, exempt=exempt), "not_found", new_db())
+        check(replace(CASE, exempt=exempt), "not_found", new_db(), partial=True)
 
 
 def test_an_exemption_from_the_wrong_type_that_is_not_needed_fails(new_db: NewDb) -> None:
@@ -66,10 +67,10 @@ def test_an_exemption_from_the_wrong_type_that_is_not_needed_fails(new_db: NewDb
 
 
 def test_the_exemption_names_a_record_input(new_db: NewDb) -> None:
-    check(CASE, "not_found", new_db())
+    check(CASE, "not_found", new_db(), partial=True)
     stray = replace(CASE, exempt={**CASE.exempt, "RaiseIssue.title wrong type": "no record"})
     with pytest.raises(AssertionError, match="exempt names no record input"):
-        check(stray, "commands_work", new_db())
+        check(stray, "commands_work", new_db(), partial=True)
 
 
 def test_a_record_with_a_class_of_its_own_and_a_subject_is_hidden_by_its_subject(
