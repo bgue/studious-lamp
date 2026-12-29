@@ -148,21 +148,23 @@ def require_sign(conn: Connection, actor: str, traveler: TravelerRow, step: Step
 
 
 def steps_before(route: RouteDef, key: str) -> set[str]:
-    """The keys of every step before ``key``: what it is ``after``, followed to the end (through
-    steps a traveler left out), and the gates earlier in the route."""
-    wanted: list[str] = []
+    """The keys of every step before ``key``, followed to the end (through steps a traveler left
+    out): a step follows those it names in ``after`` and the gates earlier in the route, and a gate,
+    which cannot name ``after``, follows every earlier step (as publish rule R008 reads it)."""
+    follows: dict[str, set[str]] = {}
+    earlier: list[str] = []
+    gates: list[str] = []
     for step in route.steps:
-        if step.key == key:
-            wanted += step.after
-            break
+        follows[step.key] = {*step.after, *gates, *(earlier if step.gate else ())}
+        earlier.append(step.key)
         if step.gate:
-            wanted.append(step.key)
+            gates.append(step.key)
+    wanted = [*follows.get(key, ())]
     found: set[str] = set()
     while wanted:
         if (each := wanted.pop()) not in found:
             found.add(each)
-            step = step_def(route, each)
-            wanted += [] if step is None else step.after
+            wanted += follows.get(each, ())
     return found
 
 

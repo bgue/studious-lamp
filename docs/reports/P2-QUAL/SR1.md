@@ -43,7 +43,9 @@ held check dropped (3), left-out set emptied (1), `after` mark dropped from `sin
 
 ## Open
 - One `ConfirmAssignment` holding a signed line and a line before it is refused even in route order (lines are checked before
-  any is written). Publish refuses `sign` on scope items and issues take no assignment, so no shipped route reaches it.
+  any is written). A company route on `techreg.Item` may name `sign` and takes assignments, so it can be reached; the way out
+  is `ConfirmStep` per line in order, which leaves the assignment in Done. In `DEFERRED.md`, with the two other limits
+  (F5 mark counts direct `after` steps only; a held gate of a route that no longer loads).
 
 ## Learnings (candidate)
 - A rule on the order of signatures makes a signed last step the only completing act; tests of "signed early" need an unsigned step.

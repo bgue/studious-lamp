@@ -156,6 +156,9 @@ def test_a_constraint_is_never_in_the_chain(
 ) -> None:
     constraint = world.block(traveler_of(world, raise_issue(world)))
     before = counts(world)
+    refused(lambda: raise_issue(world, about_id=constraint), PunchRuleError, handlers.MSG_BESIDE)
+    # its chain names an issue (SR1 F7): that rule is taken out to reach the ones below
+    monkeypatch.setattr(handlers, "_require_not_beside", lambda *a: None)
     refused(lambda: raise_issue(world, about_id=constraint), PunchRuleError, handlers.MSG_ROOT)
     assert counts(world) == before
     monkeypatch.setattr(handlers, "require_depth", lambda *a, **k: None)  # the type rule alone

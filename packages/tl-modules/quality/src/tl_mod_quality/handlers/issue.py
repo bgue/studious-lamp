@@ -98,17 +98,30 @@ def _refused_types() -> frozenset[str]:
     return frozenset({"core.Constraint"} | also | confidentiality.OWN_CLASS_TYPES)
 
 
+def _names_an_issue(conn: Connection, record_id: str) -> bool:
+    """Whether a record in the subject chain of ``record_id`` is an issue."""
+    found: str | None = record_id
+    for _ in range(ROOM_CONSTRAINT + 1):
+        if (found := named_subject(conn, found)) is None:
+            break
+        if conn.execute(_TYPE_SQL, {"id": found}).scalar_one() == ISSUE:
+            return True
+    return False
+
+
 def _require_not_beside(uow: UnitOfWork, about_id: str, record_type: str) -> None:
-    """``MSG_BESIDE`` when ``about_id`` is the traveler of an issue, or an inspection that is (or
-    reinspects) a gate of one: such a record would not hold the issue as one raised against it
-    does. Any state of that issue."""
+    """``MSG_BESIDE`` when ``about_id``, not an issue itself, has an issue in its subject chain, is
+    the traveler of one, or is an inspection that is (or reinspects) a gate of one: such a record
+    would not hold the issue as one raised against it does. Any state of that issue."""
+    if record_type == ISSUE:
+        return
     conn = uow.conn()
     if record_type == INSPECTION:
         gate = {"gate": f'%"{first_of(uow, about_id)}"%'}
         found = conn.execute(_ITS_GATE_SQL, gate).first()
     else:
         found = conn.execute(_ITS_TRAVELER_SQL, {"id": about_id}).first()
-    if found is not None:
+    if found is not None or _names_an_issue(conn, about_id):
         raise PunchRuleError(MSG_BESIDE)
 
 

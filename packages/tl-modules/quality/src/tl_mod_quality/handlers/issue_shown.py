@@ -33,7 +33,8 @@ _FILES_SQL = text("SELECT file_id, record_id FROM cur_files WHERE file_id IN :id
 _FORM_SQL = text(
     "SELECT r.key AS key, r.status AS status, s.author AS author, s.answers_json AS answers, "
     "t.form_fields_json AS fields, (SELECT e.source FROM events e WHERE e.stream_id = s.id "
-    "AND e.event_type = 'Submission.Submitted' ORDER BY e.seq DESC LIMIT 1) AS source "
+    "AND e.event_type = 'Submission.Submitted' AND e.source LIKE 'mcp:%' "
+    "ORDER BY e.seq DESC LIMIT 1) AS source "
     "FROM cur_forms_submission s "
     "JOIN cur_core_record r ON r.id = s.id "
     "LEFT JOIN cur_forms_template t ON t.id = s.template_id WHERE s.id = :id"
@@ -158,9 +159,8 @@ def _form_line(conn: Connection, submission_id: str) -> str | None:
     if result is None:
         return None
     by = f"by {_name(conn, str(form.author))}"
-    source = str(form.source or "")
-    if source.startswith("mcp:"):  # an accepted proposal of an agent (``proposals.source_for``)
-        by += f", proposed by {_name(conn, 'agent:' + source.removeprefix('mcp:'))}"
+    if form.source is not None:  # an agent once sent it (``proposals.source_for``: ``mcp:<id>``)
+        by += f", proposed by {_name(conn, 'agent:' + str(form.source).removeprefix('mcp:'))}"
     return f"form {form.key} ({form.status}, {by}): {result}"
 
 

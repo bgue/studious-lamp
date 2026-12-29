@@ -21,3 +21,9 @@ Start of the tests: the reviewer's probes `scratchpad/qwave/test_w1.py` to `test
 Known limits, logged by the orchestrator, not built: one controller cancels a gate inspection and the issue can then only be voided; reopening a step leaves later signatures standing (Q21).
 Mutants: sentinel plus one each for 1 to 5. Gates: `just check`; `just gate` quality + route + assign + tests/confidentiality; `tests/kit`; the issue, route and assignment tests of API, CLI, TUI, web, MCP; `just gate-pg` quality and route; `just pins`; demos P2-RT1, P2-INSP, P2-PUNCH, P2-REGISTER once each at the last code change.
 Size: about 150 production lines. Stop past 300, or when a rule here breaks a shipped route or demo: report, do not bend the rule. Report `docs/reports/P2-QUAL/SR1.md`, at most 60 lines.
+
+## Round 2 (re-check of the fixes; F3 to F6 fixed, two variants open)
+F7 MD: when `about` is not itself an issue, `MSG_BESIDE` if any record of its subject chain is an issue (the traveler and gate lookups stay).
+F8 MD: in `steps_before` a gate counts every earlier step of the route as before it, as R008 does.
+F9 LO: the form line names the agent when any `Submission.Submitted` of the form has an `mcp:` source (the latest such one).
+Gates: check; quality, route, assign, tests/confidentiality; issue tests of API and MCP; gate-pg quality and route; one mutant per fix; demo P2-RT1.
