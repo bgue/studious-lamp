@@ -482,7 +482,7 @@ CLASSES: dict[tuple[str, str], str] = {
         file: get ls
         form: ls show drafts my distributions for record
         gastest: ls
-        insp: ls show export
+        insp: ls show export impact
         intake: ls show
         intake code: ls
         integration: status

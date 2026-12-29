@@ -18,6 +18,7 @@ RECORD_TYPES: Final = frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE, INSTR
 
 INSTRUMENT_TABLE: Final = "cur_quality_instrument"
 CALIBRATION_TABLE: Final = "cur_quality_calibration"
+USE_TABLE: Final = "cur_quality_inspection_instrument"
 INSTRUMENT_CALIBRATED: Final = "Instrument.Calibrated"
 INSTRUMENT_FAILED: Final = "Instrument.CalibrationFailed"
 #: Instrument states (``Retired`` is shared with the checklist) and history entry kinds.

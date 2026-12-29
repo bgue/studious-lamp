@@ -19931,6 +19931,22 @@
             "title": "Scope",
             "type": "string"
           },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minor",
+                  "major",
+                  "critical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
           "source": {
             "default": "api",
             "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
@@ -21732,6 +21748,71 @@
         "title": "ImpactReport",
         "type": "object"
       },
+      "ImpactRow": {
+        "description": "An inspection that took a reading with the instrument inside the window.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "reading_on": {
+            "title": "Reading On",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "subject_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Key"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "reading_on",
+          "result",
+          "state",
+          "subject_key",
+          "warning"
+        ],
+        "title": "ImpactRow",
+        "type": "object"
+      },
       "ImportBody": {
         "additionalProperties": false,
         "description": "Body of ``POST /settings/import``.",
@@ -22206,6 +22287,13 @@
             "title": "Failed",
             "type": "array"
           },
+          "instruments": {
+            "items": {
+              "$ref": "#/components/schemas/InstrumentUse"
+            },
+            "title": "Instruments",
+            "type": "array"
+          },
           "note": {
             "anyOf": [
               {
@@ -22390,6 +22478,89 @@
           "expected_version"
         ],
         "title": "InstallScopeItemBody",
+        "type": "object"
+      },
+      "InstrumentImpact": {
+        "properties": {
+          "failures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "total",
+          "rows",
+          "failures"
+        ],
+        "title": "InstrumentImpact",
+        "type": "object"
+      },
+      "InstrumentUse": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "warning"
+        ],
+        "title": "InstrumentUse",
         "type": "object"
       },
       "IntakeCodeRow": {
@@ -36163,6 +36334,16 @@
             "minLength": 1,
             "title": "Inspection",
             "type": "string"
+          },
+          "instrument_ids": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Instrument Ids",
+            "type": "array"
           },
           "intent": {
             "anyOf": [
@@ -131836,6 +132017,145 @@
           }
         ],
         "summary": "Get Inspection",
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/quality/instruments/{key}/impact": {
+      "get": {
+        "description": "The inspections that took a reading with the instrument. After a calibration failure: those\nof the days the failure puts in doubt, of the newest failure day or of `failed_on`; a day\nwithout a failure is refused. Never failed: those since its newest calibration.\n404 `record_not_found` when the instrument is missing, in another project or hidden. Closed to\nagents, as the instrument register is.",
+        "operationId": "get_instrument_impact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A day of `failures`, YYYY-MM-DD.",
+            "in": "query",
+            "name": "failed_on",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A day of `failures`, YYYY-MM-DD.",
+              "title": "Failed On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentImpact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Instrument Impact",
         "tags": [
           "quality"
         ]

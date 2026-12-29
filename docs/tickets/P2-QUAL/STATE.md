@@ -19,7 +19,7 @@ Q3b p mrg f a602bcbe8 step acts and offers
 SR1 p mrg f c95432dc7 wave review F1 to F9, two rounds
 Q4 p mrg f 937790000 demo, both databases; seed adopts the routes; rerun on the merge, 9 of 9 on both
 U4a p mrg f 2f2d256d7 instrument register, three review rounds
-U4b p disp f - on U4a; splits to U4c at 600
+U4b p mrg f 7c459e183 calibration block, impact read, calibration issue; no U4c
 
 ## DEC
 D1 2026-12-24 p2/qual cut from p2/register; README "Re-plan r1".
@@ -44,6 +44,8 @@ D20 2026-12-28 A step that names `sign` is confirmed or waived only after every 
 D21 2026-12-28 An edit of an issue that needs a step the traveler left out is refused until a controller adds the step (wave review F4; Q20).
 D22 2026-12-29 A certificate is any available PDF or image of the instrument that no calibration in force uses, taken only when its id is named (U4a review F2, F11; replaces the window of the spec).
 D23 2026-12-29 A correction keeps the interval of the entry it replaces; a failure is never dated before the newest entry (U4a review F4, F8).
+D24 2026-12-29 An agent is given no instruments in an inspection: the instrument register is closed to agents (U4b, orchestrator).
+D25 2026-12-29 Each calibration failure keeps its own window of readings to review; a later failure hides none (U4b review F3).
 
 ## SEC
 Wave review 2026-12-28 at a602bcbe8: F1 HI, F2 F3 F4 MD, F5 F6 LO open, SR1; no leak, no step passed without its word or by its doer.
@@ -72,12 +74,12 @@ Q18 U4b: results already recorded or verified with a failed instrument. default 
 Q19 U4a: any project user may attach the file a controller takes as certificate; default accept: the controller is shown name and uploader and names the file (D22). needs owner raised r10
 Q20 raising an issue from minor to critical needs client concurrence: refuse the edit until a controller adds that step? default yes (D21). needs owner raised wave review F4
 Q21 reopening a signed step (a new disposition) leaves later signatures, such as client concurrence, standing. default: stays, the controller reopens them too. needs owner raised wave review
+Q22 a reading back-dated to before a known failure is recorded without a warning; the impact read lists it. default stays. needs owner raised U4b review
 
 ## NEXT
-1. U4b is being built (p2/register-u4b); it holds the security questions. If it stops after sections 1 to 3, the rest is U4c.
-2. t7, never written: routes `issue-deficiency` and `issue-qsr` (raising either answers "no route is in force"); after U4b, in the package version that follows 1.1.0.
-3. DONE: whole suite, security review with U4b's six questions, `docs/reports/P2-QUAL.md`, STATUS line, learnings.
-4. Owner packet: every open Q above before any trunk merge.
+1. t7, never written: routes `issue-deficiency` and `issue-qsr` (raising either answers "no route is in force"), in `co.acme.quality-routes@1.2.0`; the seed adopts it.
+2. DONE: whole suite, security review with U4b's six questions, `docs/reports/P2-QUAL.md`, STATUS line, learnings.
+3. Owner packet: every open Q above before any trunk merge.
 
 ## REFS
 `PLANCHECK-r2.md`, `ADR-AMENDMENTS.md`, reports `docs/reports/P2-QUAL/`.

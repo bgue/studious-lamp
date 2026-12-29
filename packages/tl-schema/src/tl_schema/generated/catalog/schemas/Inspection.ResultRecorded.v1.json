@@ -28,6 +28,12 @@
               "description": "Always `none`: no feed card.",
               "type": "string"
             },
+            "instrument_ids": {
+              "description": "Ids of the instruments the readings were taken with."
+            },
+            "instrument_warnings": {
+              "description": "List of `{id, why}`: instruments that could not be used on that day."
+            },
             "note": {
               "description": "Note, or null.",
               "type": [
@@ -37,6 +43,13 @@
             },
             "punch_item_ids": {
               "description": "Ids of the punch items raised."
+            },
+            "reading_on": {
+              "description": "The site day of the reading, YYYY-MM-DD; with instrument_ids.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "record_id": {
               "description": "The record.",

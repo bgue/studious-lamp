@@ -22,6 +22,7 @@ from tl_mod_schemareg.testing import ADMIN, RegistryWorld
 
 REPO = Path(__file__).resolve().parents[4]
 PACKAGE = REPO / "schema" / "fixtures" / "packages" / "co.acme.quality-routes@1.0.0.yaml"
+SECOND = PACKAGE.with_name("co.acme.quality-routes@1.1.0.yaml")
 FORMS = [
     "car-actions",
     "car-effectiveness",
@@ -57,6 +58,30 @@ def test_the_package_lints_clean_and_publishes_with_its_forms(world: RegistryWor
     assert world.package(package_id).state == "Published"
     found = world.rows("SELECT form_code FROM cur_forms_template ORDER BY form_code")
     assert [r["form_code"] for r in found] == FORMS
+
+
+def test_the_calibration_edition_publishes_and_adds_only_its_route(
+    world: RegistryWorld,
+) -> None:
+    first, second = (p.read_text(encoding="utf-8") for p in (PACKAGE, SECOND))
+    old, new = parse_content(first), parse_content(second)
+    assert lint_errors(new) == []
+    package_id = world.do(DraftSchemaPackage, content=second).stream_id
+    world.do(AnalyseSchemaPackage, package_id=package_id)
+    world.do(SubmitSchemaPackage, package_id=package_id)
+    world.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    world.do(PublishSchemaPackage, ADMIN, package_id=package_id)
+    assert world.package(package_id).state == "Published"
+    assert [r for r in new.routes if r.id != "issue-calibration"] == list(old.routes)
+    assert [f for f in new.forms if not f.form_code.startswith("cal-")] == list(old.forms)
+    (route,) = [r for r in new.routes if r.id == "issue-calibration"]
+    assert {s.key: s.sign for s in route.steps} == {
+        "impact": None,
+        "disposition": "quality.issue.close",
+        "close": "quality.issue.close",
+    }
+    named = {s.evidence.form for s in route.steps if s.evidence is not None}
+    assert named == {f.form_code for f in new.forms if f.form_code.startswith("cal-")}
 
 
 def test_every_form_a_step_names_is_in_the_package() -> None:

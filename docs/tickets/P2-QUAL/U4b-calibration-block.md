@@ -1,7 +1,13 @@
 # P2-QUAL U4b: the calibration block, the impact read, the calibration issue   kind: piece   review: full + security   tier: builder
 
-Base `p2/register` with U4a merged. Branch `p2/register-u4b`, worktree `/home/user/wt/register-u4b`. Read: U4a's spec and report; `handlers/inspection.py`; `handlers/issue.py`; `insp_views.py`; `tl_core/sitetime.py`.
+Base `p2/register-u4a` @2f2d256d7 (U4a, reviewed; merged into `p2/register` meanwhile). Branch `p2/register-u4b`, worktree `/home/user/wt/register-u4b`. Read: U4a's spec and report; `handlers/inspection.py`; `handlers/issue.py`; `insp_views.py`; `tl_core/sitetime.py`.
 **Not touched:** `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, viewer pages of tl-web, `test_web_imports.py`, `co.acme.quality-routes@1.0.0`. No baseline, pin or permission snapshot refreshed. No new command.
+
+## 0. What U4a's review changed (read its "Round 2 rulings" first)
+- A failure is never dated before the newest entry not `replaced`; a certificate is any file of the instrument that no calibration in force uses; `CalibrationEntry.interval_days` exists.
+- Security question 6 below reads: every file taken is of that instrument, available, not superseded, and named by the person.
+- One small fix rides here (U4a F15): a file name of control characters only is stored and said as `unnamed file`, with a test.
+- The quality module's kit verbs carry the register: `tl quality list-issues`, `list-instruments`. The verbs of this piece are `tl insp ...`, as written.
 
 ## 1. Setting
 `schema/settings/platform.yaml`: `quality.calibration.block_mode`, `enum`, choices `[hard, soft]`, default `hard`, scopes `[platform, company, project]`, lockable, `since "0.1.0"`, placed beside `quality.inspections.required_for_iwp`.
@@ -73,3 +79,16 @@ Setting `block_mode`; event fields; the new route `GET .../impact`; publish of `
 5. Does anything about a hidden record reach the CAL issue, its title or its traveler, and can the raise inside `FailCalibration` do more than the person's words allow?
 6. Is every file taken as a certificate one of that instrument's, available, and unchanged since it was shown in the history?
 Report `docs/reports/P2-QUAL/U4b.md`, at most 60 lines.
+
+## Round 1 rulings (review of 3f8cfee5e: F1, F2, F3 MD; F4, F5 LO)
+- **F1** `tl insp impact` refuses an agent after `enter`, with the text the kit's closed register gives (`kit_group.py` `_reading`). Test with an agent actor.
+- **F2** An agent gets no instruments in an inspection: the register is closed to agents, so its keys, names and warnings are too. `instruments` is `[]` for an `agent:` caller at the three callers that serve one: API `get_inspection`, `tl_mcp/insp_tools.py`, `tl insp show`. One helper, one test per caller. A person's answer is unchanged.
+  Generic record routes stay as they are (open owner question on closed modules; not this piece).
+- **F3** Each failure keeps its own window, so a later failure hides no reading. `impact(..., failed_on: str | None = None)`: the failures of that day; without it, of the day of the newest failure. `since` = the last calibration before the first failure of that day (by `seq`), `until` = the first after its last failure.
+  A day without a failure is refused in the module's own error style, the same on API (`?failed_on=`) and CLI (`--failed-on`). The answer also names every failure day, newest first (`failures`, API field; CLI and section only when there is more than one: `Earlier failures: <days>, with: tl insp impact <KEY> --failed-on <day>`).
+  Still two statements plus one count. Tests: calibrate, read, fail, calibrate, fail again: both windows; two failures of one day; a day without one; the five readers on an earlier failure.
+- **F4** An instrument that never failed: section title `Readings since calibration`, no word of doubt in the note; the route and verb descriptions say both cases.
+- **F5** One case in `test_inspection_text.py` for the "Instruments" row, with and without a warning.
+- `docs/reference/inspections.md` gains three lines: before the rebuild an older ledger cannot show an inspection; a reading back-dated to before a failure is recorded without a warning and is listed by the impact read; when the calibration route in force cannot be started the failure is refused with the reason.
+Gates: `just check`; quality tests on both databases; the API, CLI, MCP and TUI test files touched, plus route set, verb class and MCP pins; `just gen` output committed. Two mutants: the agent check of F2 left out; `failed_on` ignored.
+- After round 1: the record page keeps its section when an earlier failure exists, though the newest one has no reading.

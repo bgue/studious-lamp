@@ -96,6 +96,7 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "api.public_base_url",  # P2-QR S1
         "qr.codes_per_record_max",
         "quality.inspections.required_for_iwp",  # P2-INSP S1
+        "quality.calibration.block_mode",  # P2-QUAL U4b
         "permits.shift_hours",  # P2-PTW S1
         "permits.shift_start",
         "permits.gas_test.valid_minutes",

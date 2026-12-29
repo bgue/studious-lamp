@@ -156,6 +156,10 @@ classes:
         required: true
         annotations:
           tl:valid_time: at
+      issue_id:
+        description: "The calibration issue raised with the failure; null when none was."
+      severity:
+        description: "Severity of that issue."
     examples:
       - value: "{\"at\": \"2026-12-05T00:00:00Z\", \"certificate_file_id\": null, \"certificate_name\": null, \"failed_on\": \"2026-12-05\", \"reason\": \"Out of tolerance\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
   InstrumentRetiredPayload:
@@ -667,6 +671,18 @@ classes:
         description: "Note, or null."
       punch_item_ids:
         description: "Ids of the punch items raised."
+        range: Any
+        annotations:
+          tl:json: true
+      instrument_ids:
+        description: "Ids of the instruments the readings were taken with."
+        range: Any
+        annotations:
+          tl:json: true
+      reading_on:
+        description: "The site day of the reading, YYYY-MM-DD; with instrument_ids."
+      instrument_warnings:
+        description: "List of `{id, why}`: instruments that could not be used on that day."
         range: Any
         annotations:
           tl:json: true

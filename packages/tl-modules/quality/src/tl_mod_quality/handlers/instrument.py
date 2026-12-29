@@ -18,6 +18,7 @@ from tl_core.kit.common import require_row
 from tl_core.kit.hooks import CommandHooks, Ctx, Step
 from tl_core.ledger import Event, iso_utc
 
+from tl_mod_quality._kit import RaiseIssue
 from tl_mod_quality.errors import PunchRuleError
 from tl_mod_quality.handlers.issue_shown import plain, quoted
 from tl_mod_quality.names import (
@@ -48,6 +49,7 @@ SAID_EARLIER = "No certificate attached since the last entry; to use an earlier 
 
 _FIRST_DAY = date(1900, 1, 1)
 _NAME_MAX = 80
+UNNAMED = "unnamed file"
 # a serial column lowers A to Z only on both databases, so the typed one is lowered the same way
 _LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
 
@@ -105,9 +107,14 @@ def kept_certificate(conn: Connection, entry: Row[Any]) -> Row[Any] | None:
     return conn.execute(_KEPT_SQL, {"file": entry.certificate_file_id}).first()
 
 
+def stored_name(typed: str) -> str:
+    """A file name as it is kept: plain; one of control characters only is ``unnamed file``."""
+    return plain(typed) or UNNAMED
+
+
 def file_name(typed: str) -> str:
     """A file name as it is said: plain, quoted, a long one cut in the middle."""
-    name = plain(typed)
+    name = stored_name(typed)
     if len(name) > _NAME_MAX:
         name = f"{name[:60]}...{name[-12:]}"
     return quoted(name)
@@ -167,7 +174,7 @@ def _certificate(ctx: Ctx[Any], kept: Row[Any] | None = None) -> tuple[str | Non
     found = next((f for f in usable if f.file_id == given), None)
     if found is None:
         raise PunchRuleError(MSG_OTHER_FILE)
-    return str(found.file_id), plain(str(found.filename))
+    return str(found.file_id), stored_name(str(found.filename))
 
 
 def _prepare_calibration(ctx: Ctx[Any]) -> Step:
@@ -222,7 +229,38 @@ def _prepare_failure(ctx: Ctx[Any]) -> Step:
         raise PunchRuleError(MSG_OLDER)
     file_id, name = _certificate(ctx)
     values = {"certificate_file_id": file_id, "certificate_name": name, "at": _midnight(ctx, on)}
-    return Step(values=values)
+    values["severity"] = ctx.cmd.severity or "major"
+    return _with_issue(ctx, values)
+
+
+def _with_issue(ctx: Ctx[Any], values: dict[str, Any]) -> Step:
+    """The calibration issue of a failure, raised in the same unit of work. Without one route in
+    force for it the failure is still recorded, as a block is a safety act: ``issue_id`` is null
+    and a person raises the issue by hand."""
+    # here, as handlers.issue reads actions, which reads this module
+    from tl_mod_quality.handlers.issue import adopted_route, handle_raise_issue
+
+    cmd, target = ctx.cmd, ctx.on
+    try:
+        adopted_route(cmd.scope, "calibration")
+    except PunchRuleError:
+        return Step(values={**values, "issue_id": None})
+    raised = handle_raise_issue(
+        ctx.uow,
+        RaiseIssue(
+            actor=cmd.actor,
+            source=cmd.source,
+            scope=cmd.scope,
+            correlation_id=cmd.correlation_id,
+            causation_id=cmd.causation_id,
+            issue_type="calibration",
+            title=f"Calibration failed: {target.key} {target.title}"[:200],
+            description=cmd.reason,
+            severity=values["severity"],
+            about_id=target.id,
+        ),
+    )
+    return Step(values={**values, "issue_id": raised.stream_id}, made=tuple(raised.events))
 
 
 def _prepare_retire(ctx: Ctx[Any]) -> Step:

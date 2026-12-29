@@ -18042,6 +18042,21 @@
       "scope": {
        "type": "string"
       },
+      "severity": {
+       "anyOf": [
+        {
+         "enum": [
+          "minor",
+          "major",
+          "critical"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "source": {
        "default": "api",
        "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
@@ -19611,6 +19626,62 @@
      ],
      "type": "object"
     },
+    "ImpactRow": {
+     "properties": {
+      "key": {
+       "type": "string"
+      },
+      "reading_on": {
+       "type": "string"
+      },
+      "result": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "state": {
+       "type": "string"
+      },
+      "subject_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": {
+       "type": "string"
+      },
+      "warning": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "key",
+      "title",
+      "reading_on",
+      "result",
+      "state",
+      "subject_key",
+      "warning"
+     ],
+     "type": "object"
+    },
     "ImportBody": {
      "additionalProperties": false,
      "properties": {
@@ -20033,6 +20104,12 @@
        },
        "type": "array"
       },
+      "instruments": {
+       "items": {
+        "$ref": "#/components/schemas/InstrumentUse"
+       },
+       "type": "array"
+      },
       "note": {
        "anyOf": [
         {
@@ -20197,6 +20274,79 @@
       "scope",
       "record_id",
       "expected_version"
+     ],
+     "type": "object"
+    },
+    "InstrumentImpact": {
+     "properties": {
+      "failures": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "rows": {
+       "items": {
+        "$ref": "#/components/schemas/ImpactRow"
+       },
+       "type": "array"
+      },
+      "since": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "total": {
+       "type": "integer"
+      },
+      "until": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "since",
+      "until",
+      "total",
+      "rows",
+      "failures"
+     ],
+     "type": "object"
+    },
+    "InstrumentUse": {
+     "properties": {
+      "key": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "warning": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "key",
+      "name",
+      "warning"
      ],
      "type": "object"
     },
@@ -32337,6 +32487,15 @@
        "maxLength": 40,
        "minLength": 1,
        "type": "string"
+      },
+      "instrument_ids": {
+       "items": {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 5,
+       "type": "array"
       },
       "intent": {
        "anyOf": [
@@ -117144,6 +117303,130 @@
         "application/json": {
          "schema": {
           "$ref": "#/components/schemas/InspectionDetail"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "quality"
+     ]
+    }
+   },
+   "/quality/instruments/{key}/impact": {
+    "get": {
+     "operationId": "get_instrument_impact",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "key",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 500,
+        "minimum": 1,
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "failed_on",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "maxLength": 10,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/InstrumentImpact"
          }
         }
        }

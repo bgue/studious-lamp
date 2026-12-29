@@ -1,11 +1,11 @@
-"""`tl insp ls|show|export`: the inspection reads (P2-INSP-T04).
+"""`tl insp ls|show|export|impact`: the inspection reads (P2-INSP-T04).
 
 None of these writes anything. Every verb first checks the access word `quality.view` on the
 project for the invoking actor (``punch_read.enter``), before any inspection is read; a refusal is
 `error: forbidden: ...`. The reads go through ``tl_mod_quality.insp_views`` with the session's
 viewer, so a hidden inspection (through its subject) is absent from a list, its total and a show,
 and answers the same as a missing key. The CLI prints the fields the views return and queries
-nothing itself. ``register(app)`` adds the three commands to the ``insp`` group.
+nothing itself. ``register(app)`` adds the four commands to the ``insp`` group.
 """
 
 from __future__ import annotations
@@ -14,8 +14,9 @@ from typing import Annotated
 
 import typer
 from tl_adapters.db import DbTarget, open_uow
+from tl_api.routes.registers import MSG_AGENT
 from tl_core import confidentiality as cf
-from tl_mod_quality import insp_views
+from tl_mod_quality import calibration, insp_views
 from tl_mod_quality.names import POINTS
 
 from tl_cli.derive_support import DEV_ACTOR, cell, fail, scope_of, service_errors
@@ -116,6 +117,7 @@ def insp_show(
         found = insp_views.inspection_detail(uow.conn(), scope, key, viewer=viewer)
     if found is None:
         fail(f"no inspection {key}")
+    found = insp_views.for_caller(found, actor)
     r = found.row
     properties = [
         ("Point", r.point),
@@ -141,6 +143,9 @@ def insp_show(
     typer.echo(r.state)
     for label, value in properties:
         typer.echo(f"{label:<{LABEL_WIDTH}}{_val(value)}")
+    for use in found.instruments:
+        warned = "" if use.warning is None else f"  ({use.warning})"
+        typer.echo(f"{'Instrument':<{LABEL_WIDTH}}{use.key} {_val(use.name)}{warned}")
     typer.echo("")
     typer.echo("Answers")
     if not found.answers:
@@ -158,6 +163,51 @@ def insp_show(
         typer.echo(f"{'Punch items':<{LABEL_WIDTH}}{', '.join(found.punch_keys)}")
     else:
         typer.echo(f"{'Punch items':<{LABEL_WIDTH}}{EMPTY}")
+
+
+def insp_impact(
+    ctx: typer.Context,
+    key: Annotated[str, typer.Argument(help="The instrument key, for example P123-INST-0001.")],
+    project: Annotated[str, typer.Option("--project", help="Project ID; scope project:<ID>.")],
+    actor: Actor = DEV_ACTOR,
+    limit: Annotated[
+        int, typer.Option("--limit", min=1, max=calibration.MAX_LIMIT, help="Rows (default 50).")
+    ] = 50,
+    offset: Annotated[int, typer.Option("--offset", min=0, help="Rows to skip.")] = 0,
+    failed_on: Annotated[
+        str | None, typer.Option("--failed-on", help="The day of an earlier failure.")
+    ] = None,
+) -> None:
+    """The inspections read with an instrument: after a calibration failure those of the days it
+    puts in doubt, else those since its newest calibration. Closed to agents.
+
+    The window, the earlier failure days when there are any, then
+    `<key>  <title>  <day>  <result>  <state>  <subject>  <warning>` each; the last line is
+    `<shown> of <total>`. An absent or hidden instrument is `error: no instrument <key>`.
+    """
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    viewer = enter(db, scope, actor)
+    if actor.startswith("agent:"):
+        fail(f"forbidden: {MSG_AGENT}")
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        conn = uow.conn()
+        found = calibration.find_instrument(conn, scope, key, viewer=viewer)
+        if found is None:
+            fail(f"no instrument {key}")
+        since, until, total, rows, failures = calibration.impact(
+            conn, scope, found, viewer=viewer, limit=limit, offset=offset, failed_on=failed_on
+        )
+    typer.echo(calibration.window_words(since, until))
+    earlier = calibration.earlier_words(failures, key)
+    if earlier is not None:
+        typer.echo(earlier)
+    for r in rows:
+        typer.echo(
+            f"{r.key}  {cell(r.title, 40)}  {r.reading_on}  {cell(r.result)}  {r.state}  "
+            f"{cell(r.subject_key)}  {cell(r.warning)}"
+        )
+    typer.echo(f"{len(rows)} of {total}")
 
 
 def insp_export(
@@ -182,6 +232,11 @@ def insp_export(
 
 
 def register(app: typer.Typer) -> None:
-    """Add the inspection reads (`ls`, `show`, `export`) to the `insp` group."""
-    for function, name in ((insp_ls, "ls"), (insp_show, "show"), (insp_export, "export")):
+    """Add the inspection reads (`ls`, `show`, `export`, `impact`) to the `insp` group."""
+    for function, name in (
+        (insp_ls, "ls"),
+        (insp_show, "show"),
+        (insp_export, "export"),
+        (insp_impact, "impact"),
+    ):
         app.command(name)(function)

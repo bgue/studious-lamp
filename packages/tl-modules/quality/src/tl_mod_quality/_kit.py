@@ -164,6 +164,7 @@ class FailCalibration(KitCommand):
     failed_on: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
     reason: Line = Field(min_length=1, max_length=300)
     certificate: Line | None = Field(default=None, min_length=1, max_length=40)
+    severity: Literal["minor", "major", "critical"] | None = None
 
 
 class RetireInstrument(KitCommand):
@@ -694,6 +695,7 @@ KIT = KitModule(
                         "materials.StockLot",
                         "materials.Receipt",
                         "route.Traveler",
+                        "quality.Instrument",
                     ),
                 ),
                 InputIR(
@@ -1021,13 +1023,19 @@ KIT = KitModule(
                     max_length=40,
                     help="the file id, as the offer lists it",
                 ),
+                InputIR(
+                    name="severity",
+                    label="Severity of the issue",
+                    kind="choice",
+                    choices=("minor", "major", "critical"),
+                ),
             ),
             target="instrument",
             states=("Active",),
             transitions=(("Active", "fail"),),
             event="Instrument.CalibrationFailed",
             payload=("failed_on", "reason"),
-            computed=("certificate_file_id", "certificate_name", "at"),
+            computed=("certificate_file_id", "certificate_name", "at", "severity", "issue_id"),
             hooks=("prepare",),
             delegation="excluded:reserved",
             confirm="Record a failed calibration? It is Failed until calibrated again.",

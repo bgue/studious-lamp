@@ -15,15 +15,19 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
+from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import Command, CommandResult
+from tl_core.settings.layers import project_of_scope
+from tl_core.settings.resolver import value_of
 from tl_core.subject_chain import ROOM_LEAF, require_depth
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 from tl_mod_route.handlers.confirm import gate_checklist, pass_gate
 from tl_mod_route.readiness import read_chains
 
+from tl_mod_quality import calibration
 from tl_mod_quality.actions import states_for
 from tl_mod_quality.errors import InspectionRuleError, InspectionStateError
 from tl_mod_quality.guards import MSG_CANCELLED
@@ -54,6 +58,7 @@ from tl_mod_quality.names import (
     INSPECTION_SCHEDULED,
     INSPECTION_TABLE,
     INSPECTION_VERIFIED,
+    INSTRUMENT,
     PLANNED,
     PUBLISHED,
     T_CANCEL,
@@ -73,6 +78,7 @@ if TYPE_CHECKING:
         VerifyInspection,
     )
 
+BLOCK_MODE = "quality.calibration.block_mode"
 MSG_SELF_VERIFY = "the person who recorded an inspection may not verify it"
 MSG_CHAIN = (
     "that record names a subject that itself names a subject; plan the inspection against "
@@ -277,6 +283,34 @@ def _done_at(at: datetime | None, planned_on: str) -> str:
     return iso_utc(moment)
 
 
+def _instrument_use(
+    uow: UnitOfWork, cmd: RecordInspectionResult, result: str, done_at: str
+) -> dict[str, object]:
+    """What the event says of the instruments named: their ids, the day of the reading on the site
+    and why any of them may not be used for it. An id the actor may not read, or one that is no
+    instrument of this project, answers as a missing one. In ``hard`` mode an accept is refused; a
+    reject or conditional result is a safety fact and is recorded with the warning."""
+    if not cmd.instrument_ids:
+        return {}
+    found = [load_record(uow, cmd.scope, i, (INSTRUMENT,)) for i in cmd.instrument_ids]
+    conn = uow.conn()
+    day = sitetime.site_day(conn, cmd.scope, datetime.fromisoformat(done_at))
+    hard = value_of(conn, BLOCK_MODE, project=project_of_scope(cmd.scope)) == "hard"
+    warnings: list[dict[str, str]] = []
+    for ref in found:
+        if why := calibration.standing_of(conn, ref.id, day):
+            if hard and result == "accept":
+                raise InspectionRuleError(
+                    f"{ref.key} may not be used for a reading of {day}: {calibration.SAID[why]}"
+                )
+            warnings.append({"id": ref.id, "why": why})
+    return {
+        "instrument_ids": [ref.id for ref in found],
+        "reading_on": day.isoformat(),
+        "instrument_warnings": warnings,
+    }
+
+
 def _pinned_questions(uow: UnitOfWork, item: Inspection) -> list[dict[str, Any]]:
     """The questions of the checklist the inspection was scheduled with (a Published checklist
     never changes, so its version is the list)."""
@@ -338,6 +372,7 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
     done_at = _done_at(cmd.at, str(item.row["planned_on"] or item.ref.created_on))
     result = result_of(questions, cmd.answers)
     failed = failed_questions(questions, cmd.answers) if result != "accept" else []
+    used = _instrument_use(uow, cmd, result, done_at)
     # A failed result is a safety fact and is never refused by the depth rule, though its punch
     # items take the inspection's subject as their source (an old, too deep one: a known limit).
     punch_ids = _raise_punch_items(uow, cmd, item, questions, cmd.answers, failed)
@@ -357,6 +392,7 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
                         "done_at": done_at,
                         "note": cmd.note,
                         "punch_item_ids": punch_ids,
+                        **used,
                     }
                 ),
             )

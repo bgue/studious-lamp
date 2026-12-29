@@ -32,7 +32,7 @@ from tl_mod_quality.commands import (
     VerifyInspection,
 )
 from tl_mod_quality.module import INSP_COMMANDS
-from tl_mod_quality.names import CHECKLIST, INSPECTION, POINTS
+from tl_mod_quality.names import CHECKLIST, INSPECTION, INSTRUMENT, POINTS
 
 from tl_cli.derive_support import (
     DEV_ACTOR,
@@ -287,6 +287,10 @@ def insp_record(
         typer.Option("--answers-file", help="A JSON list of answers (at most 256 KiB)."),
     ] = None,
     note: Annotated[str | None, typer.Option("--note", help="A note on the result.")] = None,
+    instrument: Annotated[
+        list[str] | None,
+        typer.Option("--instrument", help="The key of an instrument used; repeat for each."),
+    ] = None,
     expected_version: Annotated[int | None, _EXPECTED] = None,
     actor: Actor = DEV_ACTOR,
 ) -> None:
@@ -312,6 +316,7 @@ def insp_record(
             inspection=str(row["id"]),
             expected_version=version,
             answers=answers,
+            instrument_ids=[_record(uow, scope, k, viewer, INSTRUMENT) for k in instrument or []],
             **_given(note=note),
         )
 
