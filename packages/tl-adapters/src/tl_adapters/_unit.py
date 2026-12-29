@@ -11,7 +11,7 @@ from contextlib import AbstractContextManager
 from types import TracebackType
 from typing import Any, Protocol, Self
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, inspect
 from tl_core.bus import Bus
 from tl_core.ledger import AppendResult, Event, Ledger, NewEvent
 from tl_core.projection.registry import InMemoryRegistry
@@ -125,6 +125,11 @@ def create_projection_tables(conn: Connection, registry: ProjectorRegistry, dial
 #: The projector that copies columns of the module projectors: any partial rebuild includes it.
 _SUBJECT_PROJECTOR = "core_subject"
 
+#: The projector that owns the envelope, its table, and the copy a rebuild without it keeps.
+_ENVELOPE_PROJECTOR = "core_record"
+_ENVELOPE_TABLE = "cur_core_record"
+_ENVELOPE_KEPT = "tmp_rebuild_envelope"
+
 
 def selected_projectors(
     registry: ProjectorRegistry, types: Sequence[str] | None
@@ -155,8 +160,16 @@ def replay(
     ``after_replay(conn, last_seq)`` runs in the same transaction once the last event is applied;
     ``last_seq`` is the seq of the last event replayed (0 for an empty ledger). Whatever it writes
     commits or rolls back with the rebuild.
+
+    A selection without ``core_record`` leaves ``cur_core_record`` as it found it: it replays part
+    of the events, and each would set the envelope back to its own version.
     """
     names = {p.name for p in selected}
+    keep = _ENVELOPE_PROJECTOR not in names and inspect(conn).has_table(_ENVELOPE_TABLE)
+    if keep:
+        conn.exec_driver_sql(
+            f"CREATE TEMPORARY TABLE {_ENVELOPE_KEPT} AS SELECT * FROM {_ENVELOPE_TABLE}"
+        )
     for projector in selected:
         projector.reset(conn)
     replayed = 0
@@ -173,6 +186,10 @@ def replay(
         cursor = page[-1].seq
         if on_progress is not None:
             on_progress(replayed)
+    if keep:
+        conn.exec_driver_sql(f"DELETE FROM {_ENVELOPE_TABLE}")
+        conn.exec_driver_sql(f"INSERT INTO {_ENVELOPE_TABLE} SELECT * FROM {_ENVELOPE_KEPT}")
+        conn.exec_driver_sql(f"DROP TABLE {_ENVELOPE_KEPT}")
     if after_replay is not None:
         after_replay(conn, cursor)
     return replayed

@@ -203,9 +203,38 @@ def records_left_out(conn: Connection) -> int:
     return int(conn.execute(count, values).scalar_one())
 
 
+#: An event of a record's stream that no projector counts in the envelope's version.
+_UNCOUNTED = "Record.BodyStored"
+
+
+@dataclass(frozen=True)
+class VersionDrift:
+    """A record whose envelope holds another version than its stream in the ledger."""
+
+    record_id: str
+    record_type: str
+    stored: int
+    ledger: int
+
+
+def version_drift(conn: Connection) -> list[VersionDrift]:
+    """Where ``cur_core_record.version`` differs from the ledger's stream version, by record id, in
+    one statement: such a record refuses commands. Records of an absent module are left out."""
+    differs = text(
+        "SELECT r.id, r.type, r.version, e.version FROM cur_core_record r JOIN "
+        "(SELECT stream_id, MAX(stream_version) AS version FROM events "
+        "WHERE event_type <> :uncounted GROUP BY stream_id) e ON e.stream_id = r.id "
+        f"WHERE r.version <> e.version AND {_KNOWN} ORDER BY r.id"
+    ).bindparams(bindparam("module_types", expanding=True))
+    values = {"uncounted": _UNCOUNTED, "module_types": sorted(_module_types(load_modules()))}
+    return [VersionDrift(*row) for row in conn.execute(differs, values)]
+
+
 __all__ = [
     "RecordSubjectProjector",
     "SubjectDrift",
+    "VersionDrift",
     "records_left_out",
     "subject_drift",
+    "version_drift",
 ]

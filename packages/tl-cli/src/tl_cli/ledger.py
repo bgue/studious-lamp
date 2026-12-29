@@ -16,7 +16,7 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import SQLAlchemyError
 from tl_adapters.db import DbTarget, display_target, is_postgres, make_engine, make_ledger, read_tx
 from tl_core.archive import verify_ledger
-from tl_core.projection.subject import records_left_out, subject_drift
+from tl_core.projection.subject import records_left_out, subject_drift, version_drift
 
 app = typer.Typer(help="Check the ledger itself.", no_args_is_help=True)
 
@@ -25,7 +25,8 @@ _SHOWN = 20
 
 def check_subjects(target: DbTarget) -> None:
     """Print how many stored subjects differ from the modules' columns, with at most ``_SHOWN``
-    record ids and types, and exit 1 when any does. An operator's check: no viewer filter, so
+    record ids and types, and the same for records whose envelope version is not the ledger's;
+    exit 1 when there is any. An operator's check: no viewer filter, so
     ids and types only."""
     engine = make_engine(target)
     try:
@@ -45,6 +46,7 @@ def check_subjects(target: DbTarget) -> None:
                 raise typer.Exit(code=1)
             drift = subject_drift(conn)
             left_out = records_left_out(conn)
+            behind = version_drift(conn)
     except SQLAlchemyError as exc:
         typer.echo(
             f"error: the subject check could not run ({type(exc).__name__}): after an upgrade run "
@@ -61,7 +63,16 @@ def check_subjects(target: DbTarget) -> None:
     for one in drift[:_SHOWN]:
         line = f"subject drift: {one.record_id} {one.record_type or '(no record)'}"
         typer.echo(f"{line}: {one.reason}" if one.reason else line, err=True)
-    if drift:
+    if behind:
+        typer.echo(
+            f"version check: {len(behind)} records differ from the ledger: run "
+            "`tl projections rebuild` (every projector)",
+            err=True,
+        )
+    for gone in behind[:_SHOWN]:
+        line = f"version drift: {gone.record_id} {gone.record_type}"
+        typer.echo(f"{line}: {gone.stored}, ledger {gone.ledger}", err=True)
+    if drift or behind:
         raise typer.Exit(code=1)
 
 

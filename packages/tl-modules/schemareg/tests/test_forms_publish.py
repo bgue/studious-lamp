@@ -241,6 +241,8 @@ def test_a_later_version_must_follow_the_version_held(world: RegistryWorld) -> N
     _publish(world, PACKAGE.read_text(encoding="utf-8"))
     data = _data()
     data["version"] = "1.0.1"  # every form is still version 1
+    for form in data["forms"]:
+        form["title"] = f"{form['title']} changed"
     package_id = world.do(DraftSchemaPackage, content=_text(data)).stream_id
     world.do(AnalyseSchemaPackage, package_id=package_id)
     world.do(SubmitSchemaPackage, package_id=package_id)
@@ -250,6 +252,67 @@ def test_a_later_version_must_follow_the_version_held(world: RegistryWorld) -> N
         world.do(PublishSchemaPackage, ADMIN, package_id=package_id)
     assert "does not follow the version held" in str(caught.value)
     assert int(world.scalar(EVENTS)) == before
+
+
+def _refused(world: RegistryWorld, data: dict[str, Any]) -> str:
+    """Publish ``data``, which is refused with no event of the publication; the refusal text."""
+    package_id = world.do(DraftSchemaPackage, content=_text(data)).stream_id
+    world.do(AnalyseSchemaPackage, package_id=package_id)
+    world.do(SubmitSchemaPackage, package_id=package_id)
+    world.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    before = int(world.scalar(EVENTS))
+    with pytest.raises(FormTemplateError) as caught:
+        world.do(PublishSchemaPackage, ADMIN, package_id=package_id)
+    assert int(world.scalar(EVENTS)) == before
+    return str(caught.value)
+
+
+def test_an_edition_that_repeats_the_forms_writes_no_template_event(world: RegistryWorld) -> None:
+    _publish(world, PACKAGE.read_text(encoding="utf-8"))
+    before = _templates(world)
+    count = "SELECT COUNT(*) FROM events e JOIN cur_forms_template t ON t.id = e.stream_id"
+    written = int(world.scalar(count))
+    data = _data()
+    data["version"] = "1.0.1"
+    _publish(world, _text(data))
+    assert _templates(world) == before
+    assert int(world.scalar(count)) == written
+
+
+@pytest.mark.parametrize("part", ["title", "fields", "channels", "numbering_code", "answer_class"])
+def test_the_same_version_with_other_content_is_refused(world: RegistryWorld, part: str) -> None:
+    _publish(world, PACKAGE.read_text(encoding="utf-8"))
+    data = _data()
+    data["version"] = "1.0.1"
+    web_only = [f for f in data["forms"] if f.get("channels", ["web"]) == ["web"]]
+    form = web_only[0] if part == "answer_class" else None
+    if form is None:
+        (form,) = [f for f in data["forms"] if f["form_code"] == "toolbox-talk"]
+    if part == "title":
+        form["title"] = "Another title"
+    elif part == "fields":
+        form["fields"][0]["text"] = "Another question"
+    elif part == "channels":
+        form["channels"] = ["web"] if form["channels"] != ["web"] else ["web", "message"]
+    elif part == "numbering_code":
+        form["numbering_code"] = None
+    else:
+        form["answer_class"] = None if form.get("answer_class") else "internal"
+    refusal = _refused(world, data)
+    assert f"form {form['form_code']}: version 1 does not follow the version held" in refusal
+
+
+def test_a_retired_template_is_not_revived(world: RegistryWorld) -> None:
+    _publish(world, PACKAGE.read_text(encoding="utf-8"))
+    later = _data()
+    later["version"] = "1.0.1"
+    for form in later["forms"]:
+        form["version"] = 2
+    _publish(world, _text(later))
+    again = _data()
+    again["version"] = "1.0.2"  # the forms of the first edition, whose templates are retired
+    text = _refused(world, again)
+    assert "form toolbox-talk: version 1 is retired; a package does not revive it" in text
 
 
 def test_a_company_template_publish_is_not_changed_by_the_package(world: RegistryWorld) -> None:
