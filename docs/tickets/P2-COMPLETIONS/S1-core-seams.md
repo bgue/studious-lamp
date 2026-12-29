@@ -1,6 +1,6 @@
 # S1 core seams for completions: module link source, tag as traveler subject, evidence author is a doer
 
-kind: piece | review: full | Branch: `p2/completions-s1-seams` | Depends on: nothing | Stop: 150 production lines
+kind: piece | review: full | Branch: `p2/register-comp-s1` | Depends on: nothing | Stop: 150 production lines
 Gates: owner class (core link source in a schema enum, route confirm rule). Owner approval is pending; do not record it.
 Plan: `README.md`, "Re-plan r1". Contract: ADR-0090 d2, d4, d6 and the proposed amendment lines.
 
@@ -36,7 +36,12 @@ Three small seams completions stands on, each useful without it.
     `this step has evidence you may not read, so you cannot confirm it` (new in `errors.py`);
   - if the `author` of that row in `cur_forms_submission` (`names.SUBMISSION_TABLE`) is the actor, raise
     `ForbiddenError(MSG_DOER)` (`the person who did a step may not confirm it`), for confirm and refuse alike.
-  Never read the author of a submission the viewer filter hides.
+  - The same author rule on a waiver: `handlers/acts.py` `check_waive` builds its own doer set; the author of a sheet named by a fact of
+  any attempt it looks at is a doer there too (ADR-0090 d6: the doer set gains the author, for every traveler). One shared helper.
+Never read the author of a submission the viewer filter hides.
+- Quality issues get this rule too: their sign, refuse and waive acts and their offers go through these checks. An offer must not be
+  made to the author. `docs/tickets/P2-QUAL/STATE.md` Q15 is answered by this (accepted with ADR-0090 on 2026-12-20): say so there and in
+  `docs/modules/quality/README.md` ("who may confirm when") and `docs/runbooks/quality-issues.md`.
 - Route hashes, traveler fixtures and events do not change. If an existing test confirms as the sheet's author, report it
   by name; do not edit what it asserts without saying so.
 
@@ -49,22 +54,24 @@ Three small seams completions stands on, each useful without it.
   shadows `class_code` or `psets.x.y` is refused; a second live traveler on the tag is refused.
 - Doer: author records nothing, another records with the author's sheet, the author's confirm and refuse raise
   `MSG_DOER`; a third person confirms; a hidden (restricted answer class) sheet refuses a confirmer without the
-  clearance with the exact text; the `assign` confirm path refuses the same way.
+  clearance with the exact text; the `assign` confirm path refuses the same way; the author's waiver is refused; on a quality issue the author is
+  offered no sign, refuse or waive, and each is refused.
 - One sentinel mutant and at most 4: drop the `_act` check, drop `module` from the set, drop the author check, drop the
   hidden check.
 
 ## Gate paths
 `just check`; `just gate packages/tl-core/tests packages/tl-modules/route/tests packages/tl-modules/engineering/tests
 packages/tl-modules/assign/tests packages/tl-modules/quality/tests`; `just gate-changed`; `just pins`; `just gate-pg`
-on the test files you added or changed. `uv run python -m tl_api.openapi` if `--check` asks; the baseline is the owner's.
+on the test files you added or changed; `just demo P2-QUAL` and `just demo P2-RT1` on both databases (one after the other; a demo step
+that signs its own sheet is changed to another person, and reported). `uv run python -m tl_api.openapi` if `--check` asks; the baseline is the owner's.
 
 ## Allowed paths
-The files named above, their generated output, `docs/reference/openapi.json`, tests under `packages/tl-core/tests`,
+The files named above, `route/handlers/{acts,common}.py`, their generated output, the demo drivers of the two demos, `docs/reference/openapi.json`, tests under `packages/tl-core/tests`,
 `packages/tl-modules/{engineering,route,assign}/tests`, pin files a new enum value moves, the piece report
 `docs/reports/P2-COMPLETIONS/S1.md`.
 Do not touch the model or drawing viewers (tl-core viewer code, `packages/tl-modules/models`,
 `docs/reference/viewer-contract`, the PDF pane, viewer pages of tl-web).
 
 ## Stop
-Stop and report if the diff passes 150 production lines, if a second route file beyond `confirm.py` and `errors.py`
-needs a change, or if a permission or confidentiality question comes up that this spec does not answer.
+Stop and report if the diff passes 150 production lines, if a route file beyond
+`confirm.py`, `acts.py`, `common.py` and `errors.py` needs a change, or a file of the models module, or if a permission or confidentiality question comes up that this spec does not answer.

@@ -1,9 +1,9 @@
 # P2-COMPLETIONS STATE  r=1 base=245cdc7f8 C=C0 ck=0 gate=n/a wt=/home/user/wt/comp-plan
 r1 (2026-12-29): re-plan only; no suite, `just check` not re-run (ck=0 is the base as merged). README "Re-plan r1" wins.
-Integration branch `p2/completions`, to be cut from this plan branch `p2/comp-plan`.
+Pieces are `p2/register-comp-*`, cut from `p2/comp-plan`, merged one by one into `p2/register`; no own integration branch.
 ## BOARD
-S1 p todo f - link source, tag subject, evidence author
-S2 p todo f - module spine, turnover traveler
+S1 p disp f - link source, tag subject, evidence author
+S2 p disp f - module spine, turnover traveler
 T1 t todo l - ITR routes and check sheets; after S2
 S3 p todo f - assign, remove, generate; after S1 S2 T1
 S4 p todo f - holds, quality read, page tables; after S3
@@ -17,6 +17,7 @@ D4 2026-12-29 No package section or phases in slice 1: ITR routes hold construct
 D5 2026-12-29 Demo package lives in `dev/seed/demo_project/data/`, not `schema/fixtures` (register D26 precedent)
 D6 2026-12-29 Slice 1 needs neither register S7 nor P2-RT2A; `open_issues` and `itp_compliance` not needed
 D7 2026-12-29 Generic link acts refused on `module` links, else any link user empties a subsystem past its hold (S1)
+D8 2026-12-29 Orchestrator check of r1: the author rule covers waivers and quality issues (ADR-0090 d6 says every traveler; closes P2-QUAL Q15); the certificate shows members changed since signing.
 ## SEC
 none yet. Wave review at W4 over `<p2/completions base>..<head>`: S1 doer and links, S4 filtered reads in the blocker.
 ## OPEN
@@ -27,7 +28,7 @@ Q22 A tag whose class has no ITR does not hold the certificate? default yes need
 Q23 Accept the proposed ADR-0090 amendment lines (README)? needs owner raised r1
 Q24 `tl_mod_quality/traveler_subject.py` `_blockers` reads with no viewer filter; accept or change? needs owner raised r1
 ## NEXT
-1. Cut `p2/completions` from `p2/comp-plan`; dispatch S1 and S2 side by side (builder), full review each.
+1. S1 and S2 run side by side (builder), full review each.
 2. After S2 merges: write T1 (Haiku; checklist of 01-tiers §6) and S3 spec.
 3. After S3: S4 spec. After S4: T2, T3, security review, full gate, demo.
 4. Regenerated files of S1 and S2 overlap (`just gen`, pins): the later merge regenerates, never hand-merges.

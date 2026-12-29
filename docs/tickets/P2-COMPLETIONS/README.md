@@ -74,7 +74,9 @@ go through the class filter at the lowest viewer: a traveler that is filtered ou
 lives in quality `views.py`, joins the member links (no id list) and takes a viewer. Tables on the record page: Tags
 (tag, class, steps confirmed of all), Before mechanical completion (check, ok or blocked, count), Certificate (recorded
 by, signed by, date, open now). Note: a restricted member could be dropped by the filter and not hold; slice 1 cannot
-have one (tags only). Register items as members must revisit this before they are accepted.
+have one (tags only). Register items as members must revisit this before they are accepted. The Certificate table also says `changed since
+signing`, with the tags added or removed after the signature (Q7), as slice 1 keeps no frozen count: the signature must never seem to
+cover a tag it did not. A waiver of `mc` meets the same holds and needs the sign word; a test proves it.
 ### Later
 **1b, before first site use:** the attestation of ADR-0090 d6, built inside completions plus one route field: preview with
 counts and hash, refusal when it moved, stored counts, and a refusal of a bare confirm of a System sign step. And

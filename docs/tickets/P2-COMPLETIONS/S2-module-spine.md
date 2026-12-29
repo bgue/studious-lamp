@@ -1,6 +1,6 @@
 # S2 the completions module on the kit: systems, subsystems and the turnover traveler
 
-kind: piece | review: full | Branch: `p2/completions-s2-spine` | Depends on: nothing (runs beside S1) | Stop: 350
+kind: piece | review: full | Branch: `p2/register-comp-s2` | Depends on: nothing (runs beside S1) | Stop: 350
 production lines (hand-written; YAML declarations and the package file are not counted)
 Gates: owner class (schema, record type, access words, new package, proposal tool). Pending; do not record approval.
 Plan: `README.md`, "Re-plan r1". Contract: ADR-0090 d1, d10, d11. Read `docs/build-spec/module-kit.md` first.
@@ -53,6 +53,7 @@ Nothing is written on any refusal (record, traveler, events).
   `MSG_DOER`; a person with `route.step.confirm` and no sign word refused with `this step needs a sign-off word you do
   not hold`; a person with both signs and the traveler is Complete.
 - Publish test: the package file publishes and is adopted.
+- The generic record commands (create, update, void, merge) refuse a `completions.System`, as for the other kit records.
 - One sentinel mutant and at most 4: parent kind check, no-traveler-for-system, the in-force check, the event order.
 
 ## Gate paths
