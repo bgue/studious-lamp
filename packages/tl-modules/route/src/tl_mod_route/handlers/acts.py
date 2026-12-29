@@ -53,7 +53,12 @@ from tl_mod_route.handlers.common import (
     silent,
     version_of,
 )
-from tl_mod_route.handlers.confirm import complete_if_finished, is_assignee, require_sign
+from tl_mod_route.handlers.confirm import (
+    complete_if_finished,
+    is_assignee,
+    require_sign,
+    require_signed_before,
+)
 from tl_mod_route.handlers.step import evidence_audience, live_traveler, view_of, views_for
 from tl_mod_route.names import (
     CONFIRMED,
@@ -111,6 +116,7 @@ def check_waive(
         doers |= doer_set(facts, step_key, each)
     if actor in doers or is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_DOER)
+    require_signed_before(route, views, step)
     if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
         raise RouteStateError(MSG_BLOCKED)
     return view

@@ -78080,7 +78080,7 @@
     },
     "/commands/EditIssue": {
       "post": {
-        "description": "Change fields of an open issue.",
+        "description": "Change fields of an open issue. A change that needs a step the issue was raised without is\nrefused until a controller adds the step (Reopen step).",
         "operationId": "command_EditIssue",
         "parameters": [
           {

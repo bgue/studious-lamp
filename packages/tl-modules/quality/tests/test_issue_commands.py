@@ -129,8 +129,9 @@ def test_the_root_is_the_end_of_the_chain_and_an_issue_hands_on_its_root(world: 
     car = raise_issue(world, "car", about_id=on_inspection)
     assert row(world, car)["subject_id"] == base  # copied from the issue it comes from
     traveler = traveler_of(world, on_inspection)
-    on_traveler = raise_issue(world, about_id=traveler)  # two steps: traveler, issue, root
-    assert row(world, on_traveler)["subject_id"] == base
+    refused(  # it would not hold the issue (SR1 F1)
+        lambda: raise_issue(world, about_id=traveler), PunchRuleError, handlers.MSG_BESIDE
+    )
 
 
 def plan(world: RtWorld, about: str) -> str:
@@ -155,6 +156,9 @@ def test_a_constraint_is_never_in_the_chain(
 ) -> None:
     constraint = world.block(traveler_of(world, raise_issue(world)))
     before = counts(world)
+    refused(lambda: raise_issue(world, about_id=constraint), PunchRuleError, handlers.MSG_BESIDE)
+    # its chain names an issue (SR1 F7): that rule is taken out to reach the ones below
+    monkeypatch.setattr(handlers, "_require_not_beside", lambda *a: None)
     refused(lambda: raise_issue(world, about_id=constraint), PunchRuleError, handlers.MSG_ROOT)
     assert counts(world) == before
     monkeypatch.setattr(handlers, "require_depth", lambda *a, **k: None)  # the type rule alone
@@ -297,10 +301,13 @@ def test_the_evidence_of_an_issues_step_names_the_issue(
 
 def test_an_edit_changes_fields_and_never_the_links_or_the_kind(world: RtWorld) -> None:
     about = item(world)
-    issue = raise_issue(world, about_id=about)
-    world.call("uma", "EditIssue", issue=issue, title="Spalled slab", area="A2", severity="major")
+    # major from the start: an edit does not add the step that minor leaves out (SR1 F4)
+    issue = raise_issue(world, about_id=about, severity="major")
+    world.call(
+        "uma", "EditIssue", issue=issue, title="Spalled slab", area="A2", severity="critical"
+    )
     made = row(world, issue)
-    assert (made["area"], made["severity"], made["subject_id"]) == ("A2", "major", about)
+    assert (made["area"], made["severity"], made["subject_id"]) == ("A2", "critical", about)
     title = world.scalar("SELECT title FROM cur_core_record WHERE id = :i", i=issue)
     assert title == "Spalled slab"
     world.call("uma", "EditIssue", issue=issue, area=None)

@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from pydantic import ValidationError
 from sqlalchemy import text
-from tl_adapters.db import open_uow
+from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_assign import errors as ae
 from tl_mod_assign.commands import AcceptAssignment, Line, OfferAssignment
 from tl_mod_assign.handlers.life import handle_accept_assignment
-from tl_mod_assign.testing import RtWorld
+from tl_mod_assign.testing import PACKAGE, RtWorld, provider
 from tl_mod_route import errors as e
 from tl_testkit.quality.punch_world import SCOPE
 
@@ -395,3 +398,50 @@ def test_no_offer_on_a_traveler_that_takes_no_more_steps(world: RtWorld, state: 
         _offer(world, [{"kind": "step", "traveler_id": traveler, "step_key": "formwork"}])
     assert str(caught.value) == e.MSG_TRAVELER_STATE
     assert world.count("events") == before
+
+
+def test_an_assigned_signed_step_is_confirmed_only_after_what_it_signs(
+    new_db: Callable[[], DbTarget], tmp_path: Path
+) -> None:
+    """A route that names ``sign`` on a scope item: publish refuses it, the check does not care."""
+    with provider(tmp_path) as directory:
+        path = directory / f"{PACKAGE}.yaml"
+        data = yaml.safe_load(path.read_text("utf-8"))
+        rebar = next(s for s in data["routes"][0]["steps"] if s["key"] == "rebar")
+        rebar["sign"], rebar["after"] = "awp.iwp.signoff", ["formwork"]
+        path.write_text(yaml.safe_dump(data, sort_keys=False), "utf-8")
+        with use_provider(DirectorySchemaProvider(directory)):
+            target = new_db()
+            create_schema(target)
+            world = RtWorld(target)
+            world.people()
+            world.editions()
+            world.grant("con", "awp", "superuser")
+            traveler = world.traveler()
+            assignment = _offer(world, [_line(traveler, "rebar")])
+            world.call("rob", "AcceptAssignment", assignment_id=assignment)
+            world.step("ria", traveler, "formwork")
+            world.step("rob", traveler, "rebar", assignment_id=assignment)
+            world.call("rob", "MarkAssignmentDone", assignment_id=assignment)
+            seen = [
+                {
+                    "traveler_id": traveler,
+                    "step_key": "rebar",
+                    "attempt": 1,
+                    "seen_fact_event_ids": world.fact_ids(traveler, "rebar"),
+                }
+            ]
+            with pytest.raises(e.RouteStateError) as caught:
+                world.call("con", "ConfirmAssignment", assignment_id=assignment, seen=seen)
+            name = data["routes"][0]["steps"][0]["name"]
+            assert str(caught.value) == e.MSG_BEFORE.format(steps=f"{name} (formwork)")
+            world.call(
+                "con",
+                "ConfirmStep",
+                traveler_id=traveler,
+                step_key="formwork",
+                attempt=1,
+                seen_fact_event_ids=world.fact_ids(traveler, "formwork"),
+            )
+            world.call("con", "ConfirmAssignment", assignment_id=assignment, seen=seen)
+            assert world.state_of(assignment, "Offered") == "Confirmed"

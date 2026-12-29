@@ -192,7 +192,6 @@ ALLOWED = {
     ("quality.Inspection", ISSUE),
     ("quality.Inspection", GATE),
     ("quality.Issue", ISSUE),
-    ("quality.Issue", TRAVELER),
     ("forms.Submission", ISSUE),
     ("permits.Isolation", ISSUE),
     ("qr.ScanCode", ISSUE),

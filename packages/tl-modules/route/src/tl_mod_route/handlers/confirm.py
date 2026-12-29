@@ -27,6 +27,7 @@ from tl_mod_route.commands import ConfirmStep, RefuseStep
 from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
     MSG_ASSIGNEE,
+    MSG_BEFORE,
     MSG_BLOCKED,
     MSG_DOER,
     MSG_FACT_CHANGED,
@@ -146,6 +147,38 @@ def require_sign(conn: Connection, actor: str, traveler: TravelerRow, step: Step
         raise ForbiddenError(MSG_SIGN)
 
 
+def steps_before(route: RouteDef, key: str) -> set[str]:
+    """The keys of every step before ``key``, followed to the end (through steps a traveler left
+    out): a step follows those it names in ``after`` and the gates earlier in the route, and a gate,
+    which cannot name ``after``, follows every earlier step (as publish rule R008 reads it)."""
+    follows: dict[str, set[str]] = {}
+    earlier: list[str] = []
+    gates: list[str] = []
+    for step in route.steps:
+        follows[step.key] = {*step.after, *gates, *(earlier if step.gate else ())}
+        earlier.append(step.key)
+        if step.gate:
+            gates.append(step.key)
+    wanted = [*follows.get(key, ())]
+    found: set[str] = set()
+    while wanted:
+        if (each := wanted.pop()) not in found:
+            found.add(each)
+            wanted += follows.get(each, ())
+    return found
+
+
+def require_signed_before(route: RouteDef, views: Sequence[StepView], step: StepDef) -> None:
+    """``MSG_BEFORE`` when a step that names ``sign`` would be signed or waived while an included
+    step before it is neither Confirmed nor Waived: a signature comes after what it signs (D20)."""
+    if step.sign is None:
+        return
+    before = steps_before(route, step.key)
+    open_ = {v.key for v in views if v.state not in (CONFIRMED, WAIVED)} & before
+    if waiting := [f"{s.name} ({s.key})" for s in route.steps if s.key in open_]:
+        raise RouteStateError(MSG_BEFORE.format(steps=", ".join(waiting)))
+
+
 def check_step(
     conn: Connection,
     *,
@@ -177,6 +210,8 @@ def check_step(
     if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)
     if seen is not None:
+        if step is not None:  # a refusal stays free
+            require_signed_before(route, views, step)
         check_seen(facts, step_key, attempt, seen)
     return view
 
@@ -227,15 +262,22 @@ def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> lis
     return list(move(uow, cmd, traveler_id, T_COMPLETE).events)
 
 
-def complete_after_gate(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
+def complete_after_gate(
+    uow: UnitOfWork, cmd: Command, traveler_id: str, first_inspection_id: str
+) -> list[Event]:
     """Complete a traveler whose last open step was a gate, as the verify of its inspection
     passes it: no act on a step follows. It raises, and so refuses the whole verify, while a
     linked record holds a step (``MSG_LINKED``) or a blocking constraint holds the start of a
-    traveler with no act yet (``MSG_BLOCKED``): no later command would complete it. One whose
-    route no longer loads is left as it is: the verify is never refused for it."""
+    traveler with no act yet (``MSG_BLOCKED``): no later command would complete it. A held gate is
+    not passed (``MSG_HELD``). One whose route no longer loads is left as it is: the verify is
+    refused for it only while the gate is held."""
     traveler = load_traveler(uow, cmd.scope, traveler_id)
     if traveler.status not in (OPEN, IN_PROGRESS):
         return []
+    for key, stored in traveler.gate_inspections.items():
+        row = traveler.rows.get(key)
+        if stored == first_inspection_id and row is not None and row.state == HELD:
+            raise RouteStateError(MSG_HELD)
     try:
         route = route_of(traveler)
     except RouteRuleError:
@@ -278,7 +320,7 @@ def pass_gate(uow: UnitOfWork, cmd: Command, first_inspection_id: str) -> list[E
     found = uow.conn().execute(_GATE_SQL, gate)
     events: list[Event] = []
     for traveler_id in found.scalars().all():
-        events += complete_after_gate(uow, cmd, str(traveler_id))
+        events += complete_after_gate(uow, cmd, str(traveler_id), first_inspection_id)
         events += recompute_for_traveler(uow, cmd, str(traveler_id))  # a gate earns on verify
     return events
 
