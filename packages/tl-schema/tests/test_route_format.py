@@ -279,20 +279,30 @@ def _applies(**keys: str) -> PackageDoc:
     return _doc([_step("a")], applies_to={"record_type": "demo.Thing", **keys})
 
 
-@pytest.mark.parametrize(
-    "subtype", ["rfi", "rfi.design", "ControlValve", "a" * 32 + "." + "b" * 32]
-)
+@pytest.mark.parametrize("subtype", ["rfi", "rfi.design", "a" * 32 + "." + "b" * 32])
 def test_applies_to_takes_a_subtype_with_at_most_one_dot(subtype: str) -> None:
     assert _applies(subtype=subtype).routes[0].applies_to.subtype == subtype
 
 
 @pytest.mark.parametrize(
     "subtype",
-    ["", "rfi.", ".rfi", "a.b.c", "1a", "a" * 33, "a." + "b" * 33, "a b", "rfi\n"],
+    ["", "Rfi", "NCR", "rfi.", ".rfi", "a.b.c", "1a", "a" * 33, "a." + "b" * 33, "a b", "rfi\n"],
 )
 def test_a_subtype_of_another_shape_is_refused(subtype: str) -> None:
-    with pytest.raises(PackageError, match="must be a code, with at most one dot"):
+    with pytest.raises(PackageError, match="must be a lower case code"):
         _applies(subtype=subtype)
+
+
+@pytest.mark.parametrize("subtype", ["ControlValve", "pump_2", "P" * 128])
+def test_the_subtype_of_a_tag_is_a_class_code(subtype: str) -> None:
+    doc = _applies(record_type="engineering.Tag", subtype=subtype)
+    assert doc.routes[0].applies_to.subtype == subtype
+
+
+@pytest.mark.parametrize("subtype", ["", "Control.Valve", "Control-Valve", "2Pump", "P" * 129])
+def test_a_tag_subtype_no_class_can_have_is_refused(subtype: str) -> None:
+    with pytest.raises(PackageError, match="must be a tag class code"):
+        _applies(record_type="engineering.Tag", subtype=subtype)
 
 
 def test_a_route_names_a_commodity_or_a_subtype_not_both() -> None:
