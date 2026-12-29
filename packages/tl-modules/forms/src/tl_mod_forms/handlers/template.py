@@ -404,6 +404,30 @@ def _retire(uow: UnitOfWork, cmd: Command, template: Template) -> CommandResult:
 # ---- the package loader (P2-SITEFORMS S1, ADR-0080 decision 4) -------------------------------
 
 
+def _unchanged(template: Template, form: Any) -> bool:
+    """Whether ``form`` says what ``template`` holds: all the loader writes of a form. The stored
+    content hash covers the format and the fields only, so the rest is compared one by one."""
+    return (
+        template.version == form.version
+        and template.format_version == form.format_version
+        and content_hash(template.fields, fmt=FORMAT_3) == content_hash(form.fields, fmt=FORMAT_3)
+        and template.title == form.title
+        and template.channels == tuple(form.channels)
+        and template.numbering_code == form.numbering_code
+        and template.answer_class == form.answer_class
+        and template.bound_record_type == form.bound_record_type
+    )
+
+
+def _left_as_it_is(form: Any, held: list[Template]) -> bool:
+    """A later edition repeats a form: the Published template of the newest version already says
+    all of it, so nothing is written for it."""
+    if not held:
+        return False
+    newest = max(held, key=lambda t: t.version)
+    return newest.state == PUBLISHED and _unchanged(newest, form)
+
+
 def _package_problems(uow: UnitOfWork, form: Any, doc: Any, held: list[Template]) -> list[str]:
     """What stops one form of a package being written: its fields, its message channel, its
     numbering code and the lineage that already holds its code. Texts name the form code."""
@@ -419,7 +443,15 @@ def _package_problems(uow: UnitOfWork, form: Any, doc: Any, held: list[Template]
         found.append(f"form {code}: {clash}")
     if any(other.package_id != doc.package for other in held):
         found.append(f"form {code}: {MSG_FORM_CODE_TAKEN}")
-    elif held and form.version <= max(other.version for other in held):
+    elif any(t.state == RETIRED and _unchanged(t, form) for t in held):
+        found.append(
+            f"form {code}: version {form.version} is retired; a package does not revive it"
+        )
+    elif (
+        held
+        and not _left_as_it_is(form, held)
+        and form.version <= max(other.version for other in held)
+    ):
         found.append(f"form {code}: version {form.version} does not follow the version held")
     if form.numbering_code is not None:
         own = {other.id for other in held}
@@ -440,7 +472,9 @@ def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
     Every form is checked before the first is written; the first problem refuses the publish with
     all of them listed (the numbering code and the version rules too) and the unit of work rolls
     back, so nothing is stored. A form whose code is held by a template of another origin is
-    refused naming the code. A form whose code the package already brought supersedes the earlier
+    refused naming the code. A form that repeats the version and content of the package's Published
+    template is left as it is, with no event; one that repeats a retired template is refused. A
+    higher version of a form whose code the package already brought supersedes the earlier
     version: the new template is Published and the earlier one Retired, so one template per code
     is Published. Adoption has no part in it (a template belongs to the company). The events are
     the ones a draft, a publish and a retirement write.
@@ -474,6 +508,8 @@ def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
     events: list[Any] = []
     for form in forms:
         held = sorted(held_of[form.form_code], key=lambda t: t.version)
+        if _left_as_it_is(form, held):
+            continue
         body: dict[str, Any] = {
             "format_version": FORMAT_3,
             "fields": form.fields,

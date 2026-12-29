@@ -152,6 +152,19 @@ def test_a_change_to_a_non_indexed_field_writes_no_pset_event(world: World) -> N
     assert types[-1] == "Record.BodyStored" and types.count("Pset.ValuesSet") == 1
 
 
+def test_a_body_change_without_index_fields_leaves_the_record_open_to_the_next(
+    world: World,
+) -> None:
+    world.sync()
+    made = world.create_lift()
+    for text_ in ("One.", "Two."):
+        store_again(world, made.stream_id, {**LIFT_BODY, "method_statement": text_})
+        assert world.row(made.stream_id)["version"] == len(world.stream(made.stream_id))
+    live = world.row(made.stream_id)
+    rebuild_projections(world.db)
+    assert world.row(made.stream_id) == live
+
+
 def test_removing_an_optional_index_field_unsets_the_pset_value(world: World) -> None:
     world.edit(
         world.package(),

@@ -23,11 +23,11 @@ Purpose: rebuild the current-state tables (`cur_*`) from the append-only ledger 
 2. Rebuild all projections, or one by projector name:
    ```
    uv run tl projections rebuild
-   just rebuild-projections core_record
+   just rebuild-projections quality_issue
    ```
    Expected: `replayed <n> events`, where `<n>` equals the number of events in the ledger.
    A rebuild of all projectors (no name) also records that the `rebuild` and `reindex` effects of settings were carried out: `uv run tl config get <key> --long` stops showing `pending rebuild` for a change made before it. A rebuild of named projectors records nothing.
-   Rebuild `core_record` and `pset_values` together (the default): `pset_values` replays pset events over whatever `cur_core_record` holds, so a rebuild of only `pset_values` can resurrect older values.
+   A rebuild of one projector leaves the records table (`cur_core_record`) as it was. `core_record` cannot be rebuilt alone, because every other projector fills part of that table: naming it rebuilds all.
 
 ## Verify
 - `uv run tl record show --project P123 DEMO-0001` prints the same values as before when nothing was corrupted, or the values the events imply when a row had drifted.

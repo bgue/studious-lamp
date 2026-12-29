@@ -104,7 +104,7 @@ tui:
     uv run tl init --dev
     uv run python -m tl_tui
 
-# Rebuild projections from the ledger: all of them, or one by projector name (e.g. core_record)
+# Rebuild projections from the ledger: all of them, or one by projector name (e.g. quality_issue)
 rebuild-projections name="":
     uv run tl projections rebuild {{ if name == "" { "" } else { "--only " + name } }}
 

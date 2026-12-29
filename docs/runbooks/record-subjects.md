@@ -77,3 +77,11 @@ too.
 Cards are a projection. A card of a record that hides through another one (a constraint, a work order, a punch item),
 made by an earlier release, names no record and no class filter can hide it. Run `tl --db TARGET projections rebuild
 --only feed` with the new release **before it serves anyone**.
+
+## `--only` and the record versions
+
+A rebuild with `--only` leaves `cur_core_record` as it was, in every column: the named projectors replay only part of
+each stream. Naming `core_record` rebuilds all. `tl projections rebuild` and `tl ledger verify` also
+compare each record's version with its stream in the ledger. A line `version check: N records differ from the
+ledger` (exit 1) means such records refuse commands, for example after a partial rebuild of an earlier release.
+Repair with a full rebuild: `tl --db TARGET projections rebuild`, without `--only`.
