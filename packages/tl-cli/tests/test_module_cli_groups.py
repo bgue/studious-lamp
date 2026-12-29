@@ -79,6 +79,7 @@ OLD_GROUPS = [
     "channel",  # P2-FIELD T11 (tl channel, the channel module group by hook)
     "scaffold",  # P2-KIT-S6 (tl scaffold, built from the kit declaration, not by hook)
     "quality",  # P2-QUAL-Q2 (tl quality, the issue register of the kit)
+    "completions",  # P2-COMPLETIONS S2 (tl completions, the system register of the kit)
 ]
 
 OLD_SUBGROUPS = {

@@ -19,6 +19,7 @@ members = [
     "tl-mod-assign",
     "tl-mod-awp",
     "tl-mod-channel",
+    "tl-mod-completions",
     "tl-mod-correspondence",
     "tl-mod-cost",
     "tl-mod-documents",
@@ -2864,6 +2865,7 @@ dependencies = [
     { name = "tl-mod-assign" },
     { name = "tl-mod-awp" },
     { name = "tl-mod-channel" },
+    { name = "tl-mod-completions" },
     { name = "tl-mod-correspondence" },
     { name = "tl-mod-cost" },
     { name = "tl-mod-documents" },
@@ -2898,6 +2900,7 @@ requires-dist = [
     { name = "tl-mod-assign", editable = "packages/tl-modules/assign" },
     { name = "tl-mod-awp", editable = "packages/tl-modules/awp" },
     { name = "tl-mod-channel", editable = "packages/tl-modules/channel" },
+    { name = "tl-mod-completions", editable = "packages/tl-modules/completions" },
     { name = "tl-mod-correspondence", editable = "packages/tl-modules/correspondence" },
     { name = "tl-mod-cost", editable = "packages/tl-modules/cost" },
     { name = "tl-mod-documents", editable = "packages/tl-modules/documents" },
@@ -3138,6 +3141,29 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2" },
     { name = "tl-adapters", editable = "packages/tl-adapters" },
     { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+]
+
+[[package]]
+name = "tl-mod-completions"
+version = "0.0.1"
+source = { editable = "packages/tl-modules/completions" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-mod-route" },
+    { name = "tl-schema" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-mod-route", editable = "packages/tl-modules/route" },
     { name = "tl-schema", editable = "packages/tl-schema" },
 ]
 

@@ -1,0 +1,10 @@
+# tl-mod-completions
+
+Systems, subsystems and the turnover traveler (ADR-0090), on the module kit
+(`docs/build-spec/module-kit.md`).
+
+- Fields: `schema/modules/completions/system.yaml` and `events.yaml`.
+- Behaviour: `schema/modules/completions/kit.yaml`; `just gen` writes `src/tl_mod_completions/_kit.py`.
+- `handlers/create.py`: `CreateSystem`. `traveler_subject.py`: what a route reads of a system.
+- What the tests need to know: `src/tl_mod_completions/testing.py`.
+- Package of the turnover route and walkdown form: `dev/seed/demo_project/data/co.acme.completions@1.0.0.yaml`.

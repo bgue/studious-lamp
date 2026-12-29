@@ -92,6 +92,7 @@ SPEC_RECORDS: dict[str, str] = {
     "scaffold.Scaffold": "none",
     "scaffold.ScaffoldInspection": "none",
     "schedule.ActivityRef": "none",
+    "completions.System": "none",  # P2-COMPLETIONS S2
     "schedule.Certification": "none",
     "schedule.Schedule": "none",
     "schedule.ScheduleSnapshot": "none",

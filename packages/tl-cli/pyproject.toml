@@ -31,6 +31,7 @@ dependencies = [
   "tl-mod-legacy",
   "tl-mod-awp",
   "tl-mod-techreg",
+  "tl-mod-completions",
   "tl-web",
   "tl-xer",
 ]

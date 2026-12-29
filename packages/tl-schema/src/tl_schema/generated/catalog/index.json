@@ -3014,6 +3014,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.System.Created.v1",
+      "event_type": "System.Created",
+      "payload_class": "SystemCreatedPayload",
+      "sample": "samples/System.Created.v1.json",
+      "schema": "schemas/System.Created.v1.json",
+      "title": "A system or subsystem was created.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Tag.Defined.v1",
       "event_type": "Tag.Defined",
       "payload_class": "TagDefinedPayload",

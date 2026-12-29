@@ -1,0 +1,23 @@
+"""What a route traveler reads of a system (ADR-0051 d1): its kind picks the route
+(``applies_to.subtype``). The route module reads the record as the actor first."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, Final
+
+from sqlalchemy import Connection, text
+from tl_core.modules import TravelerSubject
+
+from tl_mod_completions.names import SYSTEM, SYSTEM_TABLE
+
+_SQL = text(f"SELECT kind FROM {SYSTEM_TABLE} WHERE id = :id")
+
+
+def _values(conn: Connection, subject_id: str) -> Mapping[str, Any]:
+    return {"kind": conn.execute(_SQL, {"id": subject_id}).scalar_one()}
+
+
+SYSTEM_SUBJECT: Final = TravelerSubject(
+    record_type=SYSTEM, values=_values, subtype_field="kind", reserved=("kind",)
+)

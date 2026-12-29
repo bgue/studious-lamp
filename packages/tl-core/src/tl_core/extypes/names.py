@@ -37,7 +37,8 @@ RESERVED_NAMESPACES = frozenset(
     {"core", "tl", "throughline"}
     | {"ai", "feed", "lake", "project", "schema", "ui", "webhooks"}
     # Every module's namespace, written out here because this file must not load modules.
-    | {"assign", "awp", "channel", "correspondence", "cost", "documents", "engineering", "forms"}
+    | {"assign", "awp", "channel", "completions", "correspondence", "cost", "documents"}
+    | {"engineering", "forms"}
     | {"legacy", "materials", "models", "permits", "qr", "quality", "requisitions", "route"}
     | {"scaffold", "schedule", "schemareg", "techreg"}
 )

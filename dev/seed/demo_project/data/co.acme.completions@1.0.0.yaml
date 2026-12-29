@@ -1,0 +1,31 @@
+# Completions package (P2-COMPLETIONS S2; ADR-0090 decision 5). Published and adopted through the
+# schema registry; never a file of schema/fixtures. The turnover traveler of a subsystem has the one
+# signed step `mc`; the client hold, `rfc` and `rfsu` are a later version.
+package: co.acme.completions
+version: 1.0.0
+kind: company
+title: Acme completions
+description: The turnover route of a subsystem and the walkdown form of mechanical completion.
+forms:
+- form_code: mc-walkdown
+  version: 1
+  title: Mechanical completion walkdown
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: boundary_checked, text: 'Is the boundary of the subsystem checked?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Walkdown, help: null, visible_when: null}
+  - {id: notes, text: 'Notes', kind: text, required: false, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Walkdown, help: null, visible_when: null}
+routes:
+  - id: subsystem-turnover
+    version: 1
+    title: Subsystem turnover
+    applies_to: {record_type: completions.System, subtype: subsystem}
+    dial: controlled
+    steps:
+      - key: mc
+        name: Mechanical completion
+        instruction: 'Walk down the subsystem and record the walkdown. A second person signs.'
+        evidence: {form: mc-walkdown, version: 1}
+        sign: completions.cert.sign

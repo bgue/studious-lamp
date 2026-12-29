@@ -506,6 +506,7 @@ CLASSES: dict[tuple[str, str], str] = {
         quality: due-instruments show-instruments export-instruments
         record: show
         req: ls show
+        completions: list show export
         review: ls
         rfi: ls show
         rule: ls show dry-run
@@ -605,6 +606,7 @@ CLASSES: dict[tuple[str, str], str] = {
         qr: label rotate revoke
         quality: raise edit-issue void record-step sign-step refuse-step reopen-step waive-step
         quality: register edit-instrument record-calibration fail-calibration retire
+        completions: create
         record: create void
         req: raise-labor raise-material raise-general raise-scaffold edit approve reject cancel
         req: fulfil

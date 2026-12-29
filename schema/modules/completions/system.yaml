@@ -1,0 +1,57 @@
+id: https://example.org/throughline/modules/completions/system
+name: tl_mod_completions_system
+title: The system record of the completions module
+description: >-
+  Systems and subsystems of a project (ADR-0090 decision 1); each is a row of `cur_core_record` and
+  of its own table. The key is the client's number and the title is the envelope's.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: completions
+
+enums:
+  SystemKind:
+    description: Whether a record is a system or a subsystem of one.
+    permissible_values:
+      system:
+      subsystem:
+
+classes:
+  System:
+    title: System
+    description: >-
+      One system or subsystem. Record type `completions.System`; its key is the client's number,
+      typed, never allocated.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "completions.System"
+      tl:offline: none
+      tl:table: cur_completions_system
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      kind:
+        range: SystemKind
+        required: true
+        description: "system or subsystem."
+      parent_id:
+        range: Ulid
+        description: "The system of a subsystem; null for a system."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger seq of the last event applied."
