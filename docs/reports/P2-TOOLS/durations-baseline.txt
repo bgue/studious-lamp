@@ -2,6 +2,7 @@
 mod-assign 40.65
 mod-awp 284.43
 mod-channel 10.00
+mod-completions 20.00  # PLACEHOLDER P2-COMPLETIONS S2: about 50 tests; replace with a measure
 mod-correspondence 167.44
 mod-cost 7.64
 mod-documents 527.22
