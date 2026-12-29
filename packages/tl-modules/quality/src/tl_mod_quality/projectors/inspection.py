@@ -21,6 +21,7 @@ from tl_mod_quality.names import (
     INSPECTION_TABLE,
     INSPECTION_VERIFIED,
     INSPECTION_VIEW,
+    USE_TABLE,
 )
 from tl_mod_quality.projectors._common import ddl_for, require_row, touch_record
 from tl_mod_quality.projectors.checklist import dump_json
@@ -29,6 +30,10 @@ _INSERT = text(
     f"INSERT INTO {INSPECTION_TABLE} (id, scope, subject_id, for_iwp_id, point, area, "
     "planned_on, reinspection_of_id, punch_count, last_seq) VALUES (:id, :scope, :subject_id, "
     ":for_iwp_id, :point, :area, :planned_on, :reinspection_of_id, 0, :last_seq)"
+)
+_USE = text(
+    f"INSERT INTO {USE_TABLE} (id, scope, inspection_id, instrument_id, reading_on, warning, "
+    "last_seq) VALUES (:id, :scope, :inspection, :instrument, :on, :warning, :last_seq)"
 )
 _SCHEDULE = text(
     f"UPDATE {INSPECTION_TABLE} SET checklist_id = :checklist_id, "
@@ -54,7 +59,8 @@ class InspectionProjector:
     handles = INSPECTION_EVENTS
 
     def ddl(self, dialect: str) -> list[str]:
-        return ddl_for(INSPECTION_TABLE, dialect) + ddl_for(INSPECTION_VIEW, dialect)
+        tables = (INSPECTION_TABLE, INSPECTION_VIEW, USE_TABLE)
+        return [statement for table in tables for statement in ddl_for(table, dialect)]
 
     def apply(self, conn: Connection, event: Event) -> None:
         payload: dict[str, Any] = event.payload
@@ -77,7 +83,28 @@ class InspectionProjector:
         else:
             done = self._update(conn, event, kind, payload)
             require_row(done, INSPECTION_TABLE, event)
+        if kind == INSPECTION_RESULT_RECORDED:
+            self._used(conn, event)
         touch_record(conn, event)
+
+    @staticmethod
+    def _used(conn: Connection, event: Event) -> None:
+        """One row per instrument the result names; an event without them writes none."""
+        payload = event.payload
+        why = {w["id"]: w["why"] for w in payload.get("instrument_warnings") or []}
+        for n, instrument in enumerate(payload.get("instrument_ids") or [], start=1):
+            conn.execute(
+                _USE,
+                {
+                    "id": f"{event.event_id}-{n}",
+                    "scope": event.scope,
+                    "inspection": event.stream_id,
+                    "instrument": instrument,
+                    "on": payload["reading_on"],
+                    "warning": why.get(instrument),
+                    "last_seq": event.seq,
+                },
+            )
 
     @staticmethod
     def _update(conn: Connection, event: Event, kind: str, payload: dict[str, Any]) -> int:
@@ -108,4 +135,8 @@ class InspectionProjector:
         raise ValueError(f"InspectionProjector cannot apply event type: {kind}")
 
     def reset(self, conn: Connection) -> None:
+        # a ledger written before the instruments takes its table with a rebuild
+        for statement in ddl_for(USE_TABLE, conn.dialect.name.replace("postgresql", "postgres")):
+            conn.exec_driver_sql(statement)
+        conn.execute(text(f"DELETE FROM {USE_TABLE}"))
         conn.execute(text(f"DELETE FROM {INSPECTION_TABLE}"))

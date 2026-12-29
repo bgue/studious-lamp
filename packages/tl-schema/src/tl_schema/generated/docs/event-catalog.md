@@ -8364,8 +8364,11 @@ The result of an inspection was recorded. Stream type `quality.Inspection`.
 | `answers` | any | no | List of answers. |
 | `done_at` | string | yes | When it was done. |
 | `feed_policy` | string | yes | Always `none`: no feed card. |
+| `instrument_ids` | any | no | Ids of the instruments the readings were taken with. |
+| `instrument_warnings` | any | no | List of `{id, why}`: instruments that could not be used on that day. |
 | `note` | string or null | no | Note, or null. |
 | `punch_item_ids` | any | no | Ids of the punch items raised. |
+| `reading_on` | string or null | no | The site day of the reading, YYYY-MM-DD; with instrument_ids. |
 | `record_id` | string | yes | The record. |
 | `result` | string or null | no | accept, reject or conditional. |
 
@@ -8610,8 +8613,10 @@ An instrument failed calibration. Stream type `quality.Instrument`.
 | `certificate_file_id` | string or null | no | The certificate file, or null. |
 | `certificate_name` | string or null | no | Its file name, or null. |
 | `failed_on` | string | yes | YYYY-MM-DD. |
+| `issue_id` | string or null | no | The calibration issue raised with the failure; null when none was. |
 | `reason` | string | yes | Why, at most 300 characters. |
 | `record_id` | string | yes | The instrument. |
+| `severity` | string or null | no | Severity of that issue. |
 
 ### Sample delivered event
 

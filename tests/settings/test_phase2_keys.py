@@ -78,6 +78,8 @@ def definitions() -> dict[str, SettingDefinition]:
 #: The two keys P2-I5 S1 added and the P2-INSP S1 key: none is old or wave-0.
 P2_I5 = {"awp.pack.pdf", "tui.landing", "quality.inspections.required_for_iwp"}
 P2_QR = {"api.public_base_url", "qr.codes_per_record_max"}
+#: P2-QUAL U4b: what an accept result with an unfit instrument does.
+P2_QUAL = {"quality.calibration.block_mode"}
 #: The nine keys P2-PTW S1 added (permit to work; the safety lead owns the values).
 P2_PTW = {
     "permits.shift_hours",
@@ -174,7 +176,8 @@ def test_the_platform_file_defines_the_keys_of_every_phase_2_increment_up_to_p2_
         P2_PTW
     ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2) + len(P2_MOD2) + len(
         P2_FIELD
-    ) + len(P2_SITEFORMS)
+    ) + len(P2_SITEFORMS) + len(P2_QUAL)
+    assert P2_QUAL <= set(definitions)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
     assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
@@ -194,6 +197,7 @@ def test_the_platform_file_defines_the_keys_of_every_phase_2_increment_up_to_p2_
         + len(P2_MOD2)
         + len(P2_FIELD)
         + len(P2_SITEFORMS)
+        + len(P2_QUAL)
     )
 
 

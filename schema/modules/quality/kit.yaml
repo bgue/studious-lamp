@@ -165,7 +165,8 @@ commands:
       about_id:
         label: Raised against
         record: [awp.CWP, awp.IWP, awp.ScopeItem, quality.Inspection, quality.Issue, engineering.Tag,
-          documents.Document, materials.StockLot, materials.Receipt, route.Traveler]
+          documents.Document, materials.StockLot, materials.Receipt, route.Traveler,
+          quality.Instrument]
       severity: {label: Severity, choices: [minor, major, critical]}
       category: {label: Category, choices: [A, B, C]}
       area: {label: Area, max: 64}
@@ -320,8 +321,9 @@ commands:
       failed_on: {label: Failed on, required: true}
       reason: {label: Reason, max: 300, required: true, help: "every reader of the project sees this"}
       certificate: {label: Certificate file, max: 40, help: "the file id, as the offer lists it"}
+      severity: {label: Severity of the issue, choices: [minor, major, critical]}
     hooks: [prepare]
-    computed: [certificate_file_id, certificate_name, at]
+    computed: [certificate_file_id, certificate_name, at, severity, issue_id]
     event: Instrument.CalibrationFailed
   RetireInstrument:
     act: Instrument

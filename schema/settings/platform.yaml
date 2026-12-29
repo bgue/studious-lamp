@@ -531,6 +531,20 @@ settings:
       maximum: 100
     since: "0.1.0"
 
+  - key: quality.calibration.block_mode
+    type: enum
+    default: hard
+    description: What an accept result with an unfit instrument does.
+    docs: >-
+      An instrument is unfit on a day when it is retired, failed or overdue for calibration. `hard` refuses an
+      accept result that names one; `soft` records it with a warning. A reject or conditional result is always
+      recorded with the warning. Read when the result is recorded.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      choices: [hard, soft]
+    since: "0.1.0"
+
   - key: quality.inspections.required_for_iwp
     type: bool
     default: false

@@ -107,11 +107,11 @@ def _sent(carried: dict[str, str]) -> dict[str, Any]:
 class Site:
     """The route world with the shipped routes, their forms published and a place for photos."""
 
-    def __init__(self, world: RtWorld, tmp: Path) -> None:
+    def __init__(self, world: RtWorld, tmp: Path, shipped: Path = SHIPPED) -> None:
         self.world = world
         self.forms = Forms(world.db)
         self.files = FileService(FsObjectStore(tmp / "objects", secret=b"s"), secret=b"s")
-        package = yaml.safe_load(SHIPPED.read_text("utf-8"))
+        package = yaml.safe_load(shipped.read_text("utf-8"))
         self.fields = {f["form_code"]: f["fields"] for f in package["forms"]}
         self.templates = {code: self.template(code) for code in self.fields}
 

@@ -263,6 +263,7 @@ def spec() -> ModuleSpec:
             ISSUE: ViewerAware(issue_actions),
             INSTRUMENT: instrument_actions,
         },
+        detail_sections={INSTRUMENT: "tl_mod_quality.calibration:instrument_sections"},
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in QUALITY_COMMANDS},
         commands="tl_mod_quality.module:QUALITY_COMMANDS",

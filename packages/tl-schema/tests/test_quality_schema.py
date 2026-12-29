@@ -314,7 +314,16 @@ INSP_EVENTS = {
     ),
     "Inspection.ResultRecorded": (
         "InspectionResultRecordedPayload",
-        {"answers", "result", "done_at", "note", "punch_item_ids"},
+        {
+            "answers",
+            "result",
+            "done_at",
+            "note",
+            "punch_item_ids",
+            "instrument_ids",  # P2-QUAL U4b
+            "reading_on",
+            "instrument_warnings",
+        },
     ),
     "Inspection.Verified": ("InspectionVerifiedPayload", {"verified_on"}),
     "Inspection.Cancelled": ("InspectionCancelledPayload", {"reason"}),

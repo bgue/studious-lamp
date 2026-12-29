@@ -174,6 +174,9 @@ def inspection_page(
         DetailRow("Cancel reason", _val(detail.cancel_reason), section=HISTORY),
         DetailRow("Version", str(detail.version), technical=True, section=HISTORY),
     ]
+    if detail.instruments:  # only an inspection that names instruments shows the row
+        used = ", ".join(join_facts(f"{u.key} {u.name}", u.warning) for u in detail.instruments)
+        rows.append(DetailRow("Instruments", used, section=RESULT))
     state = join_facts(humanize(row.state), f"{row.point} point", row.result)
     summary = join_facts(
         _who(lab, row.inspector, technical) if row.inspector else None,

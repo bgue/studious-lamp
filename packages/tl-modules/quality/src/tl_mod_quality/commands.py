@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from tl_core.services.commands import Command
@@ -39,6 +39,7 @@ MAX_TITLE = 200
 MAX_CHECKLIST_JSON = 100_000
 MAX_ANSWER_ID = 16
 MAX_INSPECTION_NOTE = 1000
+MAX_INSTRUMENTS = 5
 
 Category = Literal["A", "B", "C"]
 Point = Literal["hold", "witness", "review", "surveillance"]
@@ -375,6 +376,17 @@ class RecordInspectionResult(_OnInspection):
     answers: list[dict[str, Any]] = Field(max_length=MAX_QUESTIONS)
     note: str | None = Field(default=None, min_length=1, max_length=MAX_INSPECTION_NOTE)
     at: datetime | None = None
+    #: The instruments the readings were taken with (record ids).
+    instrument_ids: list[Annotated[str, Field(min_length=1, max_length=MAX_ID)]] = Field(
+        default_factory=list, max_length=MAX_INSTRUMENTS
+    )
+
+    @field_validator("instrument_ids")
+    @classmethod
+    def _once(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("an instrument is named once")
+        return value
 
     @field_validator("answers")
     @classmethod

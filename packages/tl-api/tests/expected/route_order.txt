@@ -208,6 +208,7 @@ GET /quality/inspections/export
 GET /quality/inspections/{key}
 GET /quality/checklists
 GET /quality/checklists/{key}
+GET /quality/instruments/{key}/impact
 GET /projects/{project}/requisitions
 GET /projects/{project}/requisitions/{key}
 GET /projects/{project}/work-orders

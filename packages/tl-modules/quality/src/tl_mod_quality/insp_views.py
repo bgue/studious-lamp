@@ -22,7 +22,7 @@ import csv
 import io
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from sqlalchemy import Connection, text
@@ -30,6 +30,7 @@ from sqlalchemy.engine import RowMapping
 from tl_core import confidentiality
 from tl_core.actions import ActionOffer
 
+from tl_mod_quality.calibration import SAID
 from tl_mod_quality.insp_rules import failed_questions
 from tl_mod_quality.names import (
     CANCELLED,
@@ -43,6 +44,7 @@ from tl_mod_quality.names import (
     RAISED_AGAINST,
     RETIRED,
     SCHEDULED,
+    USE_TABLE,
     VERIFIED,
 )
 
@@ -95,6 +97,13 @@ class FailedAnswer:
 
 
 @dataclass(frozen=True)
+class InstrumentUse:
+    key: str
+    name: str
+    warning: str | None  # why it could not be used on the day of the reading, in words
+
+
+@dataclass(frozen=True)
 class InspectionDetail:
     row: InspectionRow
     checklist_key: str | None
@@ -114,6 +123,8 @@ class InspectionDetail:
     ]  # the failed answers, in question order; [] when none or not recorded
     #: What the viewer may do now, read with the detail; ``None`` until an entry point fills it.
     actions: list[ActionOffer] | None = None
+    #: The instruments the result names that the viewer may read, in the order given.
+    instruments: list[InstrumentUse] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -365,17 +376,39 @@ def inspection_detail(
     if raw is None:
         return None
     row = _row(raw)
-    # the punch items raised against this inspection, by key (the second statement)
-    punch_visible, punch_extra = confidentiality.not_hidden("p.id", viewer)
-    punch_rows = conn.execute(
+    # the second statement: the punch items raised against this inspection, by key, then the
+    # instruments of its result in the order given
+    punch_visible, punch_extra = confidentiality.not_hidden_each("p.id", viewer)
+    used_visible, used_extra = confidentiality.not_hidden_each("n.id", viewer)
+    linked = conn.execute(
         text(
-            "SELECT p.key AS key FROM cur_links l JOIN cur_core_record p ON p.id = l.from_id "
+            "SELECT 0 AS kind, p.key AS key, p.id AS place, NULL AS name, NULL AS warning "
+            "FROM cur_links l JOIN cur_core_record p ON p.id = l.from_id "
             "WHERE l.to_id = :inspection AND l.relation = :relation "
             "AND l.status <> 'retracted' AND p.voided = :no "
-            f"AND {punch_visible} ORDER BY p.key, p.id"
+            f"AND {punch_visible} UNION ALL "
+            "SELECT 1, n.key, u.id, n.title, u.warning "
+            f"FROM {USE_TABLE} u JOIN cur_core_record n ON n.id = u.instrument_id "
+            f"WHERE u.inspection_id = :inspection AND n.voided = :no AND {used_visible} "
+            "ORDER BY 1, 2, 3"
         ),
-        {**punch_extra, "inspection": row.id, "relation": RAISED_AGAINST, "no": False},
+        {
+            **punch_extra,
+            **used_extra,
+            "inspection": row.id,
+            "relation": RAISED_AGAINST,
+            "no": False,
+        },
     ).mappings()
+    punch_keys: list[str] = []
+    used: list[tuple[str, InstrumentUse]] = []
+    for found in linked:
+        if found["kind"] == 0:
+            punch_keys.append(str(found["key"]))
+            continue
+        why = None if found["warning"] is None else SAID[str(found["warning"])]
+        use = InstrumentUse(key=str(found["key"]), name=str(found["name"]), warning=why)
+        used.append((str(found["place"]), use))
     answers: list[dict[str, Any]] = json.loads(str(raw["answers_json"] or "[]"))
     questions: list[dict[str, Any]] = json.loads(str(raw["questions_json"] or "[]"))
     return InspectionDetail(
@@ -392,7 +425,8 @@ def inspection_detail(
         verified_on=_text(raw["verified_on"]),
         reinspection_of_key=_text(raw["reinspection_of_key"]),
         cancel_reason=_text(raw["cancel_reason"]),
-        punch_keys=[str(p["key"]) for p in punch_rows],
+        punch_keys=punch_keys,
+        instruments=[use for _, use in sorted(used, key=lambda u: int(u[0].rsplit("-", 1)[1]))],
         version=int(raw["version"]),
         failed=_failed(questions, answers),
     )

@@ -38,6 +38,13 @@
               "description": "YYYY-MM-DD.",
               "type": "string"
             },
+            "issue_id": {
+              "description": "The calibration issue raised with the failure; null when none was.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "reason": {
               "description": "Why, at most 300 characters.",
               "type": "string"
@@ -45,6 +52,13 @@
             "record_id": {
               "description": "The instrument.",
               "type": "string"
+            },
+            "severity": {
+              "description": "Severity of that issue.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

@@ -140,7 +140,7 @@ def root_of(conn: Connection, about_id: str) -> str:
     return chain[-1]
 
 
-def _adopted_route(scope: str, issue_type: str) -> tuple[str, RouteDef]:
+def adopted_route(scope: str, issue_type: str) -> tuple[str, RouteDef]:
     """The route ``issue-<type>`` (its highest version) of the one package in force that has it."""
     wanted = f"issue-{issue_type}"
     provider = get_provider()
@@ -217,7 +217,7 @@ def handle_raise_issue(uow: UnitOfWork, cmd: RaiseIssue) -> CommandResult:
     _check_kind(cmd.issue_type, cmd.severity, category)
     _check_due(cmd.due_on)
     _check_owner(uow, cmd.scope, cmd.owner_kind, cmd.owner_ref)
-    package, route = _adopted_route(cmd.scope, cmd.issue_type)
+    package, route = adopted_route(cmd.scope, cmd.issue_type)
     made = create_module_record(
         uow,
         cmd,
