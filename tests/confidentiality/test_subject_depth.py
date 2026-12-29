@@ -712,6 +712,7 @@ UNCLASSED = frozenset(
         "awp.ScopeItem",
         "awp.WBSNode",
         "awp.WeeklyPlan",
+        "completions.System",  # ADR-0090 d9: names no subject, the lowest class
         "channel.Binding",
         "correspondence.ContractClause",
         "correspondence.Party",
