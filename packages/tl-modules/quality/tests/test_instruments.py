@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import typer
 from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 from textual.pilot import Pilot
@@ -598,10 +599,18 @@ def test_the_command_line_takes_only_the_file_named(
         "COLUMNS": "400",
     }
 
+    root = typer.Typer()
+
+    @root.callback()
+    def main_(ctx: typer.Context) -> None:
+        ctx.obj = world.db
+
+    kit_group.add_kit_groups(root, [spec()])
+
     def run(*more: str) -> Any:
         argv = ["quality", "record-calibration", "P123-INST-0001", "--project", "P123"]
         argv += ["--actor", "user:lead", "--calibrated-on", day(world), "--lab", "L"]
-        return CliRunner().invoke(cli_app, [*argv, *more], env=env)
+        return CliRunner().invoke(root, [*argv, *more], env=env)
 
     asked = run()
     assert asked.exit_code != 0 and first in asked.output and "shown.pdf" in asked.output
