@@ -1,7 +1,13 @@
 # P2-QUAL U4b: the calibration block, the impact read, the calibration issue   kind: piece   review: full + security   tier: builder
 
-Base `p2/register` with U4a merged. Branch `p2/register-u4b`, worktree `/home/user/wt/register-u4b`. Read: U4a's spec and report; `handlers/inspection.py`; `handlers/issue.py`; `insp_views.py`; `tl_core/sitetime.py`.
+Base `p2/register-u4a` @2f2d256d7 (U4a, reviewed; merged into `p2/register` meanwhile). Branch `p2/register-u4b`, worktree `/home/user/wt/register-u4b`. Read: U4a's spec and report; `handlers/inspection.py`; `handlers/issue.py`; `insp_views.py`; `tl_core/sitetime.py`.
 **Not touched:** `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, viewer pages of tl-web, `test_web_imports.py`, `co.acme.quality-routes@1.0.0`. No baseline, pin or permission snapshot refreshed. No new command.
+
+## 0. What U4a's review changed (read its "Round 2 rulings" first)
+- A failure is never dated before the newest entry not `replaced`; a certificate is any file of the instrument that no calibration in force uses; `CalibrationEntry.interval_days` exists.
+- Security question 6 below reads: every file taken is of that instrument, available, not superseded, and named by the person.
+- One small fix rides here (U4a F15): a file name of control characters only is stored and said as `unnamed file`, with a test.
+- The quality module's kit verbs carry the register: `tl quality list-issues`, `list-instruments`. The verbs of this piece are `tl insp ...`, as written.
 
 ## 1. Setting
 `schema/settings/platform.yaml`: `quality.calibration.block_mode`, `enum`, choices `[hard, soft]`, default `hard`, scopes `[platform, company, project]`, lockable, `since "0.1.0"`, placed beside `quality.inspections.required_for_iwp`.
