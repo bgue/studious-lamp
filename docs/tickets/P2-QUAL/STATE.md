@@ -78,6 +78,7 @@ Q21 reopening a signed step (a new disposition) leaves later signatures, such as
 Q22 a reading back-dated to before a known failure is recorded without a warning; the impact read lists it. default stays. needs owner raised U4b review
 Q23 may the person who fixed a deficiency confirm its check, when somebody else recorded the check? default yes: the rule is per step. Barring it is an engine change. needs owner raised t7 review
 Q24 may one controller waive both steps of a deficiency, with reasons, and so close it alone? default yes, as for any route. needs owner raised t7 review
+Q25 an inspection step on an issue's route (a company edition; none is shipped) is confirmed by its inspection, also before the fix or for a fix that was redone. Order it too, with a way to inspect again? default yes, as its own piece before such a route is published. needs owner raised SR2a review
 
 ## NEXT
 1. t7, never written: routes `issue-deficiency` and `issue-qsr` (raising either answers "no route is in force"), in `co.acme.quality-routes@1.2.0`; the seed adopts it.

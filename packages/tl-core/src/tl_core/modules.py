@@ -145,7 +145,8 @@ class TravelerSubject:
     #: hides only through the same root; an issue with a class of its own needs a viewer here.
     blockers: Callable[[Connection, Sequence[str]], Mapping[str, Collection[str]]] | None = None
     #: The steps of such a traveler are confirmed and waived in order, signed or not, and a step
-    #: recorded before an earlier one was done again is not confirmed.
+    #: recorded before an earlier one was done again is not confirmed. A step that the verification
+    #: of its inspection confirms follows neither rule.
     ordered: bool = False
 
 

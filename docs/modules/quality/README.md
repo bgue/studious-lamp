@@ -69,6 +69,8 @@ not record it and is not assigned to it. The steps go in order, on every surface
 - A refusal is free of both rules. No offer proposes a confirmation that would be refused.
 - Reopening a signed step leaves the later confirmations standing; a controller reopens those too if they must be redone.
 
+A step with an `inspection` is outside both rules: the verification of its inspection confirms it, also before an earlier step is signed
+or after one was done again. No shipped quality route has such a step; an edition of a company that has one should put it last.
 Travelers of scope items and register items are not ordered this way.
 
 ## Inspections and checklists (P2-INSP slice 1, as built)
