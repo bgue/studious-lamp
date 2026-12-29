@@ -449,12 +449,14 @@ def test_the_command_line_takes_a_key_and_shows_it(
 
 
 def impacted(
-    world: RtWorld, item: str, who: str = "dora", **page: int
+    world: RtWorld, item: str, who: str = "dora", limit: int = 50, offset: int = 0
 ) -> tuple[str | None, str | None, int, list[str]]:
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()
         viewer = cf.viewer_for_actor(conn, f"user:{who}")
-        since, until, total, rows, _ = calibration.impact(conn, SCOPE, item, viewer=viewer, **page)
+        since, until, total, rows, _ = calibration.impact(
+            conn, SCOPE, item, viewer=viewer, limit=limit, offset=offset
+        )
     return since, until, total, [r.key for r in rows]
 
 

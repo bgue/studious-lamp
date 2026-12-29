@@ -58,3 +58,17 @@ An agent that may read an inspection now sees the keys, names and warnings of it
 detail; nothing says whether agents are meant.
 
 Known limit: the forms runner and screens send no instruments.
+
+## Round 1 fixes
+Deviations: `calibration.impact` returns a fifth value, `failures`. `tl insp impact` refuses an agent with the kit's
+text ("this register is not open to agents"); the route keeps its own ("not open to agents").
+F1 the verb refuses an agent. F2 `insp_views.for_caller` on the API, MCP and `tl insp show`; answers the first item
+under Open. F3 `failed_on` / `--failed-on`, `failures`. F4 heading `Readings since calibration`. F5 page row test.
+The "Earlier failures" line lists all days but the newest, whichever day is asked for.
+Open: as ruled, no row means no section, so a newest window with no reading hides the record page's section even
+when an earlier failure has rows; the route and the verb still name those days.
+Gates: `just check` 0; quality 580 passed (sqlite); `gate-pg` quality 1048 passed, 2 failed (the new CLI tests needed
+a session there), then the calibration file 84 passed; API, CLI, TUI and twin walk files 233 passed, 4 xfailed; MCP
+files 39 passed. A later type fix in one test helper: that file 49 passed (sqlite). Demos and `just pins` not rerun.
+Mutants: agent check left out, 3 killed it; `failed_on` ignored, 2; sentinel (always good), 16.
+Would move: the OpenAPI baseline (additive: `failed_on`, `failures`). `openapi.json` is regenerated, baseline is not.
