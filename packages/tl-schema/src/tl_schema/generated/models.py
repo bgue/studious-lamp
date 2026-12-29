@@ -161,6 +161,10 @@ class LinkSource(str, Enum):
     enricher = "enricher"
     import_ = "import"
     mapping = "mapping"
+    module = "module"
+    """
+    A link a module keeps through its own commands.
+    """
 
 
 class LinkRelation(str, Enum):

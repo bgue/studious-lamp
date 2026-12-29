@@ -26,6 +26,7 @@ LinkSource = Literal[
     "enricher",
     "import",
     "mapping",
+    "module",
 ]
 LINK_SOURCES: tuple[LinkSource, ...] = get_args(LinkSource)
 Direction = Literal["out", "in"]

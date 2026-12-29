@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
 from tl_core.ledger import AppendResult, NewEvent
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
@@ -22,10 +23,17 @@ from tl_core.services.workflow import TransitionWorkflow, handle_transition_work
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
-from tl_mod_route.errors import MSG_SCOPE, MSG_UNKNOWN, RouteRuleError
-from tl_mod_route.names import FEED_NONE, STEP_HELD, STEP_RECORDED, TRAVELER
+from tl_mod_route.errors import MSG_EVIDENCE_HIDDEN, MSG_SCOPE, MSG_UNKNOWN, RouteRuleError
+from tl_mod_route.names import (
+    FEED_NONE,
+    STEP_HELD,
+    STEP_RECORDED,
+    SUBMISSION_TABLE,
+    TRAVELER,
+)
 from tl_mod_route.readiness import TravelerRow, load_row
 
+_AUTHOR_SQL = text(f"SELECT author FROM {SUBMISSION_TABLE} WHERE id = :id")
 _VERSION_SQL = text("SELECT version FROM cur_core_record WHERE id = :id")
 _STATUS_SQL = text("SELECT status FROM cur_core_record WHERE id = :id")
 _RECORD_SQL = text("SELECT id, key, title, scope, type, voided FROM cur_core_record WHERE id = :id")
@@ -214,6 +222,18 @@ def doer_set(facts: Sequence[Fact], step_key: str, attempt: int) -> set[str]:
         if fact.proposer is not None:
             doers.add(fact.proposer)
     return doers
+
+
+def sheet_authors(conn: Connection, facts: Sequence[Fact], *, confirming: bool = False) -> set[str]:
+    """The authors of the check sheets ``facts`` name: doers too (ADR-0090 d6). The author of a
+    sheet hidden from the viewer is never read; ``confirming``, such a sheet refuses the act."""
+    authors: set[str] = set()
+    for sheet in {f.submission_id for f in facts if f.submission_id}:
+        if not confidentiality.is_hidden(conn, sheet):
+            authors.add(str(conn.execute(_AUTHOR_SQL, {"id": sheet}).scalar_one_or_none()))
+        elif confirming:
+            raise ForbiddenError(MSG_EVIDENCE_HIDDEN)
+    return authors
 
 
 def same_quantity(first: str | None, other: str | None) -> bool:

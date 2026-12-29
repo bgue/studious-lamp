@@ -59,7 +59,9 @@ person.
 
 ## Issue steps: who may confirm when (P2-QUAL)
 A step of an issue is confirmed by a person who holds `route.step.confirm` (and the step's sign word, when it names one), who did
-not record it and is not assigned to it. The steps go in order, on every surface (the sign, refuse and waive commands of the issue,
+not record it, is not assigned to it and did not write a check sheet the step is evidenced by (ADR-0090 d6; answers Q15). The author
+counts for signing, refusing and waiving, and is offered none of the three. A person does not confirm a step with a check sheet they
+may not read: `this step has evidence you may not read, so you cannot confirm it`. The steps go in order, on every surface (the sign, refuse and waive commands of the issue,
 `ConfirmStep` on its traveler, web, API, accepted proposals):
 
 - A step is confirmed or waived only when every step before it is confirmed or waived:
