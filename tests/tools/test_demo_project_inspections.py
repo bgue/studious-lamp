@@ -27,6 +27,17 @@ TODAY = date(2026, 11, 6)  # world.TODAY: the fixed "today" of the demo project
 DAY = TODAY.isoformat()
 SECTIONS = "core,engineering,awp,constraints,quality"
 SOURCED = "core,engineering,awp,constraints"
+#: The records of the quality routes the section puts in force: the package, the pin of P200 and
+#: the seven forms its steps name.
+ROUTES = 9
+SECTION_TYPES = (
+    "quality.PunchItem",
+    "quality.Inspection",
+    "quality.Checklist",
+    "schemareg.SchemaPackage",
+    "schemareg.Adoption",
+    "forms.Template",
+)
 
 
 @dataclass(frozen=True)
@@ -207,14 +218,14 @@ def test_a_failed_result_has_punch_items_and_an_accept_has_none(runs: dict[str, 
 def raised_by_the_run(run: Run) -> int:
     line = re.search(r"quality: (\d+) records", run.stdout)
     assert line is not None
-    return int(line.group(1)) - (29 + 4 + 18)  # punch items, checklists, inspections
+    return int(line.group(1)) - (29 + 4 + 18 + ROUTES)  # punch items, checklists, inspections
 
 
 def test_the_run_prints_its_record_count(runs: dict[str, Run]) -> None:
     line = re.search(r"quality: (\d+) records", runs["main"].stdout)
     assert line is not None
     # 29 punch items, 4 checklists, 18 inspections and the punch items the inspections raised
-    assert int(line.group(1)) == 29 + 4 + 18 + len(inspection_punch(runs["main"].db))
+    assert int(line.group(1)) == 29 + 4 + 18 + ROUTES + len(inspection_punch(runs["main"].db))
 
 
 def test_two_runs_with_one_seed_give_the_same_keys_and_states(runs: dict[str, Run]) -> None:
@@ -233,7 +244,7 @@ def test_without_quality_the_other_types_do_not_move(runs: dict[str, Run]) -> No
     def per_type(db: Path) -> dict[str, int]:
         found = rows(db, "SELECT type, COUNT(*) AS n FROM cur_core_record GROUP BY type")
         counts_ = {str(r["type"]): int(str(r["n"])) for r in found}
-        for kind in ("quality.PunchItem", "quality.Inspection", "quality.Checklist"):
+        for kind in SECTION_TYPES:
             counts_.pop(kind, None)
         return counts_
 
