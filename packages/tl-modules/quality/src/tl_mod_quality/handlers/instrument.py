@@ -41,9 +41,7 @@ MSG_NO_CORRECTION = "only the last calibration of an active instrument can be co
 MSG_NOTE = "say in a note what the correction changes"
 MSG_ATTACH = "attach the certificate to the instrument first"
 MSG_PASS = "to use {name}, pass certificate {file_id}"
-MSG_OTHER_FILE = (
-    "that file is not a certificate this entry can use; read the instrument again"
-)
+MSG_OTHER_FILE = "that file is not a certificate this entry can use; read the instrument again"
 MSG_VERSION = "to correct a calibration, pass expected_version, the version you read"
 SAID_EARLIER = (
     "No certificate attached since the failed calibration; to use an earlier file, pass its id"
