@@ -17,7 +17,7 @@ Q3a p mrg f d4fb2d00d void, CAR hold, propose_issue
 K6 p mrg f d96ca4737 an offer carries what is shown; reviewed with Q3b
 Q3b p mrg f a602bcbe8 step acts and offers
 SR1 p mrg f c95432dc7 wave review F1 to F9, two rounds
-Q4 p mrg f 937790000 demo, both databases; seed adopts the routes
+Q4 p mrg f 937790000 demo, both databases; seed adopts the routes; rerun on the merge, 9 of 9 on both
 U4a p todo f - spec r10; after K6, Q3b merge
 U4b p todo f - spec r10; after U4a; splits at 600
 
