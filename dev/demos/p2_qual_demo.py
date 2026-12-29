@@ -28,6 +28,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p2_mod3_demo import check, miss, ok  # noqa: E402
 from p2_rt1_demo_b import upload_photo  # noqa: E402
@@ -60,6 +62,13 @@ ACTS = (
 MSG_DOER = "the person who did a step may not confirm it"
 MSG_SIGN = "this step needs a sign-off word you do not hold"
 MSG_LINKED = "this step waits for a linked record to be closed"
+MSG_BEFORE = "the steps before this one are not signed yet: Correction (correct)"
+MSG_BESIDE = "raise it against the issue itself"
+MSG_NEEDS_STEP = (
+    "this change needs the step Client concurrence (client-concurrence): a controller adds it "
+    "first (Reopen step)"
+)
+MSG_AGENT_WRITE = "agents propose record changes through MCP (P0-I6 D4); a human accepts them"
 MSG_CHANGED = "the form changed since it was recorded; refuse the step and have it recorded again"
 ANSWERS: dict[str, dict[str, Any]] = {
     "ncr-disposition": {"disposition": "Repair", "technical_reason": "Weld undercut 2 mm"},
@@ -162,9 +171,9 @@ def sign(world: World, who: str, issue: str, step: str) -> None:
     offer = offers(world, who, issue).get("SignIssueStep")
     check(offer is not None, f"{who} is offered no SignIssueStep for {step}")
     assert offer is not None
-    # the offer carries the step when one can be signed; a plain step done before stays signable,
-    # and then the person names the step from the lines
-    check(offer["carries"].get("step", step) == step, f"the sign offer carries {offer['carries']}")
+    # one step can be signed at a time here: a step that names ``sign`` is offered only when every
+    # step before it is signed or waived (D20), and each step is signed as soon as it is recorded
+    check(offer["carries"].get("step") == step, f"the sign offer carries {offer['carries']}")
     check(any(f"({step})" in line for line in offer["shows"]), f"the sign offer shows no {step}")
     version = int(offer["carries"]["traveler_version"])
     world.api(who).ok("SignIssueStep", issue=issue, step=step, traveler_version=version)
@@ -234,6 +243,13 @@ def publish(world: World) -> str:
         "WHERE r.status = 'Published'"
     )
     check(forms == 7, f"{forms} forms are published, not 7")
+    doc = yaml.safe_load(
+        world.scalar(
+            "SELECT content FROM cur_schemareg_schema_package WHERE package = :n", n=PACKAGE
+        )
+    )
+    routes = sorted(route["id"] for route in doc["routes"])
+    check(routes == ["issue-car", "issue-ncr"], f"the published routes are {routes}")
     return f"{PACKAGE}@1.0.0 published and adopted by P200 with its 2 routes and 7 forms"
 
 
@@ -395,6 +411,9 @@ def correct(world: World) -> str:
 
     record(world, FIRST, ncr, "verify", "ncr-verify")
     ok(f"4. {FIRST} records the verification over the API")
+    refusal(world, SECOND, "SignIssueStep", MSG_BEFORE, issue=ncr, step="verify")
+    ok(f"4. refused: verify is not signed before correct ({MSG_BEFORE})")
+    sign(world, SECOND, ncr, "correct")
     page, press = web_act(world, SECOND, ncr, "SignIssueStep")
     shown = page.text
     for part in ("recorded by Lena Hartmann", "Is the corrected work accepted?: yes"):
@@ -403,17 +422,14 @@ def correct(world: World) -> str:
         shown.index("Is the corrected work accepted?") < shown.rindex("<button>"),
         "the answers do not stand before the button",
     )
+    check("(correct)" not in shown, "the page still shows the signed correction")
+    check(page.hidden.get("step") == "verify", f"the page carries {page.hidden}")
     check("traveler_version" in page.hidden, f"the page carries {page.hidden}")
-    # the correction, a plain step, is done and unsigned: two steps can be signed, so one is named
-    check("(correct)" in shown and "(verify)" in shown, "the page does not show both steps")
-    press(step="verify")
+    press()
     check(step_states(world, ncr)["verify"] == "confirmed", "the verification is not signed")
-    sign(world, SECOND, ncr, "correct")  # a plain step is signed too before the traveler can end
     check(world.issue(ncr)["stage"] == "close", f"the stage is {world.issue(ncr)['stage']}")
-    ok(f"4. {SECOND} reads the form's answers above the button and signs on the web")
-    return (
-        "correction with a photo recorded on the web; verification signed on the web; both signed"
-    )
+    ok(f"4. {SECOND} reads the form's answers above the button and signs verify on the web")
+    return "correction with a photo recorded on the web and signed; verification signed on the web"
 
 
 # --- clause 5 -------------------------------------------------------------------------------------
@@ -428,6 +444,11 @@ def car(world: World) -> str:
         "--about-id", world.key(ncr),
     )  # fmt: skip
     ok(f"5. {world.key(child)} raised against {world.key(ncr)}")
+    refusal(
+        world, FIRST, "RaiseIssue", MSG_BESIDE, issue_type="car", title="Beside",
+        severity="minor", about_id=str(world.issue(ncr)["traveler_id"]),
+    )  # fmt: skip
+    ok(f"5. refused: a CAR raised against the NCR's traveler ({MSG_BESIDE})")
     refusal(world, FIRST, "RecordIssueStep", MSG_LINKED, issue=ncr, step="close")
     offered = offers(world, FIRST, ncr)
     check(not {"RecordIssueStep", "SignIssueStep", "WaiveIssueStep"} & set(offered), str(offered))
@@ -452,6 +473,8 @@ def car(world: World) -> str:
 def second(world: World) -> str:
     title = ("--issue-type", "ncr", "--severity", "minor", "--title", "Paint damage on a support")
     ncr = raise_cli(world, USER, *title)
+    refusal(world, FIRST, "EditIssue", MSG_NEEDS_STEP, issue=ncr, severity="major")
+    ok(f"6. refused: the minor NCR edited to major ({MSG_NEEDS_STEP})")
     record(world, FIRST, ncr, "disposition", "ncr-disposition")
     world.api(SECOND).ok(
         "RefuseIssueStep", issue=ncr, step="disposition", reason="Say what is repaired"
@@ -516,17 +539,13 @@ def register_rows(world: World) -> str:
     every = listed("list", "--all-columns", "--json")
     opened = listed("open", "--all-columns", "--json")
 
-    def shared(rows: list[dict[str, Any]], like: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        names = set(like[0]) if like else set()
-        return [{k: v for k, v in row.items() if k in names} for row in rows]
-
     for name, rows, export in (
         ("list", every, exported()),
         ("open", opened, exported("--list", "open")),
     ):
         check(rows and export, f"{name}: no rows")
-        check(shared(rows, export) == shared(export, rows), f"{name} and its export differ")
-        check([r["key"] for r in rows] == [r["key"] for r in export], f"{name}: other keys")
+        # whole rows: the command line prints the columns alone, as the export does
+        check(rows == export, f"{name} and its export differ")
     all_keys = {r["key"] for r in every}
     want = {world.key(str(r["id"])) for r in world.rows("SELECT id FROM cur_quality_issue")}
     check(all_keys == want, f"the register holds {sorted(all_keys)}, the ledger {sorted(want)}")
@@ -623,13 +642,16 @@ def agent(world: World) -> str:
     ok(f"8. {USER} accepts it: {world.key(str(row['id']))} is Open, raised by {USER}")
     api = agent_api(world)
     events = world.events()
-    said_by_api: set[str] = set()
     for command in ACTS:
         status, got = api.command(command, **act_fields(command, str(row["id"]), "disposition"))
-        check(status == 403, f"the agent's {command}: {status} {got}")
-        said_by_api.add(f"{got.get('error', got.get('code'))}")
+        check(
+            status == 403
+            and got.get("error") == "agent_must_propose"
+            and got.get("message") == MSG_AGENT_WRITE,
+            f"the agent's {command}: {status} {got}",
+        )
     check(world.events() == events, "an agent's step command wrote events")
-    ok(f"8. the five step commands answer the agent 403 ({', '.join(sorted(said_by_api))})")
+    ok("8. the five step commands answer the agent 403 agent_must_propose with its message")
     world.put(proposed=str(row["id"]))
     return "the agent proposed, a person accepted; no tool and no command lets it act on a step"
 
@@ -711,8 +733,8 @@ class Doors:
 
 
 def record_surfaces(doors: Doors, world: World, records: dict[str, str]) -> list[Surface]:
-    """Every read and card of each record, by id and by key, for the read-only person and the
-    agent."""
+    """Every read of each record, by id and by key, for the read-only person and the agent, and
+    ``tl qr label`` for the person. No card is produced: an issue has none."""
     out: list[Surface] = []
     scope = {"scope": SCOPE}
 
@@ -811,7 +833,7 @@ def record_surfaces(doors: Doors, world: World, records: dict[str, str]) -> list
             )
         label_file = str(world.workdir / f"label-{key}.html")
         add(
-            f"tl qr label, the card ({label})",
+            f"tl qr label ({label})",
             READ_ONLY,
             lambda v, out_file=label_file: doors.cli(
                 READ_ONLY, "qr", "label", v, "--project", PROJECT, "-o", out_file, "--force"
@@ -873,6 +895,87 @@ def lists(doors: Doors) -> dict[str, Callable[[], Answer]]:
     return out
 
 
+# What answers a record, before the restriction, as it answers a never-made value, and why. The
+# control of clause 9 is that this table is exact: every other door must tell the records apart and
+# every other list must name one, or the comparison after the restriction would prove nothing.
+ISSUE_LABELS = ("closed NCR", "closed CAR", "open NCR", "open CAR")
+TRAVELER_LABELS = tuple(f"traveler of the {label}" for label in ISSUE_LABELS)
+ALL_LABELS = ISSUE_LABELS + TRAVELER_LABELS
+#: Only the closed NCR has a file (the photo of its correction).
+FILELESS = tuple(label for label in ALL_LABELS if label != "closed NCR")
+NO_ROUTE_VIEW = (403, "route.view is not open to agents")
+NO_REGISTER = (403, "this register is not open to agents")
+NO_ISSUE_TRAVELERS = (200, '"total": 0')  # the traveler log leaves out the travelers of issues
+NO_FILES = (200, "[]")  # a record without files lists none, as a never-made id does
+
+#: door -> (the records it is silent about, the status and text of that answer)
+SILENT_DOORS: dict[str, tuple[tuple[str, ...], tuple[int, str]]] = {
+    f"{READ_ONLY}: GET /records/{{id}}/files": (FILELESS, NO_FILES),
+    f"{AGENT}: GET /records/{{id}}/files": (FILELESS, NO_FILES),
+    f"{READ_ONLY}: GET travelers?subject_key": (ISSUE_LABELS, NO_ISSUE_TRAVELERS),
+    f"{AGENT}: GET travelers?subject_key": (ISSUE_LABELS, NO_ROUTE_VIEW),
+    f"{AGENT}: GET travelers/{{key}}": (TRAVELER_LABELS, NO_ROUTE_VIEW),
+    f"{AGENT}: GET register record": (ISSUE_LABELS, NO_REGISTER),
+    f"{AGENT}: GET /records/{{id}}/activity": (
+        ALL_LABELS,
+        (403, "activity.read is not open to agents"),
+    ),
+}
+#: list -> the status and text of the answer that names no issue
+SILENT_LISTS: dict[str, tuple[int, str]] = {
+    f"{READ_ONLY}: GET travelers": NO_ISSUE_TRAVELERS,
+    "tl traveler ls": (0, "travelers: 0"),
+    f"{AGENT}: GET the register": NO_REGISTER,
+    f"{AGENT}: GET the register, list open": NO_REGISTER,
+    f"{AGENT}: GET the export (csv)": NO_REGISTER,
+    f"{AGENT}: GET the export (jsonl)": NO_REGISTER,
+    f"{AGENT}: GET travelers": NO_ROUTE_VIEW,
+}
+
+
+def check_silent(surfaces: list[Surface]) -> int:
+    """The surfaces that do not tell the records apart are exactly those of ``SILENT_DOORS``, each
+    with the answer named there; how many."""
+    expected: dict[str, tuple[int, str]] = {}
+    for s in surfaces:
+        door, label = re.fullmatch(r"(.*?) \((.*)\)", s.name).groups()  # type: ignore[union-attr]
+        labels, answer = SILENT_DOORS.get(door, ((), (0, "")))
+        if label in labels:
+            expected[s.name] = answer
+    found = {s.name for s in alike(surfaces)}
+    check(
+        not found - set(expected), f"do not tell the records apart: {sorted(found - set(expected))}"
+    )
+    check(not set(expected) - found, f"listed as silent, but tell: {sorted(set(expected) - found)}")
+    for s in surfaces:
+        if s.name in expected:
+            status, body = s.ask(s.hidden)
+            want, text = expected[s.name]
+            check(status == want and text in body, f"{s.name}: {status} {body[:200]}")
+    return len(expected)
+
+
+def check_lists(listing: dict[str, Callable[[], Answer]], named: set[str], before: bool) -> None:
+    """Each list succeeds, or is refused exactly as ``SILENT_LISTS`` says. Before the restriction
+    every other list names an issue; after it none does."""
+    unknown = set(SILENT_LISTS) - set(listing)
+    check(not unknown, f"no such lists: {sorted(unknown)}")
+    for name, ask in listing.items():
+        status, body = ask()
+        ok_status = 0 if name.startswith(("tl ", "MCP ")) else 200
+        want, text = SILENT_LISTS.get(name, (ok_status, ""))
+        check(status == want, f"{name}: status {status}, not {want}: {body[:200]}")
+        if name in SILENT_LISTS:
+            # the empty answers of a log that leaves issues out stay as they were
+            check(text in body, f"{name}: the answer lacks {text!r}: {body[:200]}")
+        found = sorted(v for v in named if v in body)
+        if before and name not in SILENT_LISTS:
+            check(found, f"{name} names no issue before the restriction")
+        else:
+            when = "before" if before else "after"
+            check(not found, f"LEAK {name} {when} the restriction: names {found[:4]}")
+
+
 def step_surfaces(doors: Doors, issue: str) -> list[Surface]:
     out: list[Surface] = []
     for who in (READ_ONLY, SECOND, AGENT):
@@ -914,18 +1017,13 @@ def hidden(world: World) -> str:
 
     events = world.events()
     doors.prime(mcp_calls(surfaces))
-    silent = {s.name for s in alike(surfaces)}
+    quiet = check_silent(surfaces)
+    check_lists(listing, named, before=True)
     ok(
-        f"9. before the restriction {len(surfaces) - len(silent)} of {len(surfaces)} reads and "
-        "cards tell the records apart"
+        f"9. before the restriction {len(surfaces) - quiet} of {len(surfaces)} reads and "
+        f"{len(listing) - len(SILENT_LISTS)} of {len(listing)} lists tell the records apart; the "
+        f"other {quiet} and {len(SILENT_LISTS)} are exactly those listed, each with its answer"
     )
-    by_door: dict[str, list[bool]] = {}
-    for s in surfaces:
-        by_door.setdefault(re.sub(r" \(.*\)$", "", s.name), []).append(s.name in silent)
-    never = sorted(door for door, same in by_door.items() if all(same))
-    print(f"ok 9. (doors that never tell one record apart: {'; '.join(never)})", flush=True)
-    empty = [n for n, ask in listing.items() if not any(v in ask()[1] for v in named)]
-    print(f"ok 9. (lists that never name an issue: {'; '.join(empty) or 'none'})", flush=True)
     # before the restriction only a command that is refused may be asked: the controller's
     # commands could write, so the step commands are asked afterwards alone
     check(world.events() == events, "a read wrote events")
@@ -948,18 +1046,13 @@ def hidden(world: World) -> str:
     leaks = [s.name for s in asked if s.name not in same]
     for name in leaks:
         print(f"LEAK {name}", file=sys.stderr, flush=True)
-    listing = lists(doors)
-    for name, ask in listing.items():
-        status, body = ask()
-        found = sorted(v for v in named if v in body)
-        if found:
-            leaks.append(name)
-            print(f"LEAK {name}: names {found[:4]}", file=sys.stderr, flush=True)
     check(not leaks, f"{len(leaks)} surfaces tell a restricted issue from one never made")
+    listing = lists(doors)
+    check_lists(listing, named, before=False)
     check(world.events() == events, "a compared command wrote events")
     ok(
-        f"9. {len(surfaces)} reads and cards, {len(steps)} step commands: hidden equals "
-        f"never-made; {len(listing)} lists name none of them"
+        f"9. {len(surfaces)} reads, {len(steps)} step commands: hidden equals "
+        f"never-made; {len(listing)} lists succeed or are refused as before and name none of them"
     )
     for s in [s for s in steps if s.who == SECOND]:
         status, body = s.ask(s.hidden)
@@ -981,6 +1074,7 @@ def hidden(world: World) -> str:
         check(failed, f"propose_issue about {value} was accepted")
         refused.append(said.replace(value, "X"))
     check(refused[0] == refused[1], f"propose_issue tells them apart: {refused}")
+    check("no record with that key" in refused[0], f"propose_issue says {refused[0]}")
     check(world.events() == events, "a refused proposal wrote events")
     ok("9. propose_issue answers one text for the restricted drawing and a never-made one")
     for who in (DC, ADMIN):

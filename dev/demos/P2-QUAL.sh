@@ -11,7 +11,7 @@
 #   6  a second NCR: a step refused and reopened; a CAR voided releases it; VoidIssue;
 #   7  register, list `open` and their exports hold the same rows (CLI);
 #   8  an agent proposes, a person accepts; the agent cannot act on a step (MCP);
-#   9  the drawing is restricted: issues, CARs, travelers, cards, history, exports and the five
+#   9  the drawing is restricted: issues, CARs, travelers, the label command, history, exports and the five
 #      step commands answer the read-only person and the agent as never-made ids.
 #
 # Driver: dev/demos/p2_qual_demo.py <mode>. `CLAUSES="1 2"` (a space list, default all) runs only
