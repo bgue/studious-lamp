@@ -1,5 +1,124 @@
 # Increment plan — P2-COMPLETIONS Completions: systems, ITRs as traveler steps, certificates, dossiers
 
+## Re-plan r1 (2026-12-29)
+This section wins over everything below it. The text below is the 2026-12-19 plan, kept for its detail on slice 2.
+ADR-0090 is accepted (2026-12-20) and design questions Q1 to Q18 stand on their defaults. Base: `p2/register` @245cdc7f8.
+### What changed underneath the plan
+| Built since | What it means here |
+|---|---|
+| Traveler subject registry, `applies_to.subtype`, ready blockers, `ordered`, sign words (P2-QUAL) | Certificates and their holds need no route change. A subject may only be declared by the module that owns the type, so engineering declares `engineering.Tag`, not completions. A second declarer is already refused. A traveler's class needs no reader of ours |
+| Module kit (P2-KIT), detail sections (P2-REGISTER T05) | List, record page, export, CLI, API, terminal, web and MCP of a system are one declaration. Progress, holds and certificate are computed tables on the record page |
+| Stored record subject (P2-HSQL) | A new `SUBJECT_LINKS` row no longer costs statement bytes. Headroom printed 18,640 of 20,000. We still add no row |
+| Quality issues | `open_issues` and `itp_compliance` were not built. The punch list is still its own record. No read takes a set of subjects |
+| Attestation (ADR-0090 d6) | Nothing is built. `traveler_version` exists only on quality's own issue acts and does not see changes in other records |
+### Slice 1, the site demo
+A subsystem, its tags, ITRs (construction checks) per tag class recorded and verified, a mechanical completion (MC)
+certificate that cannot be signed until they are all complete and no category-A punch or deficiency is open, then signed.
+The signature is the ordinary confirm of the turnover step, under the sign word `completions.cert.sign`.
+
+Demo `just demo P2-COMPLETIONS`, both databases, project P200:
+1. `co.acme.completions@1.0.0` published and adopted.
+2. System `200` and subsystem `200-01` created; the turnover traveler exists. 13 tags assigned; a tag already in `200-02` is refused.
+3. Generate: one traveler per pump, motor and valve; the vessel is listed with no ITR route; a second run creates nothing.
+4. A technician records two pump ITRs with check sheets and may not confirm them; nor may the author of a check sheet that
+   another person recorded. A lead refuses one and verifies one.
+5. A category-A punch item on `200-01` and a category-A deficiency on a member tag. Recording the walkdown is refused
+   (`this step waits for a linked record to be closed`); the subsystem page lists each thing that holds it.
+6. All ITRs verified, both items closed: walkdown recorded; the recorder and a person without the sign word are refused;
+   the commissioning manager signs.
+7. The subsystem page shows who signed and when; a punch raised afterwards shows under "open now".
+8. An agent proposes `200-02` and its members; it reads the systems register; it has no verify or sign tool.
+The old clauses "hidden" and "report" leave the demo: every slice 1 input is at the lowest class; the report is slice 1b.
+### Old units
+| Old | Verdict | Now |
+|---|---|---|
+| C0 stub | drop | driver is one ticket (T2) after S4 |
+| C1a spine | shrink | S2 (kit record, turnover traveler, words) |
+| C1b membership | shrink | link source and refusal in S1; assign and remove in S3 |
+| C2 section and ITRs | shrink | `GenerateItrs` in S3; the package section, phases and `cur_completions_itr_step` move to slice 2 |
+| T-fix1 to T-fix3 | shrink | one ticket T1; turnover route and walkdown sheet ship in S2 |
+| C3 views, C4b2 certificate, T-tui, T-web, T-surf, T-mcpr | drop | kit declaration plus computed tables (S4) |
+| C4a route attestor | move | slice 1b, before first site use (only the evidence-author rule stays, in S1) |
+| C4b1 holds and attestor | shrink | holds in S4; attestor to slice 1b |
+| P-agents | drop | `propose_tool` and `agent_read` keys in S2 and S3 |
+| t-report | move | slice 1b (ITR log across systems) |
+| t-walk | drop | the kit conformance suite, plus one hold test in S4 |
+| T-gen | drop | the demo driver makes its own system and members on seeded tags |
+| T-drv1, T-drv2 | shrink | T2 |
+| T-done | keep | T3 |
+### Units and waves
+| Id | Kind | What | Needs | Review | Lines (stop) |
+|---|---|---|---|---|---|
+| S1 | piece | link source `module` and its protection; `engineering.Tag` as subject; evidence author may not confirm | base | full | 150 |
+| S2 | piece | module `completions` on the kit: `System`, `CreateSystem` with turnover traveler, words, package and walkdown sheet | base | full | 350 |
+| T1 | ticket | ITR routes (construction checks) and check sheets for pump, motor, valve in the package file | S2 | lite | 0 (data) |
+| S3 | piece | `AssignMembers`, `RemoveMembers`, `GenerateItrs` | S1, S2, T1 | full | 250 |
+| S4 | piece | MC holds (ready blocker), `open_category_a`, the three tables on the subsystem page | S3 | full | 280 |
+| T2 | ticket | demo script and driver, both databases | S4 | full | 0 (tests) |
+| T3 | ticket | runbook, module page, reference page, `AGENTS.md` row, DEFERRED rows | T2 | lite | 0 |
+
+Waves: W1 S1 and S2 side by side. W2 T1, then S3. W3 S4. W4 T2, T3, one security review, full gate. Four pieces,
+three tickets, about five rounds. At most 3 heavy agents and 2 heavy test runs. Specs of W1: `S1-core-seams.md`,
+`S2-module-spine.md`. No unit touches the model or drawing viewers, or needs register S7 (earned credit) or P2-RT2A.
+**S3.** `AssignMembers(system, tags)` takes tag keys as text (so every surface has a form), writes one `belongs_to` link
+per tag with source `module`, refuses the whole act for an unknown or hidden tag (the missing-record text), for a system
+that is not a subsystem (`only a subsystem takes tags`) and for a tag already in one (`{tag} is already in subsystem
+{key}`; a hand-made link in the way: `{tag} already has a link to this subsystem; retract it first`). `RemoveMembers`
+retracts through the module door. `GenerateItrs` follows `techreg` `handlers/travelers.py`: needs the route create word,
+picks the highest version of the adopted route whose `applies_to` is the tag's class, skips tags with a live traveler or
+no route, at most 30 travelers a run (the database lock), a second run finishes the rest.
+**S4.** Blocker on `completions.System`: holds `mc` when there is no member; when a member whose class has an adopted ITR
+route has no Complete traveler; when no member at all has one; or when a category-A punch item (state Open or Cleared,
+raised from the system or a member) or a category-A deficiency (Open, rooted at the system or a member) exists. All reads
+go through the class filter at the lowest viewer: a traveler that is filtered out counts as not complete. `open_category_a`
+lives in quality `views.py`, joins the member links (no id list) and takes a viewer. Tables on the record page: Tags
+(tag, class, steps confirmed of all), Before mechanical completion (check, ok or blocked, count), Certificate (recorded
+by, signed by, date, open now). Note: a restricted member could be dropped by the filter and not hold; slice 1 cannot
+have one (tags only). Register items as members must revisit this before they are accepted. The Certificate table also says `changed since
+signing`, with the tags added or removed after the signature (Q7), as slice 1 keeps no frozen count: the signature must never seem to
+cover a tag it did not. A waiver of `mc` meets the same holds and needs the sign word; a test proves it.
+### Later
+**1b, before first site use:** the attestation of ADR-0090 d6, built inside completions plus one route field: preview with
+counts and hash, refusal when it moved, stored counts, and a refusal of a bare confirm of a System sign step. And
+`tl report completions` (one row per ITR step). **Slice 2:** package section and phases, B and C steps, RFC, RFSU,
+handover, client acceptance, edit, void, dossier and export, burn-down, refusal of direct route create and void on a
+system, register items as members. B and C steps on travelers already made need `ReconfigureTraveler`, which is not built.
+### ADR-0090 amendment lines, proposed, not applied
+ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains them.
+- d2: "`engineering.Tag` is declared as a traveler subject by engineering, its owner; a module declares only its own
+  types. No class reader is declared: a type with no source reads as internal."
+- d4: "No generic link command (accept, decline, re-pin, verify, flag, retract) acts on a link with source `module`."
+- d3, d5: "Slice 1 has no `completions` package section: ITR routes hold construction checks only and MC waits for every
+  such traveler to be Complete. Phases arrive with the second certificate."
+- d6: "Slice 1 signs through `ConfirmStep` under the ready blocker, without attestation. The attestation is built before
+  first site use. Evidence a confirmer cannot read refuses the confirm; a hidden check sheet refuses a waiver too."
+- d2 (route format, S1): "`applies_to.subtype` of an `engineering.Tag` route is a tag class code; other types keep the lower
+  case code. A replaced or deleted tag takes no traveler."
+- d8: "Completions reads open category-A punch items and deficiencies through `open_category_a`; `open_issues` is not
+  needed for it."
+- d10: "Direct route create and void of a system's traveler are refused from slice 2."
+### Owner gates (all PENDING; no agent approves one)
+| Gate | Item | At |
+|---|---|---|
+| G1 | core link source `module` and the link refusal (schema, core); the confirm rule for evidence authors | S1 merge |
+| G2 | schema `completions`, record type, three access words, module access files, new package, agent proposal tools | S2 merge |
+| G3 | words of the screens and refusals; baselines (`just compat-update`, openapi) are the owner's | S3, S4 merges |
+| G4 | the ADR lines above | with G1 |
+| G5 | security review of the wave; `AGENTS.md` row | W4 |
+### New owner questions (the build proceeds on the default; Q1 to Q18 stay)
+| # | Plain question | Default |
+|---|---|---|
+| Q19 | May the first demo sign a certificate without keeping a frozen count of what it covered, if that is added before real site use? | yes |
+| Q20 | May the first ITR sheets cover construction checks only, with pre-commissioning and commissioning added later? | yes |
+| Q21 | Should a tag's membership of a subsystem be removable only through completions, never by the general "remove link" button? | yes |
+| Q22 | May a tag whose class has no ITR (for example a vessel) be in a subsystem without holding its certificate? | yes, and it is listed |
+### Found in built code (not fixed here)
+1. `tl_mod_quality/traveler_subject.py` `_blockers` reads issue rows with no viewer filter, against the class-filter rule
+   of `AGENTS.md`; its docstring argues it is safe. For the wave reviewer and the owner (register Q23 is the same kind).
+2. `tl_mod_route/errors.py` `MSG_LINKED` says "a linked record"; for any other kind of hold the words mislead.
+3. Route `handlers/confirm.py` does not count the author of an evidence form as a doer (accepted in ADR-0090 d6; S1).
+4. The text below says ADR-0090 is proposed and U0 is unbuilt; both are out of date.
+
 Status: planning (2026-12-19), not started; plan check answered (below). Process: `docs/build-spec/process-v3.md`
 (demo first, units not tickets, stack do not wait, confidentiality test runs deferred).
 Supervisor session: none yet; the orchestrator dispatches units from this plan.
