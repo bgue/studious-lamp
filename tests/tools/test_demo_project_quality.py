@@ -29,8 +29,8 @@ TODAY = "2026-11-06"
 SOURCED = "core,engineering,awp,constraints"
 NO_SOURCES_NOTE = "quality: no restricted correspondence sources"
 #: The records of the quality routes the section puts in force: the package, the pin of P200 and
-#: the seven forms its steps name.
-ROUTES = 9
+#: the twelve forms its steps name.
+ROUTES = 14
 SECTION_TYPES = (
     "quality.PunchItem",
     "quality.Inspection",
@@ -214,7 +214,7 @@ def test_without_quality_the_other_types_do_not_move(runs: dict[str, Run]) -> No
 
 def test_the_note_is_printed_when_there_is_no_correspondence(runs: dict[str, Run]) -> None:
     assert NO_SOURCES_NOTE in runs["main"].stdout
-    assert "quality: 66 records" in runs["main"].stdout  # 29 + 4 + 18, 6 raised, ROUTES
+    assert "quality: 71 records" in runs["main"].stdout  # 29 + 4 + 18, 6 raised, ROUTES
 
 
 def test_restricted_sources_come_from_the_correspondence_section(runs: dict[str, Run]) -> None:
@@ -251,12 +251,12 @@ def test_the_quality_routes_are_in_force_so_that_an_issue_can_be_raised(
         "SELECT project, semver FROM cur_schemareg_adoption "
         "WHERE package = 'co.acme.quality-routes'",
     )
-    assert pinned == [{"project": "P200", "semver": "1.0.0"}]
+    assert pinned == [{"project": "P200", "semver": "1.2.0"}]
     acted = rows(
         db,
         "SELECT e.event_type AS kind, e.actor AS actor FROM events e "
         "JOIN cur_core_record r ON r.id = e.stream_id "
-        "WHERE r.key = 'co.acme.quality-routes@1.0.0' AND e.event_type IN "
+        "WHERE r.key = 'co.acme.quality-routes@1.2.0' AND e.event_type IN "
         "('SchemaPackage.Drafted', 'SchemaPackage.Approved', 'SchemaPackage.Published')",
     )
     assert {str(a["kind"]).split(".")[1]: a["actor"] for a in acted} == {
