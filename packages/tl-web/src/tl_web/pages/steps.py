@@ -27,7 +27,7 @@ from tl_core.files.photo_attach import UploadMissing, evidence_hooks
 from tl_web import csrf
 from tl_web.app import PROJECT_ID, render
 from tl_web.create import MAX_UPLOADS, REFUSAL_STATUS, UNAVAILABLE, UPLOAD_ID
-from tl_web.pages.travelers import evidence_options
+from tl_web.pages.travelers import evidence_options, takes_only_its_own
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, status_fragment, web_router
 
@@ -89,8 +89,8 @@ def _record(
         if submission:  # resolved through the list this reader was offered, and nothing else
             about = {detail.row.id, detail.row.subject_id}
             subject = client.get_record_by_id(detail.row.subject_id)
-            system = subject is not None and subject["type"] == "completions.System"
-            offered = evidence_options(client, project, need.form, need.version, about, only=system)
+            only = takes_only_its_own(subject)
+            offered = evidence_options(client, project, need.form, need.version, about, only=only)
             if submission not in {value for value, _ in offered}:
                 return status_fragment(request, MSG_EVIDENCE, 422)
             submission_id = client.get_form_submission(project, submission).row.id

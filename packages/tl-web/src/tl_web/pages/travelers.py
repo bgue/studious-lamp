@@ -77,6 +77,12 @@ def _my_assignment(mine: list[AssignmentDetail], key: str, step_key: str) -> str
     return None
 
 
+def takes_only_its_own(subject: dict[str, Any] | None) -> bool:
+    """Whether the sheets of a step are those about the traveler or its subject and no others, as
+    the record command asks of these subjects."""
+    return subject is not None and subject["type"] in ("completions.System", "engineering.Tag")
+
+
 def evidence_options(
     client: WebReadClient,
     project: str,
@@ -153,7 +159,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     subject = client.get_record_by_id(row.subject_id)
     issue = subject is not None and subject["type"] == "quality.Issue"  # no assignment of one
     about = {row.id, row.subject_id}
-    system = subject is not None and subject["type"] == "completions.System"
+    only = takes_only_its_own(subject)
     read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
     steps = []
     for step in detail.steps:
@@ -164,7 +170,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
             if need is not None:
                 wanted = (need.form, need.version)
                 if wanted not in read:
-                    read[wanted] = evidence_options(client, project, *wanted, about, only=system)
+                    read[wanted] = evidence_options(client, project, *wanted, about, only=only)
                 shown["submissions"] = read[wanted]
         steps.append(shown)
     offered = row.state in OPEN_STATES and not issue

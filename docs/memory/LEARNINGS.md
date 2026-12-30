@@ -543,3 +543,7 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-COMPLETIONS-O1** · 2026-12-30 · tags: security, tests, git
   `snapshot_report.html` (written at the root by every terminal picture test) lists the whole environment of the run, so a committed copy publishes account details. It is untracked and ignored now: never `git add -f` it. The scan of new commits alone missed it; also `git grep` the tip of the branch before a push. Supersedes the older "restore it" advice.
   Evidence: commit 306100ba9. Status: active
+
+- **L-P2-COMPLETIONS-1** · 2026-12-30 · tags: security, tests
+  A check of a cited document must ask what happened to it since it was cited, not only what it is now. A check sheet read as Submitted passed although it had been returned and sent again about another tag. Compare the ledger order of the citation with the later events of the document, and test "changed and good again" beside "ended".
+  Evidence: wave review F4b and N1; `test_a_sheet_sent_again_after_the_record_is_not_confirmed`. Status: active

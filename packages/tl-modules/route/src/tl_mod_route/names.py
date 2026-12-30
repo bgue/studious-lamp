@@ -27,6 +27,8 @@ INTERNAL: Final = "internal"
 ISSUE: Final = "quality.Issue"
 #: Another subject whose traveler only its own command makes and voids (ADR-0090 d10).
 SYSTEM: Final = "completions.System"
+#: With ``SYSTEM``, a subject whose check sheets are about it or its traveler, no other record.
+TAG: Final = "engineering.Tag"
 
 TRAVELER_WORKFLOW: Final = "route.traveler"
 
@@ -99,6 +101,8 @@ SCOPE_ITEM: Final = "awp.ScopeItem"
 SCOPE_ITEM_TABLE: Final = "cur_awp_scope_item"
 SUBMISSION_TABLE: Final = "cur_forms_submission"
 TEMPLATE_TABLE: Final = "cur_forms_template"
+#: The states of a check sheet that stands: not a draft, not returned (the forms module's names).
+SHEET_STANDS: Final = ("Submitted", "Accepted")
 SUBMISSION: Final = "forms.Submission"
 STOCK_LOT: Final = "materials.StockLot"
 IWP: Final = "awp.IWP"

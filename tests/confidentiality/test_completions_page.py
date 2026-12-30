@@ -36,6 +36,7 @@ from tl_mod_completions.testing import PACKAGE_FILE, STANDARDS
 from tl_mod_engineering.document import load_standards_file
 from tl_mod_engineering.handlers.tags import CreateTag, handle_create_tag
 from tl_mod_engineering.loader import load_standards
+from tl_mod_route.errors import MSG_LINKED, RouteStateError
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -363,3 +364,109 @@ def test_no_lower_reader_finds_a_restricted_member(world: World, doors: Doors) -
             status, page = doors.web(who, path)
             assert status == 200 and SUB in page, (who, path)
             assert "Before mechanical completion" not in page and IN_HELD not in page, (who, path)
+
+
+def test_a_restricted_subsystem_holds_its_own_traveler_for_a_cleared_reader(
+    world: World, doors: Doors, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lists answer a reader who reads it, its certificate step waits and is not confirmed; a
+    reader without clearance finds nothing of it (P2-COMPLETIONS-S6)."""
+    parent = str(world.scalar("SELECT id FROM cur_core_record WHERE key = '200'"))
+    made = world.call(
+        "CreateSystem", kind="subsystem", key="200-07", title="Zebra pumps", parent_id=parent
+    )
+    sub = str(made.stream_id)
+    tag = CreateTag(
+        actor=f"user:{LEAD}", source="test", scope=SCOPE, number="47-P-0007", class_code="Pump"
+    )
+    with open_uow(world.db) as uow:
+        pump_id = str(handle_create_tag(uow, tag).stream_id)
+        uow.conn().execute(text("INSERT INTO t_tag_class VALUES (:i, 'internal')"), {"i": pump_id})
+    world.call("AssignMembers", system=sub, tags="47-P-0007")
+    world.call("GenerateItrs", system=sub)
+    pump = world.traveler_of(pump_id)
+    for step in ("a-install", "a-align"):
+        world.call("WaiveStep", traveler_id=pump, step_key=step, attempt=1, reason="n/a")
+    mc = world.traveler_of(sub)
+    for module in ("route", "completions", "assign"):
+        world._grant("dora", module, "superuser")  # pyright: ignore[reportPrivateUsage]
+    line = {"kind": "step", "traveler_id": mc, "step_key": "mc"}
+    offered = world.call(
+        "OfferAssignment",
+        assignee_id="user:dora",
+        window_start="2026-12-02",
+        window_end="2027-01-30",
+        lines=[line],
+    )
+    world.call("AcceptAssignment", who="dora", assignment_id=offered.stream_id)
+    sheet = Forms(world.db).call(
+        WORKER,
+        "SubmitForm",
+        template_id=str(
+            world.scalar("SELECT id FROM cur_forms_template WHERE form_code = 'mc-walkdown'")
+        ),
+        subject_id=mc,
+        answers=[answer("boundary_checked", "yes")],
+    )
+    done = world.call(
+        "RecordStep",
+        who=WORKER,
+        traveler_id=mc,
+        step_key="mc",
+        evidence={"submission_id": str(sheet.stream_id)},
+    )
+    key = "SELECT key FROM cur_core_record WHERE id = :i"
+    mc_key = str(world.scalar(key, i=mc))
+    assignment_key = str(world.scalar(key, i=offered.stream_id))
+    with open_uow(world.db) as uow:
+        conn = uow.conn()
+        conn.execute(text("CREATE TABLE t_sys_class (id TEXT PRIMARY KEY, cls TEXT NOT NULL)"))
+        conn.execute(
+            text(
+                "INSERT INTO t_sys_class SELECT id, CASE WHEN id = :i THEN 'restricted' "
+                "ELSE 'internal' END FROM cur_completions_system"
+            ),
+            {"i": sub},
+        )
+    sources = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
+    source = ConfidentialSource(
+        record_types=frozenset({"completions.System"}),
+        table="t_sys_class",
+        id_column="id",
+        class_column="cls",
+    )
+    monkeypatch.setattr(cf, "confidential_sources", lambda: [*sources(), source])
+
+    paths = (
+        "travelers",
+        f"travelers/{mc_key}",
+        f"assignments/{assignment_key}",
+        "my-work",
+    )
+    with TestClient(doors.app, raise_server_exceptions=False) as client:
+        for who in (*LOW, *CLEARED):
+            headers = {"Authorization": f"Bearer {doors.tokens[who]}"}
+            for path in paths:
+                found = client.get(f"/projects/P123/{path}", headers=headers)
+                if who in CLEARED:
+                    assert found.status_code == 200, (who, path, found.text)
+                else:
+                    assert found.status_code < 500, (who, path, found.text)
+                    assert "200-07" not in found.text and sub not in found.text, (who, path)
+                    if path in ("travelers", "my-work"):
+                        assert mc_key not in found.text, (who, path)
+        headers = {"Authorization": f"Bearer {doors.tokens['user:dora']}"}
+        shown = client.get(f"/projects/P123/travelers/{mc_key}", headers=headers).json()
+    assert [s["state"] for s in shown["steps"]] == ["done"]
+    events = world.scalar("SELECT count(*) FROM events")
+    with pytest.raises(RouteStateError) as caught:
+        world.call(
+            "ConfirmStep",
+            who="dora",
+            traveler_id=mc,
+            step_key="mc",
+            attempt=1,
+            seen_fact_event_ids=[str(done.events[0].event_id)],
+        )
+    assert str(caught.value) == MSG_LINKED
+    assert world.scalar("SELECT count(*) FROM events") == events
