@@ -71,3 +71,8 @@ traveler.
 A system names no subject and is at the lowest class (ADR-0090 decision 9): no confidentiality source
 and no subject link. A tag the viewer may not read answers as a number that does not exist, and is in no
 member list, plan, refusal or count.
+
+## Known limits (slice 1)
+A signed certificate cannot be withdrawn and keeps no frozen count. ITR routes hold construction checks only. The sample
+package has ITRs for pumps, motors and valves; a tag of another class does not hold the certificate. How to work with
+these limits: [runbook](../../runbooks/completions.md). Names and texts: [reference](../../reference/completions.md).
