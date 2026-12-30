@@ -10,10 +10,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import completions_world
 import pytest
 import test_holds
+from completions_world import CompletionsWorld
 from fastapi.testclient import TestClient
-from test_holds import Plant, changed_packages
+from test_holds import Plant, changed_packages, planted
 from textual.pilot import Pilot
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -211,6 +213,8 @@ def test_the_signature_and_the_tags_changed_since_it(plant: Plant) -> None:
     plant.add("47-V-0003", "Vessel")
     remove(plant, "47-V-0001")
     assert certificate(plant)["Changed since signing"] == "added: 47-V-0003; removed: 47-V-0001"
+    tag = plant.world.tag("47-V-0004", "Vessel")
+    plant.world.manual_link(tag, plant.sub)  # not a member
     put_back(plant, "47-V-0001")
     remove(plant, "47-V-0003")  # in and out after the signature: not named
     assert certificate(plant)["Changed since signing"] == "added: 47-V-0001; removed: 47-V-0001"
@@ -236,6 +240,51 @@ def test_a_waived_step_says_who_waived_it(plant: Plant) -> None:
     found = certificate(plant)
     assert found["Waived by"] == "Con" and "Signed by" not in found
     assert found["Recorded by"] == "" and found["Signed on"]
+
+
+def test_a_step_opened_again_after_its_signature_shows_none(
+    bare: CompletionsWorld, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A turnover route with a second signed step, so the traveler stays open after the first."""
+    signed = "        sign: completions.cert.sign\n"
+    content = completions_world.PACKAGE_FILE.read_text(encoding="utf-8")
+    assert content.count(signed) == 1
+    second = (
+        "      - key: rfc\n        name: Ready for commissioning\n        instruction: Sign it.\n"
+        "        after: [mc]\n"
+    )
+    file = tmp_path / "two-steps.yaml"
+    file.write_text(content.replace(signed, signed + second + signed), encoding="utf-8")
+    monkeypatch.setattr(completions_world, "PACKAGE_FILE", file)
+    bare.publish()
+    plant = planted(bare)
+
+    def shown() -> dict[str, dict[str, str]]:
+        found: dict[str, dict[str, str]] = {}
+        for step, fact, value in page(plant)["certificate"].rows:
+            found.setdefault(step, {})[fact] = value
+        return found
+
+    none = {**EMPTY_SIGNATURE, "Open now": "0"}
+    mc, rfc = "Mechanical completion", "Ready for commissioning"
+    sign(plant)
+    assert shown()[mc]["Signed by"] == "Con2" and shown()[rfc] == none
+    bare.call("con", "AddStep", traveler_id=plant.mc, step_key="mc", cause_ref=plant.pump)
+    assert shown() == {mc: none, rfc: none}
+    plant.record()
+    assert shown() == {mc: none, rfc: none}
+    plant.confirm(attempt=2)
+    assert shown()[mc]["Signed by"] == "Con2"
+
+
+def test_a_name_with_a_line_break_does_not_break_the_page(plant: Plant) -> None:
+    sign(plant)
+    for who in ("rob", "con2"):
+        plant.sql(
+            "UPDATE cur_account SET display_name = :n WHERE username = :u", n="A\u2028B", u=who
+        )
+    found = certificate(plant)
+    assert (found["Recorded by"], found["Signed by"]) == ("A B", "A B")
 
 
 def test_the_statements_do_not_grow_with_the_members(plant: Plant) -> None:

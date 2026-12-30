@@ -59,7 +59,7 @@ is left out. MCP returns none.
 |---|---|
 | Tags | The first 200 members the reader sees, by number: class, ITR steps confirmed or waived, status |
 | Before mechanical completion | The checks above as `ok` or `blocked`, with a count and the first 20 keys. The same for every reader |
-| Certificate | Per signed step: recorded by, signed or waived by and on, the tags put in and taken out since (ledger order, as the reader sees them), and the category A items open now. A later attempt that is not signed yet leaves the last signature shown |
+| Certificate | Per signed step: recorded by, signed or waived by and on, the tags put in and taken out since (ledger order, as the reader sees them), and the category A items open now. A step opened again after its signature shows no signature until it is signed again |
 
 On a turnover step the web evidence list holds only the check sheets about the subsystem or its
 traveler.

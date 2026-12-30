@@ -12,7 +12,7 @@ completion certificate of a subsystem.
 | Q29 | **Yes:** generating ITRs needs the right to create travelers as well as the right to edit systems (stricter). No: the right to edit systems would be enough. |
 | Q30 | **Yes:** someone who may edit systems can put any tag into a subsystem and take it out with no engineering right, and taking a tag out before signing removes what it held. No: these acts also need an engineering right. |
 | Q33 | **Yes:** if something the lowest reader may not read holds the certificate, the page says it is blocked and shows no numbers, so a reader learns that something hidden exists; such a subsystem can then be signed by nobody. No: the hold or the message must change. Cannot happen today. |
-| Q34 | **Yes:** everyone who may view systems sees tag numbers, ITR step counts, keys of open category A items and the signer's name, without quality or engineering rights; no titles or texts. No: parts of the page are hidden from readers without those rights. |
+| Q34 | **Yes:** everyone who may view systems sees tag numbers, ITR step counts, keys of open category A items and the names of who recorded and who signed, without quality or engineering rights; no titles or texts. No: parts of the page are hidden from readers without those rights. |
 
 ## Decide before first site use
 | # | Default, and what "no" changes |

@@ -49,8 +49,11 @@ Changing only `use_viewer(_LOWEST)` in `holds._assess` survives: `open_category_
 the lowest viewer, and its `complete` flag alone gives the same `readable`. S4a code, left as it is.
 
 ## Open questions
-- A later attempt that is not signed yet leaves the last signature on the certificate (the spec's
-  "newest event of the step"). Should it show as superseded instead?
 - The evidence list is cut to the subsystem after the forms read of 500 rows. With more sheets of
   one form in a project, a sheet of the subsystem could be past the cut and be refused. Not changed.
 - Q34 stays open; the default is built.
+
+## Review round 1 (fixed by the orchestrator)
+- F1 MD: a signature counts only while the step is confirmed or waived at the attempt that was signed (ADR-0090 d5).
+- F2 LO: the names of people are made plain. F3 LO: a manual link is not a member change (test).
+- `test_page.py` 38 passed on SQLite and Postgres; each new test fails without its guard (4 of 4).
