@@ -90,7 +90,8 @@ handover, client acceptance, edit, void, dossier and export, burn-down, register
 ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains them.
 - d2: "`engineering.Tag` is declared as a traveler subject by engineering, its owner; a module declares only its own
   types. No class reader is declared: a type with no source reads as internal."
-- d4: "No generic link command (accept, decline, re-pin, verify, flag, retract) acts on a link with source `module`."
+- d4: "No generic link command (accept, decline, re-pin, verify, flag, retract) acts on a link with source `module`; the
+  administrator's repair commands (`AdminFlagLink`, `AdminRetractLink`) do, with a reason."
 - d3, d5: "Slice 1 has no `completions` package section: ITR routes hold construction checks only and MC waits for every
   such traveler to be Complete. Phases arrive with the second certificate."
 - d6: "Slice 1 signs through `ConfirmStep` under the ready blocker, without attestation. The attestation is built before

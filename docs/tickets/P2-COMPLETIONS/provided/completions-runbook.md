@@ -59,11 +59,13 @@ completion" on the subsystem page says which.
 | An ITR step is not verified, or ITRs were not generated | Steps 3 and 4 |
 | A tag was replaced or deleted | It holds until a person removes it: `tl completions remove-members`; then assign the new tag |
 | A tag has no class | Give the tag its class in engineering, or remove it. A class that has no ITR does not hold |
-| An open category A punch item or deficiency | Close or void it. An item counts when it was raised from the subsystem or from a tag in it (or from a failed inspection of one of their travelers) |
+| An open category A punch item or deficiency | Close or void it; only a controller may move it to another category. An item counts when it was raised from the subsystem or from a tag in it (or from a failed inspection of one of their travelers) |
 | The walkdown answers "no" to the boundary question | A new walkdown is recorded, or the step is refused and recorded again. "n/a" signs; only "no" holds |
 | The page shows `blocked` and `n/a` everywhere | Something the lowest reader may not read holds it, or a schema package cannot be read; tell an admin |
 
 ## Limits to know before you sign
+- A check sheet that is voided or returned after its ITR step was verified does not reopen the ITR. Look at the sheets before signing.
+- A certificate step can be waived only after a walkdown is recorded.
 - An item that only has the system's name typed in its "system" field does not count. Raise it from the subsystem or a tag.
 - Removing a tag drops its open category A items from the check, items raised on a replaced tag's old number included.
 - A tag's finished ITRs stop counting for good if its class changes, its class's ITR route leaves the packages in force,

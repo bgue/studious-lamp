@@ -13,6 +13,8 @@ completion certificate of a subsystem.
 | Q30 | **Yes:** someone who may edit systems can put any tag into a subsystem and take it out with no engineering right, and taking a tag out before signing removes what it held. No: these acts also need an engineering right. |
 | Q33 | **Yes:** if something the lowest reader may not read holds the certificate, the page says it is blocked and shows no numbers, so a reader learns that something hidden exists; such a subsystem can then be signed by nobody. No: the hold or the message must change. Cannot happen today. |
 | Q34 | **Yes:** everyone who may view systems sees tag numbers, ITR step counts, keys of open category A items and the names of who recorded and who signed, without quality or engineering rights; no titles or texts. No: parts of the page are hidden from readers without those rights. |
+| Q39 | **Yes:** a person who waived a tag's ITR step may also sign the certificate, as long as someone else did the walkdown. A certificate step is never waived before a walkdown is recorded. No: whoever waived a member's ITR may not sign. |
+| Q40 | **Yes:** only a controller may take a punch item or deficiency out of category A, because that ends its hold on the certificate; the raiser and the assignee cannot. No: anyone who may edit the item can, as before. |
 
 ## Decide before first site use
 | # | Default, and what "no" changes |
@@ -24,12 +26,13 @@ completion certificate of a subsystem.
 | Q32 | **Yes, accept for the demo:** a signed certificate cannot be withdrawn or reopened, so a wrong signature stays; withdrawal is built before site use. No: it is built now. |
 | Q35 | **Yes:** an ITR that a second person verified counts as complete even if its sheet has a "no" answer. No: any "no" would hold the certificate. |
 | Q38 | **Yes, accept for the demo:** if a finished tag's class or ITR route changes, it holds for good and the only way out is to remove the tag, which also drops its open items; a way to redo the ITRs comes before site use. No: it is built now. |
+| Q41 | **Yes, accept for the demo:** when an ITR's check sheet is voided or returned after a second person verified it, the ITR still counts. The hold comes before site use, together with the way to redo ITRs (Q38), as without that way the tag could never be finished. No: it holds now. |
 
 ## Accept for the demo (already built this way)
 | # | Default, and what "no" changes |
 |---|---|
-| Q21 | **Yes:** a tag leaves a subsystem only through completions, never with the general "remove link" button. No: the general button would also remove members. |
-| Q22 | **Yes:** a tag whose class has no ITR may be in a subsystem without holding it, and is listed. No: it would hold until a sheet exists. |
+| Q21 | **Yes:** a tag leaves a subsystem only through completions, never with the general "remove link" button. One exception: an administrator's repair command can end any link, with a reason, and it is in the history. No: say which side is wrong; either the general button also removes members, or the repair command refuses them. |
+| Q22 | **Yes:** a tag whose class has no ITR may be in a subsystem without holding it, and is listed. A tag whose ITRs are not made yet can so stop holding when someone gives it such a class. No: it would hold until a sheet exists. |
 | Q23 | **Yes:** the proposed additions to the design record (ADR-0090, in the plan README) are accepted, so the record matches what is built. No: say which line is wrong; code may change with it. |
 | Q25 | **Yes:** a replaced or deleted tag holds the certificate until a person removes it. No: it would drop out by itself. |
 | Q31 | **Yes:** a walkdown that answers "no" to the boundary question cannot be signed until a new one is recorded ("n/a" can be signed). No: the signer decides, as before. |
