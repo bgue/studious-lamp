@@ -1,18 +1,19 @@
-# P2-COMPLETIONS STATE  r=3 base=7ad10cb9b C=C0 ck=0 gate=n/a wt=/home/user/wt/comp-plan
-r3 (2026-12-30): plan only; no suite and no `just check` run (ck=0 as before). README "Re-plan r1" wins over its rest.
-This branch was cut at e30c816ee; the S3 fixes 7ad10cb9b were read, not merged.
+# P2-COMPLETIONS STATE  r=4 base=8722c84ce C=C2 ck=0 gate=n/a wt=/home/user/wt/comp-plan
+r4 (2026-12-30): plan only; no suite and no `just check` run. README "Re-plan r1" wins over its rest.
+This branch is at `p2/register` 8722c84ce (S1, S2, S3, S4a, S5, T1, T2 merged) plus this plan commit.
 Pieces are `p2/register-comp-*`, merged one by one into `p2/register`; no own integration branch.
 ## BOARD
 S1 p mrg f 75731267d link source, tag subject, evidence author
 S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
 T1 t mrg l 73196124e ITR routes and sheets
-S3 p mrg f 7ad10cb9b membership and ITRs
-S4a p mrg f 3830404a1 holds and open category A
-S4b p disp f - tables, offers, evidence list; after S4a
-S5 p mrg f 69deb20f3 two agent proposal tools
-T2 t mrg f 0ee9d4680 demo clauses 1-4
-T4 t todo f - demo clauses 5-8; after S4b, S5, T2
-T3 t todo l - docs, AGENTS row, DEFERRED rows; last
+S3 p mrg f 8252ac536 membership and ITRs
+S4a p mrg f 8722c84ce holds and open category A
+S4b p disp f - page, offers, evidence list; being built
+S5 p mrg f 2fd19592c two agent proposal tools
+T2 t mrg f fcd5e81e7 demo clauses 1-4
+T4 t stg f - demo clauses 5-8; after S4b
+T3 t stg l - docs from provided texts; after T4
+W4 - stg f - security review brief written
 ## DEC
 D1 2026-12-29 Slice 1 = 4 pieces, 3 tickets; kit and detail sections replace views, surfaces, MCP (README)
 D2 2026-12-29 engineering declares `engineering.Tag`: the registry refuses a type the module does not own
@@ -39,13 +40,17 @@ D22 2026-12-30 Web evidence list on a turnover traveler shows only its own sheet
 D23 2026-12-30 The proposal tools are a piece (S5): the allow line is authorization, over 5 files
 D24 2026-12-30 The demo agent proposes `200-03`: clause 2 already makes `200-02`
 D25 2026-12-30 Newest fact of the current attempt is the walkdown that counts; a sheet changed after recording holds (S4a)
+D26 2026-12-30 T4: `hsato` gets `completions` superuser and signs; `pnair` records the walkdown (T4)
+D27 2026-12-30 "Failed ITR" = a sheet with "no", refused by the verifier, all other ITRs done: ITRs read 11 of 12 (T4)
+D28 2026-12-30 T4 closes a real deficiency through `co.acme.quality-routes@1.2.0`, not by voiding it (T4)
+D29 2026-12-30 T3 copies two provided texts; `AGENTS.md` row is only quoted in its report (G5) (T3)
+D30 2026-12-30 T4 stop 1150 lines for both demo files (593 now)
 ## SEC
 F1 LO open A `propose_members` proposal stores tag numbers as text; the proposal reader filter works on record ids. Not reachable
-while no tag has a class (S3 review). Wave review; settle before a tag can be restricted.
-Wave review at W4: S1 doer and links; S3 member reads and by_module door; S4a filtered reads in the blocker; S4b record text on
-the page; S5 agent surface. Quality's own `_blockers` with no viewer: Q24.
+while no tag has a class. In W4 brief item 1 and DEFERRED (T3); settle before a tag can be restricted.
+W4: `W4-security-review.md`, range c5587acaf..head after T4. Quality's own `_blockers` with no viewer: Q24.
 ## OPEN
-All default "yes", all for the owner unless said.
+Plain-English list with defaults: `OWNER-QUESTIONS.md`. All default "yes", all for the owner.
 Q19 First demo signs without a frozen count of what was covered, added before site use? r1
 Q20 First ITR sheets cover construction checks only? r1
 Q21 Membership removable only through completions? r1
@@ -77,20 +82,18 @@ package adds one: its traveler is complete and takes no void. The only way out i
 items from the check. Default: yes for the demo, and the runbook says so; a way to redo the ITRs before first site use. S4a review
 Q30 PERMISSION: a `completions.system.edit` (user) holder links and unlinks any tag with no engineering word, and removing a tag before signing removes its hold (ADR words as designed). r2
 ## NEXT
-1. Orchestrator: finish the S3 re-check, merge S3 into `p2/register`, merge this plan branch.
-2. Dispatch S4a, S5 and T2 together (3 slots; their paths meet only in `uv.lock` and the completions docs: second one re-locks).
-3. S4b after S4a. If the S4a review changes `checks_of` or `Check`, re-read S4b section 2 first.
-4. Then a round for T4 (clauses 5 to 8) and T3, on the answers to Q31 and Q33 to Q37 or their defaults.
-5. T3: a runbook line for Q38. It must hold these DEFERRED rows: route's "linked record" words mislead for any other hold (README, found 2); batch 1b
-   (attestation, report); F1; the evidence list, if S4b leaves it out.
-6. W4: security review, full gate, demo on both databases.
+1. Orchestrator: merge this plan branch into `p2/register`; review and merge S4b.
+2. Confirm the [S4b] lines in `T4-demo-clauses-5-8.md` (section names, columns, status, count and value words), then dispatch T4.
+3. If S4b's words differ, correct T4 and `provided/completions-{runbook,reference}.md` first; `T3-docs.md` lists the lines.
+4. After T4 merges: T3 (the sixth DEFERRED row only if S4b left the evidence list out).
+5. W4: security review on `W4-security-review.md`, full gate, demo on both databases.
+6. Owner: `OWNER-QUESTIONS.md`; gates G1 to G5 pending (G5: the `AGENTS.md` row quoted in T3's report).
 ## REFS
 Plan `README.md`; specs `S1`, `S2`, `S3`, `S4a-certificate-holds.md`, `S4b-page-and-offers.md`, `S5-proposal-tools.md`;
-tickets `T1-itr-routes.md`, `T2-demo-clauses-1-4.md`.
-Provided (T1): `provided/{itr-forms.yaml,itr-routes.yaml,test_itr_routes.py.txt}`. No stubs or provided tests for r3.
+tickets `T1-itr-routes.md`, `T2-demo-clauses-1-4.md`, `T3-docs.md`, `T4-demo-clauses-5-8.md`.
+Provided (T1): `provided/{itr-forms.yaml,itr-routes.yaml,test_itr_routes.py.txt}`. Provided (T3):
+`provided/completions-{runbook,reference}.md`. Brief `W4-security-review.md`; owner list `OWNER-QUESTIONS.md`.
 Design `docs/build-spec/module-designs/completions.md`; ADR `docs/adr/0090-completions-on-routes.md`.
-Precedents: techreg `handlers/travelers.py`; quality `handlers/issue.py`.
-Seeded once at planning (`core,engineering`): tag classes, numbers and the 9 s in T2. T2's commands were not run.
 ## TRAPS
 `uv run` in a new worktree builds a venv first. `uv sync --all-packages` after the new package.
 `just gate PATHS` is one process: set TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile" for large package sets.
