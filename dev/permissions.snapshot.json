@@ -150,6 +150,11 @@
    "module": null,
    "word": "core.constraint.edit"
   },
+  "AssignMembers": {
+   "delegation": "eligible",
+   "module": "completions",
+   "word": "completions.system.edit"
+  },
   "AssignMtoLines": {
    "delegation": "excluded:reserved",
    "module": "materials",
@@ -584,6 +589,11 @@
    "delegation": "excluded:reserved",
    "module": "requisitions",
    "word": "requisitions.fulfil"
+  },
+  "GenerateItrs": {
+   "delegation": "excluded:reserved",
+   "module": "completions",
+   "word": "completions.system.edit"
   },
   "GrantClearance": {
    "delegation": "excluded:access",
@@ -1104,6 +1114,11 @@
    "delegation": "excluded:reserved",
    "module": "awp",
    "word": "awp.iwp.edit"
+  },
+  "RemoveMembers": {
+   "delegation": "excluded:reserved",
+   "module": "completions",
+   "word": "completions.system.edit"
   },
   "RemoveScaffold": {
    "delegation": "excluded:reserved",
@@ -1818,6 +1833,7 @@
  },
  "proposable": {
   "AddIwpScope": "user",
+  "AssignMembers": "user",
   "CommitIwpToWeek": "user",
   "ConfirmTriage": "user",
   "CreateCwp": "user",
