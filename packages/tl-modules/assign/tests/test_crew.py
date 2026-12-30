@@ -143,6 +143,7 @@ def test_forming_writes_the_members_and_the_foreman_in_one_unit(world: KitWorld)
 def test_a_name_is_of_one_live_crew_of_a_project(world: KitWorld) -> None:
     crew = _form(world)
     _refused(world, ce.MSG_NAME_TAKEN, lambda: _form(world))
+    _refused(world, ce.MSG_NAME_TAKEN, lambda: _form(world, name=" concrete  a"))
     world.call("FormCrew", scope=OTHER_SCOPE, name="Concrete A", members=_users("lead"),
                foreman="user:lead")  # fmt: skip
     _call(world, "DisbandCrew", crew)

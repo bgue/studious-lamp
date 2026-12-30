@@ -40,6 +40,11 @@
    "module": "correspondence",
    "word": "controller"
   },
+  "AddCrewMember": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.crew.manage"
+  },
   "AddIwpScope": {
    "delegation": "eligible",
    "module": "awp",
@@ -475,6 +480,11 @@
    "module": null,
    "word": "admin"
   },
+  "DisbandCrew": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.crew.manage"
+  },
   "DiscardFormDraft": {
    "delegation": "excluded:reserved",
    "module": "forms",
@@ -565,6 +575,11 @@
    "module": "correspondence",
    "word": "controller"
   },
+  "EndCrewMember": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.crew.manage"
+  },
   "ErectScaffold": {
    "delegation": "excluded:reserved",
    "module": "scaffold",
@@ -584,6 +599,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "user"
+  },
+  "FormCrew": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.crew.manage"
   },
   "FulfilRequisition": {
    "delegation": "excluded:reserved",
@@ -1489,6 +1509,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "admin"
+  },
+  "SetForeman": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.crew.manage"
   },
   "SetInboundEndpointEnabled": {
    "delegation": "unmarked (closed to agents)",

@@ -45,10 +45,10 @@ from tl_mod_assign.names import (
 MAX_MEMBERS: Final = 50
 
 # a crew names no subject and is at the lowest class, so no viewer filter narrows this
-_NAME_SQL = text(
-    f"SELECT 1 FROM {CREW_TABLE} t JOIN cur_core_record r ON r.id = t.id "
-    "WHERE r.scope = :scope AND r.type = :type AND r.title = :name AND r.voided = :no "
-    "AND COALESCE(r.status, :active) <> :disbanded LIMIT 1"
+_LIVE_NAMES_SQL = text(
+    f"SELECT r.title FROM {CREW_TABLE} t JOIN cur_core_record r ON r.id = t.id "
+    "WHERE r.scope = :scope AND r.type = :type AND r.voided = :no "
+    "AND COALESCE(r.status, :active) <> :disbanded"
 )
 #: Members on ``:day`` or any later one.
 _FROM_DAY_SQL = text(
@@ -106,11 +106,17 @@ def _has(ctx: Ctx[Any], sql: Any, account: str, day: str) -> bool:
     return ctx.conn.execute(sql, asked).first() is not None
 
 
+def _same(name: str) -> str:
+    """What two names are compared by: the case and the spacing of a name do not count."""
+    return " ".join(name.split()).casefold()
+
+
 def _form(ctx: Ctx[Any]) -> Step:
     cmd = ctx.cmd
-    asked = {"scope": cmd.scope, "type": CREW, "name": cmd.name, "no": False}
+    asked = {"scope": cmd.scope, "type": CREW, "no": False}
     asked |= {"active": CREW_ACTIVE, "disbanded": CREW_DISBANDED}
-    if ctx.conn.execute(_NAME_SQL, asked).first() is not None:
+    live = ctx.conn.execute(_LIVE_NAMES_SQL, asked).scalars()
+    if _same(cmd.name) in {_same(str(title or "")) for title in live}:
         raise ctx.errors.rule(MSG_NAME_TAKEN)
     day = _day(ctx, cmd.from_day)
     listed = (part.strip() for part in re.split(r"[,\n]", cmd.members))
