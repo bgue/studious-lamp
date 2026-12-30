@@ -4,6 +4,7 @@
       "changes": {},
       "detail": {
         "feed_policy": "none",
+        "from_day": "2026-12-02",
         "name": "Concrete A",
         "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1",
         "trade": "concrete"
@@ -33,6 +34,7 @@
   },
   "payload": {
     "feed_policy": "none",
+    "from_day": "2026-12-02",
     "name": "Concrete A",
     "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1",
     "trade": "concrete"

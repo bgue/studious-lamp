@@ -5057,6 +5057,7 @@ A crew was formed. Stream type `assign.Crew`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `feed_policy` | string | yes | Always `none`: a crew makes no feed card. |
+| `from_day` | string | yes | First day of its members and its foreman. |
 | `name` | string | yes | The crew's name. |
 | `record_id` | string | yes | The crew. |
 | `trade` | string or null | no | The trade, or null. |
@@ -5069,6 +5070,7 @@ A crew was formed. Stream type `assign.Crew`.
     "changes": {},
     "detail": {
       "feed_policy": "none",
+      "from_day": "2026-12-02",
       "name": "Concrete A",
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1",
       "trade": "concrete"

@@ -26,7 +26,7 @@
             },
             "from_day": {
               "description": "First day as foreman.",
-              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "format": "date",
               "type": "string"
             },
             "record_id": {

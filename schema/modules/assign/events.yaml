@@ -202,12 +202,18 @@ classes:
         required: true
       trade:
         description: "The trade, or null."
+      from_day:
+        range: date
+        description: "First day of its members and its foreman."
+        required: true
+        annotations:
+          tl:valid_time: from
       feed_policy:
         equals_string: none
         description: "Always `none`: a crew makes no feed card."
         required: true
     examples:
-      - value: '{"feed_policy": "none", "name": "Concrete A", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1", "trade": "concrete"}'
+      - value: '{"feed_policy": "none", "from_day": "2026-12-02", "name": "Concrete A", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1", "trade": "concrete"}'
   CrewMemberAddedPayload:
     is_a: EventPayload
     description: >-
@@ -223,9 +229,11 @@ classes:
         description: "Actor text of the member."
         required: true
       from_day:
+        range: date
         description: "First day in the crew."
-        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         required: true
+        annotations:
+          tl:valid_time: from
       feed_policy:
         equals_string: none
         description: "Always `none`: a crew makes no feed card."
@@ -247,9 +255,11 @@ classes:
         description: "Actor text of the member."
         required: true
       to_day:
+        range: date
         description: "Last day in the crew."
-        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         required: true
+        annotations:
+          tl:valid_time: to
       feed_policy:
         equals_string: none
         description: "Always `none`: a crew makes no feed card."
@@ -271,9 +281,11 @@ classes:
         description: "Actor text of the foreman."
         required: true
       from_day:
+        range: date
         description: "First day as foreman."
-        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         required: true
+        annotations:
+          tl:valid_time: from
       feed_policy:
         equals_string: none
         description: "Always `none`: a crew makes no feed card."
@@ -292,9 +304,11 @@ classes:
         description: "The crew."
         required: true
       to_day:
+        range: date
         description: "The last day of every open span: the day of the act."
-        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
         required: true
+        annotations:
+          tl:valid_time: to
       feed_policy:
         equals_string: none
         description: "Always `none`: a crew makes no feed card."

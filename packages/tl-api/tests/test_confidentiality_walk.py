@@ -798,6 +798,7 @@ def test_the_register_routes_show_each_reader_only_what_they_may_read(
         assert hidden, reader  # every reader has something to be kept from (the unknown class)
 
         assert [r["slug"] for r in get(base).json()] == [
+            "crews",  # P2-RT2A S2: a crew names no subject and is at the lowest class
             "systems",  # P2-COMPLETIONS S2: a system is at the lowest class
             "issues",
             "instruments",

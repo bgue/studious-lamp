@@ -129,7 +129,8 @@ def _form(ctx: Ctx[Any]) -> Step:
     if foreman not in members:
         raise ctx.errors.rule(MSG_FOREMAN_NOT_MEMBER)
     added = tuple((CREW_MEMBER_ADDED, {"account_id": m, "from_day": day}) for m in members)
-    return Step(more_events=(*added, (CREW_FOREMAN_SET, {"account_id": foreman, "from_day": day})))
+    leads = (CREW_FOREMAN_SET, {"account_id": foreman, "from_day": day})
+    return Step(values={"from_day": day}, more_events=(*added, leads))
 
 
 def _add(ctx: Ctx[Any]) -> Step:

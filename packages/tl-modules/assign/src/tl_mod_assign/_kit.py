@@ -237,6 +237,7 @@ KIT = KitModule(
             ),
             event="Crew.Formed",
             payload=("name", "trade"),
+            computed=("from_day",),
             title="name",
             hooks=("prepare",),
             delegation="excluded:reserved",

@@ -20,6 +20,11 @@
               "description": "Always `none`: a crew makes no feed card.",
               "type": "string"
             },
+            "from_day": {
+              "description": "First day of its members and its foreman.",
+              "format": "date",
+              "type": "string"
+            },
             "name": {
               "description": "The crew's name.",
               "type": "string"
@@ -39,6 +44,7 @@
           "required": [
             "record_id",
             "name",
+            "from_day",
             "feed_policy"
           ],
           "title": "CrewFormedPayload",
