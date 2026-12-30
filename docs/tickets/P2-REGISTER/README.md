@@ -1,6 +1,6 @@
 # Increment plan — P2-REGISTER Technical register, first slice: the piping pack with a weld route
 
-Status: planning (plan check done 2026-12-19, GO AFTER FIXES, answered below; no unit is dispatched before the owner's answers)
+Status: done 2026-12-30 (`docs/reports/P2-REGISTER.md`); clause 7 moved to REG-2
 Purpose: the units, order, gates and security rows that build the first slice of roadmap row 6, the way of
 `docs/build-spec/process-v3.md` (demo first, units not tickets). Contract: ADR-0043 and ADR-0044 (proposed); design
 `docs/build-spec/module-designs/technical-register.md`. Integration branch `p2/register` (cut from trunk after P2-RT1
