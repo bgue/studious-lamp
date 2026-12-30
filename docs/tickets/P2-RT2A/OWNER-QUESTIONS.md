@@ -1,6 +1,8 @@
 # RT-2a: what you must decide before it starts
 
-ADR-0070 is still "proposed". Accepting it with the defaults below is enough. Each line: the question, the
+**Answered 2026-12-30: the owner accepts all 12 defaults.** ADR-0070 is accepted with them.
+
+Each line: the question, the
 recommended default, and what changes for users. (The web evidence piece, U5, does not wait for this.)
 
 1. **Who forms and changes crews?** Default: controllers only, a new permission. Users: foremen and planners
@@ -28,3 +30,13 @@ recommended default, and what changes for users. (The web evidence piece, U5, do
     none to waive or hold a step (command line only); no reliability score yet.
 12. **Merge the quality groundwork to the main line on its own**, so RT-2a, quality and the register share it.
     Default: yes.
+
+## New (2026-12-30, from the re-plan; the build takes the default unless you say otherwise)
+
+13. **Work marked done is rejected. What then?** Today the assignment stays "done" until someone redoes the refused
+    step, and nobody can take the work back or give it to others. Default: the confirmer may still refuse a single step, and the person who offered
+    the work (or a controller) may cancel a done assignment with a reason, then offer it again. The crew still may not
+    confirm those steps. (Built in piece S1.)
+14. **Crew screens come free.** You cut web pages for crews (default 11) to save work. The module kit now makes a
+    crew list, page and forms on the web and in the terminal by itself, and has no switch to leave them out.
+    Default: keep them; we build no page of our own. (Built in piece S2.)

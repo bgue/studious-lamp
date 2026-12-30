@@ -1,33 +1,51 @@
-# P2-RT2A STATE  r=1 base=f20af28c5 C=C0 ck=0 gate=n/a wt=/home/user/wt/rt2a-u5
+# P2-RT2A STATE  r=2 base=b9d201c3f C=C0 ck=0 gate=n/a wt=/home/user/wt/rt2a-plan
 
 ## BOARD
 U5 p mrg f 8398d728a web records with form and photo
-U1a p blk f - waits G0 (ADR-0070)
-U1b p blk f - waits G0, U5
-U2 p blk f - after U1a, U1b
-U4 p blk f - after U1 stubs
-U3a p blk f - after U3b, register callers
-U3b p blk f - after U1b, U2, register U3a
-T0-T8 t todo - - written after their interfaces merge
+S1 p todo f - step guards; dispatchable now
+S2 p todo f - crew record; beside S1
+S3 p todo f - after S1, S2
+T1 t todo f - demo 1-3, written after S3
+T2 t todo f - web crew offer, after S3
+S4 p todo f - decline, counter; after S3
+S5 p todo f - on way, site, missed
+T3 t todo f - web decline, counter forms
+T4 t todo f - web way, site, missed forms
+T5 t todo f - demo 4-6
+T6 t todo l - docs, DEFERRED rows
+S6 p todo f - reconfigure, location; slice 3
+S7 p todo f - agents; slice 4
+S9 p todo f - 7-day window; after S1
+S8 p todo f - adoption break; last
 
 ## DEC
-D1 2026-12-25 U5 is independent of QUAL U2a and ADR-0070; late window (ADR-0070 d8) cut from it (U5-web-evidence.md).
-D2 2026-12-25 U5 photos attach to the traveler with no file slot, so no schema change; G4 (WINDOWED) not needed by U5.
+D1 2026-12-25 U5 is independent of QUAL U2a and ADR-0070; its late window was cut (now S9).
+D2 2026-12-25 U5 photos attach to the traveler with no file slot, so no schema change.
+D3 2026-12-30 re-plan r2 (README) wins: 4 slices plus the adoption break; old units and file-order tables void.
+D4 2026-12-30 crew is a kit record beside the hand-written assignment (quality pattern); crew CLI, routes, screens free.
+D5 2026-12-30 guard phases record, confirm, waive; refuse asks the set rule only, never the open line (Q13).
+D6 2026-12-30 refused set = members of any window day plus who accepted or marked done (stricter than ADR-0070 d2).
+D7 2026-12-30 refused set is per step, any attempt (lines store no attempt); same as RT-1.
 
 ## SEC
 none
 
 ## OPEN
-Q1 ADR-0070 and OWNER-QUESTIONS.md needs owner raised r7
-Q2 late window (168 h with a photo): small piece after G0 needs orch raised U5
+Q13 cancel a done assignment; needs owner raised r2 (default built in S1)
+Q14 free crew screens against default 11; needs owner raised r2 (default: keep)
 
 ## NEXT
-1. Dispatch U5 (builder, review full).
-2. Owner: OWNER-QUESTIONS.md before U1a.
-3. When U5 and register T11 share a base: register demo clause 5a records from the web.
+1. Plan checked 2026-12-30, 17 findings taken. Integration branch is `p2/register`; merge the plan there, then cut the piece branches.
+2. Dispatch S1 and S2 (builder, review full), each in its own worktree.
+3. Merge S1, S2; dispatch S3.
+4. After S3: supervisor round writes T1, T2, S4, S5.
 
 ## REFS
-`README.md` (units, waves; its "ADR-0051 proposed" line is stale: accepted), `docs/adr/0070*`, `OWNER-QUESTIONS.md`.
+`README.md` "Re-plan r2", `S1-step-guards.md`, `S2-crew-record.md`, `S3-crew-assignee.md`, `OWNER-QUESTIONS.md` "New",
+`docs/adr/0070*`.
 
 ## TRAPS
 `PendingUploads.release` deletes the object before commit (DEFERRED): release only after the command.
+After S1 merges, run `uv sync --all-packages` in every worktree: without the new entry point record and confirm are refused.
+Never two gates at once in one worktree; `-n 2 --dist loadfile` for tl-web, tl-cli, tl-api, never for tests/tools.
+COMPLETIONS slice 1b will edit `route/handlers/confirm.py` too: one open branch on that file at a time.
