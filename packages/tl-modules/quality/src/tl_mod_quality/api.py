@@ -102,27 +102,44 @@ class OpenItems:
     complete: bool
 
 
-def _of_records(table: str, source: str, state: str, where: str) -> str:
+def _of_records(table: str, source: str, state: str, where: str, *, about: bool = False) -> str:
     """The items of ``table`` whose ``source`` column is one of the records, or a member of one
-    (a live ``belongs_to`` link of the caller's source): each in the scope of its record."""
-    select = f"t.id AS id, r.key AS key, {state} AS state FROM"
-    typed = f"{table} t JOIN cur_core_record r ON r.id = t.id"
-    own = f"r.scope = w.scope AND r.voided = :no AND {where}"
-    return (
-        f"SELECT w.id AS record_id, {select} {typed} "
-        f"JOIN cur_core_record w ON w.id = t.{source} WHERE t.{source} IN :records AND {own} "
-        f"UNION SELECT w.id AS record_id, {select} cur_links l "
-        f"JOIN {table} t ON t.{source} = l.from_id JOIN cur_core_record r ON r.id = t.id "
-        "JOIN cur_core_record w ON w.id = l.to_id WHERE l.to_id IN :records "
-        "AND l.relation = 'belongs_to' AND l.source = :link_source "
-        f"AND l.status <> 'retracted' AND {own}"
-    )
+    (a live ``belongs_to`` link of the caller's source): each in the scope of its record.
+
+    With ``about`` also the items whose source is a record about one of these: a failed inspection
+    of a traveler raises its items from the traveler, which is about the tag. One step is enough,
+    an inspection is refused on a longer chain.
+
+    ``CROSS JOIN`` keeps the order on SQLite: from the items, a small table, to the records by id.
+    Left to itself it walks every record of the project once for each of ``:records``."""
+    parts: list[str] = []
+    for via in (False, True) if about else (False,):
+        tables = f"{table} t CROSS JOIN cur_core_record r"
+        on = "r.id = t.id AND r.voided = :no"
+        end = f"t.{source}"
+        if via:
+            tables, end = f"{tables} CROSS JOIN cur_core_subject k", "k.subject_id"
+            on = f"{on} AND k.id = t.{source}"
+        select = (
+            f"SELECT w.id AS record_id, t.id AS id, r.key AS key, {state} AS state FROM {tables}"
+        )
+        own = f"w.id IN :records AND w.scope = r.scope AND {on} AND {where}"
+        parts += [
+            f"{select} CROSS JOIN cur_core_record w WHERE w.id = {end} AND {own}",
+            f"{select} CROSS JOIN cur_links l CROSS JOIN cur_core_record w "
+            f"WHERE l.from_id = {end} AND w.id = l.to_id AND l.relation = 'belongs_to' "
+            f"AND l.source = :link_source AND l.status <> 'retracted' AND {own}",
+        ]
+    return " UNION ".join(parts)
 
 
 _PUNCH: Final = "t.category = 'A' AND COALESCE(r.status, :open) IN (:open, :cleared)"
 _DEFICIENCY: Final = "t.issue_type = 'deficiency' AND t.category = 'A' AND t.issue_status = :open"
 _CATEGORY_A: Final[tuple[tuple[Literal["punch", "deficiency"], str], ...]] = (
-    ("punch", _of_records(PUNCH_ITEM_TABLE, "source_id", "COALESCE(r.status, :open)", _PUNCH)),
+    (
+        "punch",
+        _of_records(PUNCH_ITEM_TABLE, "source_id", "COALESCE(r.status, :open)", _PUNCH, about=True),
+    ),
     ("deficiency", _of_records(ISSUE_TABLE, "subject_id", "t.issue_status", _DEFICIENCY)),
 )
 
@@ -134,9 +151,10 @@ def open_category_a(
     link_source: str,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> dict[str, OpenItems]:
-    """The open category A punch items (``Open``, ``Cleared``) and deficiencies of each record and
-    of its members, with an entry for every record id. Items the viewer may not read are dropped
-    and make their record's answer not ``complete``. No limit on the number of items."""
+    """The open category A punch items (``Open``, ``Cleared``) and deficiencies of each record
+    and of its members, those of a failed inspection of their travelers too, with an entry for
+    every record id. Items the viewer may not read are dropped and make their record's answer
+    not ``complete``. No limit on the number of items."""
     records = sorted(set(record_ids))
     params = {"no": False, "open": OPEN, "cleared": CLEARED, "link_source": link_source}
     found: list[tuple[str, OpenItem]] = []

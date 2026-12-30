@@ -40,6 +40,8 @@ from tl_mod_schemareg.testing import ADMIN, BASE, RegistryWorld
 from tl_schema.registry import PackageError
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.forms.forms_world import answer
+from tl_testkit.quality.insp_world import answers as inspected
+from tl_testkit.quality.insp_world import coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 ROUTES_PACKAGE = REPO / "schema" / "fixtures" / "packages" / "co.acme.quality-routes@1.2.0.yaml"
@@ -307,6 +309,30 @@ def _deficiency_on_an_itr_traveler(p: Plant) -> None:
     _deficiency(p, p.world.traveler_of(p.pump))
 
 
+def _failed_inspection(p: Plant, subject: str) -> None:
+    """A hold point of ``subject`` fails: its category A item is raised from that same record."""
+    call = p.world.call
+    made = call("uma", "PlanInspection", title="Flange", subject_id=subject, point="hold")
+    inspection, checklist = str(made.stream_id), coded_checklist(p.world, "flange", title="Flange")
+    call(
+        "uma",
+        "ScheduleInspection",
+        inspection=inspection,
+        checklist=checklist,
+        scheduled_for="2026-12-01",
+        inspector="M. Roy",
+    )
+    call("rob", "RecordInspectionResult", inspection=inspection, answers=inspected(q1="no"))
+
+
+def _failed_inspection_of_an_itr_traveler(p: Plant) -> None:
+    _failed_inspection(p, p.world.traveler_of(p.pump))
+
+
+def _failed_inspection_of_the_turnover_traveler(p: Plant) -> None:
+    _failed_inspection(p, p.mc)
+
+
 #: case -> what makes the hold, and the check that says so
 CASES: dict[str, tuple[Callable[[Plant], None], set[str]]] = {
     "no member": (_no_member, {"tags", "itrs"}),
@@ -324,6 +350,14 @@ CASES: dict[str, tuple[Callable[[Plant], None], set[str]]] = {
     "deficiency on the subsystem": (_deficiency_on_the_subsystem, {"category_a"}),
     "deficiency on a member": (_deficiency_on_a_member, {"category_a"}),
     "deficiency on an ITR traveler": (_deficiency_on_an_itr_traveler, {"category_a"}),
+    "failed inspection of an ITR traveler": (
+        _failed_inspection_of_an_itr_traveler,
+        {"category_a"},
+    ),
+    "failed inspection of the turnover traveler": (
+        _failed_inspection_of_the_turnover_traveler,
+        {"category_a"},
+    ),
     "unreadable package": (lambda p: None, {"readable", "itrs"}),
 }
 
@@ -483,6 +517,18 @@ def test_a_sheet_returned_or_voided_after_the_record_holds(
         "SELECT id FROM cur_forms_submission WHERE subject_id = :s", s=plant.mc
     )
     Forms(plant.world.db).call("ada", command, submission_id=str(sheet), **words)
+    assert plant.failing() == {"walkdown"}
+    plant.held(plant.confirm)
+    plant.held(plant.waive)
+
+
+def test_a_sheet_returned_before_it_is_recorded_holds(plant: Plant) -> None:
+    record = plant.sheet()
+    sheet = plant.world.scalar(
+        "SELECT id FROM cur_forms_submission WHERE subject_id = :s", s=plant.mc
+    )
+    Forms(plant.world.db).call("ada", "ReturnFormSubmission", submission_id=str(sheet), note="redo")
+    record()
     assert plant.failing() == {"walkdown"}
     plant.held(plant.confirm)
     plant.held(plant.waive)

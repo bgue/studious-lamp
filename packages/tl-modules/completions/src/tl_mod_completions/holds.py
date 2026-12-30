@@ -27,7 +27,7 @@ from tl_mod_route.subject_reads import SubjectTraveler
 from tl_schema.registry import PackageError
 
 from tl_mod_completions import members as tagged
-from tl_mod_completions.names import SYSTEM_TABLE
+from tl_mod_completions.names import SHEET_STANDS, SYSTEM_TABLE
 
 _LOWEST: Final = confidentiality.LOWEST
 MSG_UNREAD: Final = "what holds the certificate cannot be read"
@@ -40,7 +40,10 @@ _LINKS = text(
     "SELECT to_id, COUNT(*) AS n FROM cur_links WHERE to_id IN :ids "
     "AND relation = 'belongs_to' AND source = 'module' AND status <> 'retracted' GROUP BY to_id"
 ).bindparams(bindparam("ids", expanding=True))
-_SHEET = text(f"SELECT template_id, answers_json FROM {SUBMISSION_TABLE} WHERE id = :id")
+_SHEET = text(
+    f"SELECT s.template_id, s.answers_json, r.status FROM {SUBMISSION_TABLE} s "
+    "JOIN cur_core_record r ON r.id = s.id WHERE s.id = :id AND r.voided = :no"
+)
 _FIELDS = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id")
 
 
@@ -77,15 +80,18 @@ def blockers(conn: Connection, system_ids: Sequence[str]) -> dict[str, set[str]]
     ``ModuleHookError`` for a system the lowest viewer does not read: its traveler is dropped with
     it, so its steps are unknown and "nothing holds" would be a guess. Only a person who reads the
     traveler asks, so the error tells nobody else that it exists."""
+    found = _assess(conn, system_ids, every=True)
+    return {system: keys for system, (_, keys) in found.items() if keys}
+
+
+def _assess(
+    conn: Connection, system_ids: Sequence[str], *, every: bool = False
+) -> dict[str, _Found]:
     with confidentiality.use_viewer(_LOWEST):
-        if len(_systems(conn, sorted(set(system_ids)))) != len(set(system_ids)):
+        asked = sorted(set(system_ids))
+        read = _systems(conn, asked)
+        if every and len(read) != len(asked):
             raise ModuleHookError(MSG_UNREAD)
-    return {system: keys for system, (_, keys) in _assess(conn, system_ids).items() if keys}
-
-
-def _assess(conn: Connection, system_ids: Sequence[str]) -> dict[str, _Found]:
-    with confidentiality.use_viewer(_LOWEST):
-        read = _systems(conn, sorted(set(system_ids)))
         subsystems = [i for i, (_, kind) in read.items() if kind == "subsystem"]
         linked: dict[str, int] = {}
         for start in range(0, len(subsystems), tagged.BATCH):
@@ -191,13 +197,15 @@ def _signed(traveler: SubjectTraveler) -> list[str]:
 
 def _failed(conn: Connection, facts: Sequence[Fact]) -> bool:
     """Whether the newest fact of an attempt does not show a walkdown without a failed answer: it
-    names no sheet, the sheet or its template cannot be read, the sheet was sent again, returned
-    or voided since, or an answer fails."""
+    names no sheet, the sheet or its template cannot be read, the sheet stands returned or voided or
+    was sent again since, or an answer fails."""
     sheet = facts[-1].submission_id if facts else None
     if sheet is None or confidentiality.hidden_among(conn, [sheet], _LOWEST):
         return True
-    row = conn.execute(_SHEET, {"id": sheet}).first()
-    if row is None or confidentiality.hidden_among(conn, [str(row.template_id)], _LOWEST):
+    row = conn.execute(_SHEET, {"id": sheet, "no": False}).first()
+    if row is None or row.status not in SHEET_STANDS:
+        return True
+    if confidentiality.hidden_among(conn, [str(row.template_id)], _LOWEST):
         return True
     fields = conn.execute(_FIELDS, {"id": row.template_id}).scalar_one_or_none()
     if fields is None or form_changed(conn, [facts[-1]]):

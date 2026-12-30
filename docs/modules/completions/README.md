@@ -43,7 +43,7 @@ confirmed nor waived, and the traveler does not complete (the route's fixed text
 | `tags` | The subsystem has no member |
 | `current` | A member tag was replaced or deleted |
 | `itrs` | A member is `due`, `other_route`, `ambiguous` or `no_class`, an `itrs` member has a step not confirmed or waived (or cannot be read in full), or no member is `itrs`. A `no_route` member does not count |
-| `category_a` | A category A punch item (Open or Cleared) or open deficiency is on the subsystem or a member |
+| `category_a` | A category A punch item (Open or Cleared) or open deficiency is on the subsystem or a member, or came from a failed inspection of a traveler of one |
 | `walkdown` | The newest walkdown of a recorded, unsigned step has a failed answer, cannot be read, or was sent again, returned or voided. No walkdown yet passes |
 
 The checks are read at the lowest class whoever asks, so every reader and signer gets one answer.

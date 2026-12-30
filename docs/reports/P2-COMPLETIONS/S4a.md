@@ -4,6 +4,9 @@
 - After the hand-back the orchestrator wrote two changes. `blockers` raises `ModuleHookError` for a system the lowest viewer
   does not read (open question 2): it had no entry, so the step passed. `quality/tests/test_calibration_block.py`, outside
   the allowed paths, reads the site's day once in a test.
+- Review round 1 (F1 HI, F2 and F3 MD, F4 and F5 LO), fixed by the orchestrator: an item raised by a failed inspection of a
+  traveler counts for the record it is about (the spec's fact was wrong); a sheet returned before it is recorded holds;
+  `blockers` reads the systems once; Q38 is new and Q31 names "n/a". The item query starts at the items on SQLite.
 - The one red test of `gate-pg` (1368 passed, 1 failed, in that file) ran over midnight in Toronto. Reproduced by moving the
   clock a day: the old test fails, the new one passes. No product code was at fault.
 - `just gate-changed` was not run (orchestrator instruction); the full suite runs on GitHub.

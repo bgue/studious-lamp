@@ -113,6 +113,27 @@ def test_items_of_the_record_and_of_its_members_count_for_each_record(world: RtW
     }
 
 
+def test_an_item_raised_from_a_record_about_one_of_these_counts(world: RtWorld) -> None:
+    """A failed inspection raises its items from what it inspected, so from a traveler too. The
+    item stays where it is when its source is about another record, or about nothing."""
+    record, part, other = (world.record("awp.IWP", f"I-{n}") for n in range(3))
+    _join(world, part, record)
+    on = {about: _punch(world, world.record("awp.IWP", f"T-{about}")) for about in (record, part)}
+    lost = _punch(world, world.record("awp.IWP", "T-other"))
+    for about, item in {**on, other: lost}.items():
+        _sql(
+            world,
+            "UPDATE cur_core_subject SET subject_id = :s WHERE id = "
+            "(SELECT source_id FROM cur_quality_punch_item WHERE id = :i)",
+            s=about,
+            i=item,
+        )
+    found = _open(world, record, part)
+    assert _ids(found[record]) == set(on.values())
+    assert _ids(found[part]) == {on[part]}
+    assert found[record].complete
+
+
 def test_a_cleared_item_is_open_and_a_verified_or_void_one_is_not(world: RtWorld) -> None:
     record = world.record("awp.IWP", "I-1")
     cleared, verified, void = (_punch(world, record) for _ in range(3))
