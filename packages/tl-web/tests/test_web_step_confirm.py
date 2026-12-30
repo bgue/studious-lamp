@@ -15,6 +15,7 @@ import pytest
 import yaml
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_mod_assign.errors import MSG_CONFIRM_ASSIGNMENT
 from tl_mod_assign.testing import PACKAGE, provider
 from tl_mod_assign.walk_world import (
     MISSING_KEY,
@@ -98,6 +99,11 @@ def look(person: Any, w: WalkWorld, step: str = "formwork") -> dict[str, str]:
     return form
 
 
+def end_the_assignment(w: WalkWorld) -> None:
+    """The walk's own assignment holds formwork: while it is open, the step is confirmed with it."""
+    w.call("dora", "CancelAssignment", assignment_id=w.open_assignment, reason="free")
+
+
 def test_the_page_shows_the_recorded_step_and_the_confirm_goes_back(
     site: Any, world: WalkWorld
 ) -> None:
@@ -111,6 +117,9 @@ def test_the_page_shows_the_recorded_step_and_the_confirm_goes_back(
     form = look(dora, world)
     assert form["attempt"] == "1"
     assert form["seen"].split(",") == world.fact_ids(world.open_traveler, "formwork")
+    assert status(dora.post(step_url(world, "formwork"), form), MSG_CONFIRM_ASSIGNMENT)
+    assert world.step_state(world.open_traveler, "formwork") == "done"
+    end_the_assignment(world)
     answer = dora.post(step_url(world, "formwork"), form)
     assert answer.status_code == 200 and "Confirmed" in answer.text
     assert answer.headers["HX-Redirect"] == traveler_url(world)
