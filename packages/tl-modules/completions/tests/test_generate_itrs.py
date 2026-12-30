@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -10,11 +11,13 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.kit.errors import KitRuleError
+from tl_core.schema_provider import get_provider
 from tl_core.services.errors import NoChangesError, RecordNotFoundError
 from tl_mod_completions import members as completions_members
 from tl_mod_completions.handlers import members as handlers
 from tl_mod_completions.members import plan_itrs
 from tl_mod_route.handlers.create import handle_create_traveler
+from tl_mod_route.subject_reads import live_step_states
 
 SCOPE = "project:P123"
 PACKAGE = "co.acme.completions@1.0.0"
@@ -38,6 +41,10 @@ def _subsystem(world: CompletionsWorld, *tags: tuple[str, str]) -> tuple[str, di
 def _routes(world: CompletionsWorld, tag: str) -> list[str]:
     found = world.rows("SELECT route_id FROM cur_route_traveler WHERE subject_id = :s", s=tag)
     return [str(r["route_id"]) for r in found]
+
+
+def _tag_of(world: CompletionsWorld, number: str) -> str:
+    return str(world.scalar("SELECT id FROM cur_engineering_tag WHERE number = :n", n=number))
 
 
 def _states(world: CompletionsWorld, system: str) -> dict[str, str]:
@@ -210,3 +217,65 @@ def test_a_refusal_of_one_traveler_names_its_tag_and_undoes_the_act(
     # a live traveler the actor may not read names no tag
     error[0] = RecordNotFoundError
     _refused(plant, RecordNotFoundError, "no", one)
+
+
+def test_the_route_of_a_class_is_its_own_highest_version(
+    plant: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A later version for another class and a route for every tag are not its ITR route."""
+    provider = get_provider()
+    [ref] = [r for r in provider.effective(SCOPE).packages if r.name == "co.acme.completions"]
+    doc = provider.registry().get(ref.name, ref.version)  # type: ignore[attr-defined]
+    [pump] = [r for r in doc.routes if r.id == "itr-pump"]
+
+    def version(number: int, subtype: str | None) -> Any:
+        applies = pump.applies_to.model_copy(update={"subtype": subtype})
+        return pump.model_copy(update={"version": number, "applies_to": applies})
+
+    routes = [version(2, "Pump"), version(4, "Motor"), version(1, "Pump"), version(5, None)]
+
+    class Provider:
+        packages = [ref]
+
+        def effective(self, scope: str) -> Any:
+            return self
+
+        def registry(self) -> Any:
+            return self
+
+        def get(self, name: str, found: str) -> Any:
+            return doc.model_copy(update={"routes": routes})
+
+    monkeypatch.setattr(completions_members, "get_provider", Provider)
+    found = completions_members.itr_routes(SCOPE)
+    assert {code: [(p, r.version) for p, r in of] for code, of in found.items()} == {
+        "Pump": [(PACKAGE, 2)],
+        "Motor": [(PACKAGE, 4)],
+    }
+
+
+def test_a_traveler_of_a_former_class_another_package_or_a_lost_route_is_other_route(
+    plant: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The certificate counts ``itrs`` as the class's own inspections, so the id is not enough."""
+    one, _ = _subsystem(plant, ("47-P-0001", "Pump"))
+    plant.call("uma", "GenerateItrs", system=one)
+    changed: dict[str, Any] = {}
+
+    def read(conn: Any, ids: Any) -> Any:
+        return {k: replace(t, **changed) for k, t in live_step_states(conn, ids).items()}
+
+    monkeypatch.setattr(completions_members, "live_step_states", read)
+    with open_uow(plant.db, readonly=True) as uow:
+        [(_, traveler)] = read(uow.conn(), [_tag_of(plant, "47-P-0001")]).items()
+    assert (traveler.package, _states(plant, one)) == (PACKAGE, {"47-P-0001": "itrs"})
+    changed = {"package": "co.acme.completions@0.9.0"}  # an older version of the same package
+    assert _states(plant, one) == {"47-P-0001": "itrs"}
+    motor = traveler.route.applies_to.model_copy(update={"subtype": "Motor"})
+    for wrong in (
+        {"route": traveler.route.model_copy(update={"applies_to": motor})},
+        {"package": "co.acme.completions-other@1.0.0"},
+        {"route": None},
+    ):
+        changed = wrong
+        assert _states(plant, one) == {"47-P-0001": "other_route"}, wrong

@@ -74,13 +74,14 @@ def itr_routes(scope: str) -> Routes:
             doc = registry().get(ref.name, ref.version)  # type: ignore[misc]
         except PackageError:
             continue
-        newest: dict[str, RouteDef] = {}
+        # by class first: a later version of a route may be for another class
+        newest: dict[tuple[str, str], RouteDef] = {}
         for route in sorted(doc.routes, key=lambda r: r.version):
-            newest[route.id] = route
-        for route in newest.values():
             applies = route.applies_to
             if applies.record_type == TAG and applies.subtype is not None:
-                found.setdefault(applies.subtype, []).append((f"{ref.name}@{ref.version}", route))
+                newest[applies.subtype, route.id] = route
+        for (class_code, _), route in newest.items():
+            found.setdefault(class_code, []).append((f"{ref.name}@{ref.version}", route))
     return found
 
 
@@ -95,14 +96,26 @@ def plan_itrs(conn: Connection, scope: str, system_id: str) -> list[Planned]:
     return [_planned(m, live.get(m.tag_id), routes.get(m.class_code or "", [])) for m in found]
 
 
+def _is_of(traveler: SubjectTraveler, member: Member, package: str, route: RouteDef) -> bool:
+    """The traveler is on ``route`` of that package, in any version made for the member's class. The
+    route id alone would take the sheets of a former class, or of another package, for its ITRs."""
+    pinned = traveler.route
+    return (
+        pinned is not None
+        and pinned.id == route.id
+        and pinned.applies_to.record_type == TAG
+        and pinned.applies_to.subtype == member.class_code
+        and traveler.package.partition("@")[0] == package.partition("@")[0]
+    )
+
+
 def _planned(
     member: Member, traveler: SubjectTraveler | None, routes: list[tuple[str, RouteDef]]
 ) -> Planned:
     if member.voided or member.state in ENDED:
         return Planned(member, "ended")
     if traveler is not None:
-        found = None if traveler.route is None else traveler.route.id
-        ours = len(routes) == 1 and routes[0][1].id == found
+        ours = len(routes) == 1 and _is_of(traveler, member, *routes[0])
         return Planned(member, "itrs" if ours else "other_route")
     if not routes:
         return Planned(member, "no_route")
