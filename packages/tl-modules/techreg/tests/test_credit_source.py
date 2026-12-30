@@ -17,8 +17,13 @@ import pytest
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
+from tl_core.kit.errors import KitStateError
 from tl_core.links.vocabulary import LinkSource
-from tl_core.services.errors import ReservedLinkSourceError, UnsupportedRecordTypeError
+from tl_core.services.errors import (
+    RecordNotFoundError,
+    ReservedLinkSourceError,
+    UnsupportedRecordTypeError,
+)
 from tl_core.services.links import (
     AddLink,
     SuggestLink,
@@ -33,6 +38,7 @@ from tl_mod_awp import iwp_views
 from tl_mod_awp.handlers.progress import MSG_ITEM_HAS_TRAVELER
 from tl_mod_awp.progress import engine, sources
 from tl_mod_route.credit_source import SOURCE_NAME as TRAVELER_NAME
+from tl_mod_route.errors import RouteStateError
 from tl_mod_techreg.credit_source import MEMBER_SOURCE, SOURCE_NAME
 from tl_mod_techreg.handlers.imports import make_plan
 from tl_mod_techreg.imports.mapping import parse_mapping
@@ -495,6 +501,177 @@ def test_a_scope_item_with_a_traveler_and_members_earns_by_the_traveler(pour: Po
         assert MEMBER_SOURCE.holders(uow.conn(), member) == [item]
     found = figure(pour.db, iwp).items[0]
     assert (found.pct, found.steps) == (Decimal("15.0"), ("Formwork",))
+
+
+# --- one scope item takes credit one way (S7b) --------------------------------------------------
+
+TAKEN = "scope item takes credit another way"
+
+
+def _events(pour: Pour) -> int:
+    return int(pour.scalar("SELECT count(*) FROM events"))
+
+
+def _taken(pour: Pour, run: Callable[[], Any], error: type[Exception]) -> None:
+    before = _events(pour)
+    with pytest.raises(error) as caught:
+        run()
+    assert str(caught.value) == TAKEN
+    assert _events(pour) == before
+
+
+def _iso(pour: Pour, parent: str | None = None, **fields: Any) -> str:
+    made = pour.register(
+        "CreateItem",
+        item_type="piping.iso",
+        pack="co.test.register@1.0.0",
+        key=f"I-{new_ulid()}",
+        parent_id=parent or pour.line_item(),
+        **fields,
+    )
+    return str(made.stream_id)
+
+
+def _restrict(pour: Pour, item: str) -> None:
+    pour.register("SetItemClass", "ada", item=item, item_class="restricted", reason="client")
+    with open_uow(pour.db, readonly=True) as uow:
+        assert cf.is_hidden(uow.conn(), item, cf.viewer_for_actor(uow.conn(), "user:uma"))
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_no_traveler_on_a_scope_item_with_members(pour: Pour, hidden: bool) -> None:
+    item, key, _ = pour.budget("concrete")
+    member = pour.line_item(scope_item=key)
+    if hidden:
+        _restrict(pour, member)
+    _taken(pour, lambda: pour.traveler(item=item), RouteStateError)
+    pour.register("VoidItem", "ada", item=member, reason="Entered twice")
+    pour.traveler(item=item)  # nothing takes it any more
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_no_member_of_a_second_type_joins(pour: Pour, hidden: bool) -> None:
+    _, key, _ = pour.budget()
+    member = pour.line_item(scope_item=key)
+    pour.line_item(scope_item=key)  # the same type joins
+    if hidden:
+        _restrict(pour, member)
+    parent = pour.line_item()
+    _taken(pour, lambda: _iso(pour, parent, scope_item=key), KitStateError)
+
+
+def test_a_voided_member_of_another_type_does_not_count(pour: Pour) -> None:
+    _, key, _ = pour.budget()
+    member = pour.line_item(scope_item=key)
+    pour.register("VoidItem", "ada", item=member, reason="Entered twice")
+    _iso(pour, scope_item=key)
+
+
+def test_no_member_joins_a_scope_item_with_a_traveler(pour: Pour) -> None:
+    item, key, _ = pour.budget("concrete")
+    traveler = pour.traveler(item=item)
+    _taken(pour, lambda: pour.line_item(scope_item=key), KitStateError)
+    pour.call("con", "VoidTraveler", traveler_id=traveler, reason="wrong")
+    pour.line_item(scope_item=key)
+
+
+def test_a_hidden_or_unknown_scope_item_answers_as_before(
+    pour: Pour, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item, key, _ = pour.budget("concrete")
+    pour.traveler(item=item)
+    with pytest.raises(RecordNotFoundError, match="^scope item not found$"):
+        pour.line_item(scope_item="NOPE")
+    real = cf.is_hidden
+    monkeypatch.setattr(
+        cf, "is_hidden", lambda conn, rid, viewer=None: rid == item or real(conn, rid, viewer)
+    )
+    with pytest.raises(RecordNotFoundError, match="^scope item not found$"):
+        pour.line_item(scope_item=key)
+    with pytest.raises(RecordNotFoundError, match="^no record with that id$"):
+        pour.traveler(item=item)
+
+
+def test_a_supersede_copies_the_link_of_a_pair_from_before_the_rule(pour: Pour) -> None:
+    item, _, _ = pour.budget("concrete")
+    pour.traveler(item=item)
+    member = pour.line_item()
+    pour.link(member, item, "rule")
+    done = pour.register(
+        "SupersedeItem", "ada", item=member, key=f"L-{new_ulid()}", reason="Rework"
+    )
+    successor = next(e.stream_id for e in done.events if e.event_type == "Item.Created")
+    with open_uow(pour.db, readonly=True) as uow:
+        assert MEMBER_SOURCE.holders(uow.conn(), successor) == [item]
+
+
+_TYPED = {
+    "name": "typed",
+    "columns": [
+        {"column": "Type", "to": "type"},
+        {"column": "Key", "to": "key"},
+        {"column": "Parent", "to": "parent"},
+        {"column": "Scope", "to": "scope_item"},
+    ],
+}
+
+
+def _plan(pour: Pour, rows: list[dict[str, str]]) -> Any:
+    numbered = [{"line": n, "cells": row} for n, row in enumerate(rows, 2)]
+    with open_uow(pour.db, readonly=True) as uow:
+        conn = uow.conn()
+        with cf.use_viewer(cf.viewer_for_actor(conn, "user:ada")):
+            found = make_plan(
+                conn, ROUTE_SCOPE, "co.test.register@1.0.0", parse_mapping(_TYPED), numbered
+            )
+    return found.plan, numbered
+
+
+def _row(item_type: str, key: str, scope: str = "", parent: str = "") -> dict[str, str]:
+    return {"Type": item_type, "Key": key, "Parent": parent, "Scope": scope}
+
+
+def _refused_lines(plan: Any) -> dict[int, tuple[str, ...]]:
+    return {r.line: r.problems for r in plan.invalid}
+
+
+def test_an_import_row_is_refused_for_a_traveler_or_a_second_type(pour: Pour) -> None:
+    travelled, travelled_key, _ = pour.budget("concrete")
+    pour.traveler(item=travelled)
+    _, typed_key, _ = pour.budget()
+    _restrict(pour, pour.line_item(scope_item=typed_key))
+    _, fresh_key, _ = pour.budget()
+    rows = [
+        _row("piping.line", "A-1", travelled_key),  # 2: a traveler is there
+        _row("piping.line", "A-2", typed_key),  # 3: the same type as the hidden member
+        _row("piping.iso", "A-3", typed_key, parent="A-2"),  # 4: another type
+        _row("piping.line", "A-4", fresh_key),  # 5
+        _row("piping.iso", "A-5", fresh_key, parent="A-4"),  # 6: two types in one file
+        _row("piping.line", "A-6", fresh_key),  # 7
+    ]
+    plan, numbered = _plan(pour, rows)
+    assert _refused_lines(plan) == {2: (TAKEN,), 4: (TAKEN,), 6: (TAKEN,)}
+    assert [r.key for r in plan.new] == ["A-2", "A-4", "A-6"]
+    pour.register(
+        "ApplyRegisterImport",
+        "ada",
+        pack="co.test.register@1.0.0",
+        mapping=_TYPED,
+        rows=numbered,
+        plan_digest=plan.digest(),
+        skip_invalid=True,
+        run="t",
+    )
+    assert int(pour.scalar("SELECT count(*) FROM cur_techreg_item WHERE item_key LIKE 'A-%'")) == 3
+
+
+def test_an_import_refuses_a_second_type_the_applier_cannot_see(pour: Pour) -> None:
+    _, key, _ = pour.budget()
+    _restrict(pour, pour.line_item(scope_item=key))
+    plan, _ = _plan(
+        pour, [_row("piping.iso", "B-2", key, parent="B-1"), _row("piping.line", "B-1")]
+    )
+    assert _refused_lines(plan) == {2: (TAKEN,)}
 
 
 # --- size ---------------------------------------------------------------------------------------

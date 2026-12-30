@@ -2,7 +2,9 @@
 
 ``make_plan`` reads in a fixed number of statements, whatever the size of the file: the items of
 the project the viewer may read (the class filter is in the statement), every record key of the
-project (only ever answered ``key not available``), and the scope items the viewer may read.
+project (only ever answered ``key not available``), and the scope items the viewer may read. Each
+scope item a new row names is then asked once per item type whether it takes credit another way
+(``credit_source.path_taken``: a yes or no, with no viewer).
 
 The command plans again under the applier and refuses a plan that differs, then writes new rows
 through ``create_item`` (parents first; the class is the parent's, read in this unit) and changed
@@ -14,6 +16,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -147,6 +150,9 @@ def make_plan(
         mapping=mapping,
         patterns=patterns,
         schema=get_provider().effective(scope),
+        taken=cache(
+            lambda key, item_type: credit_source.path_taken(conn, scope_items[key], item_type)
+        ),
     )
     basis = json.dumps([pack, mapping.model_dump(mode="json")], sort_keys=True)
     return Planned(replace(plan, basis=basis), existing, scope_items)

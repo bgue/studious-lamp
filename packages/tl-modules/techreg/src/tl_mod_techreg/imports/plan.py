@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
@@ -21,6 +21,7 @@ from tl_core.kit.errors import KitRuleError
 from tl_core.numbering.pattern import Pattern
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.records import RESERVED_KEY_CHARS
+from tl_mod_awp.progress.sources import MSG_TAKEN
 from tl_schema.effective import EffectiveSchema
 
 from tl_mod_techreg.commands import CreateItem
@@ -160,7 +161,10 @@ def plan_register_import(
     mapping: RegisterMapping,
     patterns: Mapping[str, Pattern] | None = None,
     schema: EffectiveSchema | None = None,
+    taken: Callable[[str, str], bool] | None = None,
 ) -> Plan:
+    """``taken(scope item key, item type)``: an item of the type may not join the scope item. A new
+    row is refused too when an earlier new row of another type joins the same one."""
     keyed = [_keyed(row, rules.get(row.item_type), existing) for row in rows]
     repeated = {k for k, n in Counter(r.key for r in keyed if r.key).items() if n > 1}
     in_file = {r.key: i for i, r in enumerate(keyed) if r.key and r.key not in repeated}
@@ -169,6 +173,7 @@ def plan_register_import(
     unchanged: list[str] = []
     invalid: dict[int, tuple[str, ...]] = {}
     done: set[int] = set()
+    joined: dict[str, str] = {}  # scope item key -> the type of the file's new rows in it
 
     def plan_row(row: ImportRow) -> NewRow | ChangedRow | str | tuple[str, ...]:
         """A new or changed row, the key of an unchanged one, or the problems of an invalid one."""
@@ -206,7 +211,12 @@ def plan_register_import(
             return (f"{mapping.header('parent')}: blank",)
         if key in taken_keys:
             return (MSG_KEY,)
-        return _new_row(row, key, rule, scope_items, mapping, patterns or {}, schema)
+        made = _new_row(row, key, rule, scope_items, mapping, patterns or {}, schema)
+        if isinstance(made, NewRow) and made.scope_item is not None:
+            refused = taken is not None and taken(made.scope_item, made.item_type)
+            if refused or joined.setdefault(made.scope_item, made.item_type) != made.item_type:
+                return (MSG_TAKEN,)
+        return made
 
     def keep(
         index: int, row: ImportRow, found: NewRow | ChangedRow | str | tuple[str, ...]

@@ -1,6 +1,7 @@
 """CreateTraveler: a traveler for a subject (``subjects``), its gate inspections planned and linked.
 
-The unit of work does, in order: read the subject as the actor (hidden equals missing), read its
+The unit of work does, in order: read the subject as the actor (hidden equals missing), refuse a
+scope item that takes credit another way (``sources.taken_by_other``), read its
 class through the declared source of its type (the new traveler carries it), resolve the
 published route, refuse a second live traveler for the subject (whatever its route), configure the
 steps from the subject's values and the inputs, make the traveler record, plan
@@ -29,8 +30,10 @@ from tl_core.services.nested import run_nested_command
 from tl_core.services.records import create_module_record
 from tl_core.subject_chain import named_subject
 from tl_core.uow import UnitOfWork
+from tl_mod_awp.progress.sources import MSG_TAKEN, taken_by_other
 
 from tl_mod_route.commands import CreateTraveler
+from tl_mod_route.credit_source import SOURCE_NAME
 from tl_mod_route.errors import (
     MSG_COMMODITY,
     MSG_DEEP_SUBJECT,
@@ -159,6 +162,9 @@ def create_traveler(
     known = subjects()
     subject: RecordRef = load_record(uow, cmd.scope, cmd.subject_id, tuple(known))
     entry = known[subject.record_type]
+    # a yes or no over records the actor may not read (owner, 2026-12-30): one path per scope item
+    if subject.record_type == SCOPE_ITEM and taken_by_other(conn, subject.id, SOURCE_NAME):
+        raise RouteStateError(MSG_TAKEN)
     if plan is None and subject.record_type in OWNED_TRAVELER:
         raise RouteRuleError(OWNED_TRAVELER[subject.record_type])
     # one depth rule: the subject may name a record, and that record names none

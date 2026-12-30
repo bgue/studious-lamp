@@ -213,6 +213,11 @@ class TravelerSource:
 
     name = SOURCE_NAME
 
+    def takes(self, conn: Connection, scope_item_id: str) -> bool:
+        """A live traveler on the scope item, with or without credit on its route."""
+        params = {"subject": scope_item_id, "voided": False, "void": VOID}
+        return conn.execute(_LIVE_SQL, params).first() is not None
+
     def item_fraction(self, conn: Connection, item: ScopeItemRow) -> SourceFigure | None:
         found = (
             conn.execute(_LIVE_SQL, {"subject": item.id, "voided": False, "void": VOID})
