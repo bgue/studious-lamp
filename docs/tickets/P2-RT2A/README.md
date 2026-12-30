@@ -1,5 +1,78 @@
 # P2-RT2A — Route and Assignment, second increment: crews, more states, step guards, route acts, agents, the RT-1 follow-ups
 
+## Re-plan r2 (2026-12-30)
+This section wins over everything below. The old plan is kept for detail on slices 3 and 4. ADR-0070 and the 12 owner
+defaults are accepted (G0 met). Base: `p2/register` plus earned progress (S7), as merged into `p2/rt2a-plan`.
+### The old plan against the code
+| Old | Today |
+|---|---|
+| U5 web evidence | built (`StepRow.evidence`, web record with form and photos). Its 7-day window was cut: still to build (S9) |
+| QUAL preconditions, subject registry, `sign`, ready blockers, waive/add/void, author of a check sheet is a doer | built. `WaiveStep` is a new door the crew rule must cover; quality uses `check_step` and `check_waive` too |
+| Register `CreateTravelers`, traveler class column, `reconfig_due` flag and list | built. Reconfigure must clear the flag |
+| Adoption resolver | mostly built: module subjects must be in force; quality, completions, techreg pick the version in force. Left: scope items and the command body (S8) |
+| U1a stubbed command rows, file-order table, waves, units, pin-list table, preconditions | void. Pins are `just pins` and `dev/pins.list`; pieces add their own commands |
+| Module kit (ADR-0046) | a crew is a kit record beside the hand-written assignment (as quality does it) |
+| Guards, crews, states, reconfigure, location, agent reads, `form_code` lock, open-line filter | not built |
+The kit gives the crew, from the declaration: projector, command handlers, list, detail and export routes, `tl assign`
+verbs, two generic agent tools (off until `agent_read`), terminal and web log, record page and forms, conformance suite.
+So the old crew routes, crew CLI ticket, `list_crews`/`get_crew` tools and crew walk rows are gone.
+### Slices (one script `dev/demos/P2-RT2A.sh`, both databases; each slice adds clauses)
+| Slice | Smallest useful result | Demo clauses |
+|---|---|---|
+| 1 | Crews, crew assignments, and their guards | 1 a controller forms "Concrete A"; a planner, an agent member and a past date are refused. 2 offer formwork and rebar to the crew; only the foreman accepts; a member records; an outsider citing it is refused. 3 no one who was in the crew confirms, even after removal; a step under an open assignment cannot be confirmed; the assignment confirm by an outsider moves earned |
+| 2 | Declined, countered, on the way, on site, missed, reassign | 4 decline; counter, and the offerer accepts it. 5 on the way (refused while a start constraint is open), on site, done, confirm. 6 missed refused before the window ends, then marked, then re-offered |
+| 3 | Reconfigure and location (adoption is S8) | 7 preview, controller reconfigures with the hash, stale hash refused, location set |
+| 4 | Agents | 8 an agent reads at the lowest class and proposes; no tool confirms or accepts |
+| last | Adoption break | 9 a body with a package version is refused; an unadopted package is refused |
+### Pieces and tickets
+| Id | Kind | What | Needs | Review | Size | Seams and main files |
+|---|---|---|---|---|---|---|
+| S1 | piece | step guard group, fail closed; assign's person guard; reject of done work | base | full | 220 | `throughline.route.step_guards`, `tl_adapters.db.read_only`; route `handlers/{step,confirm,acts}.py`, assign `step_guard.py` |
+| S2 | piece | `assign.Crew` on the kit | base | full | 320 | `schema/modules/assign/{crew,events,kit}.yaml`, word, `CRW` |
+| S3 | piece | crew as assignee; refused set; open lines per step | S1, S2 | full | 300 | assign `crew_set.py`, `handlers/*`, `step_guard.py`, `views.py` |
+| T1 | ticket | demo script and driver, clauses 1 to 3 | S3 | full | tests | `dev/demos/P2-RT2A.sh`, `p2_rt2a_demo.py` |
+| T2 | ticket | web offer: crew choice; leaves out steps on an open line | S3 | full | 120 | `pages/assignment_acts.py`, its template |
+| S4 | piece | workflow v2; decline, counter, answer counter | S3 | full | 220 | `assignment.yaml`, `events.yaml`, assign `handlers/life.py` |
+| S5 | piece | on the way, on site, missed, `reassigned_from` | S4 | full | 250 | same files; new states join the open states and the guard |
+| T3 | ticket | web decline, counter, answer forms | S5 | full | 150 | `pages/assignment_acts.py` |
+| T4 | ticket | web on the way, on site, missed, reassign forms | S5, T3 | full | 150 | new page module |
+| T5 | ticket | demo clauses 4 to 6 | S5 | full | tests | driver |
+| T6 | ticket | runbook, module pages, `AGENTS.md` row, DEFERRED rows | T5 | lite | docs | |
+| S6 | piece (slice 3) | preview, `ReconfigureTraveler`, due list, `SetTravelerLocation`, clears `reconfig_due` | S5 | full | 400 | old U3b |
+| S7 | piece (slice 4) | `agent_read` on crews, `AGENT_MAY` rows, four read tools, five propose tools | S6 | full | 200 | old U4 and T1 |
+| S9 | piece (any time after S1) | 7-day window for a step with the actor's own fresh photo | S1 | full | 60 | `photo_window.WINDOWED`, `handlers/step.py` |
+| S8 | piece, last | adoption break (below) | S7 | full | 80 + callers | |
+Slices 1 and 2: 5 pieces, 6 tickets. Later: S6, S7, S8, S9 and about 4 tickets (two web reconfigure pages with location,
+route v2 fixture (schema), demo 7 to 9, `form_code` lock). Specs written: `S1-step-guards.md`, `S2-crew-record.md`,
+`S3-crew-assignee.md`. S1 and S2 run side by side; S9 and S4 to S6 never beside another branch on the same route file.
+Merge order into `p2/rt2a`: S1, S2, S3, T1, T2, S4, S5, T3, T4, T5, T6, then S6, S7, S8.
+### S8, the adoption break (default 9): everything that sends a route package version
+Change: `CreateTraveler.route_package` takes the package name only; the handler takes the version in force, for scope
+items too. `Traveler.Created` keeps `name@version` (so stored travelers and `dev/accept/P2-RT1/S2.py` stay).
+- Built from inside: `techreg/handlers/travelers.py`, `completions/handlers/{create,members}.py`, `quality/handlers/issue.py`.
+- Send the body: `dev/seed/demo_project/route.py` (must also adopt `co.acme.routes`; nothing does today),
+  `dev/demos/p2_rt1_demo.py`, `p2_register_demo.py` (two), `p2_register_demo_c.py` (two, one a raw body).
+- Tests: `assign/testing.py`; route `test_{create_traveler,projector,reinspection,scan_card,traveler_subjects,views}`;
+  techreg `test_{travelers,void_refusal,create_travelers}`; quality `test_issue_commands`; completions
+  `test_{create_system,generate_itrs}`; `tests/confidentiality/test_{rt1_walk,issue_depth,techreg_sections}`.
+- `docs/reference/openapi.json` and the baseline (owner). `CreateTravelers`, `RaiseIssue`, `GenerateItrs` send no version.
+### Security rows (one review at the end of slice 2, one at the end of the increment)
+Sec-2 nobody in the set of any assignment of the step confirms, refuses or waives (spans from events; cancelled counts).
+Sec-G guards only refuse; exception or missing guard refuses; a guard cannot write. Sec-4 no generic command on a crew
+or assignment. Sec-C hidden equals missing; refusals name no member's clearance; disband never refuses on assignments;
+no `SUBJECT_LINKS` row. Sec-3 (S7) agents never confirm or accept, all commands stay `excluded:reserved`. Sec-6 (S9)
+only the actor's own unclaimed upload received inside the window widens it.
+### Owner gates (one APPROVALS line each with the commit range; never the orchestrator's to approve)
+G2 route interface and read-only helper (S1). G1 crew schema, record type, `CRW`, word (S2). G1b assignee kind (S3),
+states and events (S4, S5). G5 route v2 fixture, route events (S6). G3 agent rows and tools (S7). G4 `WINDOWED` (S9).
+G6 adoption break and OpenAPI baseline (S8). G7 security reviews. New questions: `OWNER-QUESTIONS.md`, "New".
+### Cost and risks
+Estimate: slice 1 about 3 rounds and 16 agent runs; slices 1 and 2 about 6 rounds and 30; whole increment about 10 and 48.
+Risks: a stale venv lacks the new entry point and every record and confirm is refused (`uv sync --all-packages`); the
+crew set read wrong lets a member self-confirm (mutant at each span edge); COMPLETIONS slice 1b also edits
+`confirm.py` (one branch at a time, note in STATE); crew member names show in record history to any signed-in reader
+(a crew is at the lowest class, ADR-0070 d1).
+
 Status: planning (2026-12-19), not started; revised after the plan check (GO AFTER FIXES, F1 to F14 answered at the end).
 Process: `docs/build-spec/process-v3.md` (demo first, units, stack do not wait, one fast gate; confidentiality test RUNS wait
 for the pre-live checklist, section 9; confidentiality stays designed in). Design:

@@ -30,3 +30,13 @@ recommended default, and what changes for users. (The web evidence piece, U5, do
     none to waive or hold a step (command line only); no reliability score yet.
 12. **Merge the quality groundwork to the main line on its own**, so RT-2a, quality and the register share it.
     Default: yes.
+
+## New (2026-12-30, from the re-plan; the build takes the default unless you say otherwise)
+
+13. **Work marked done is rejected. What then?** Today the assignment stays "done" for good, and with default 5 its
+    steps could never be confirmed. Default: the confirmer may still refuse a single step, and the person who offered
+    the work (or a controller) may cancel a done assignment with a reason, then offer it again. The crew still may not
+    confirm those steps. (Built in piece S1.)
+14. **Crew screens come free.** You cut web pages for crews (default 11) to save work. The module kit now makes a
+    crew list, page and forms on the web and in the terminal by itself, and has no switch to leave them out.
+    Default: keep them; we build no page of our own. (Built in piece S2.)
