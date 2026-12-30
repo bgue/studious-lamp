@@ -80,6 +80,7 @@ from tl_mod_route.names import (
     STOCK_LOT,
     SUBMISSION,
     SUBMISSION_TABLE,
+    SYSTEM,
     T_START,
     TEMPLATE_TABLE,
     TRAVELER,
@@ -214,8 +215,11 @@ def _checked_evidence(
 
 def _names_subject(conn: Connection, traveler_id: str, submitted_on: str | None) -> bool:
     """The form may be about ``submitted_on``: on a long traveler and on an issue's, only the
-    traveler's subject itself (ADR-0051 d7)."""
+    traveler's subject itself (ADR-0051 d7). On a subsystem's, the traveler or the subsystem: the
+    walkdown of one subsystem never signs for another."""
     row = load_row(conn, traveler_id)
+    if row is not None and row.subject_type == SYSTEM:
+        return submitted_on in (traveler_id, row.subject_id)
     issue = row is not None and row.subject_type == ISSUE
     if not issue and not is_long_traveler(conn, traveler_id):
         return True

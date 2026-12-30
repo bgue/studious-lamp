@@ -62,3 +62,17 @@ def test_both_words_confirm_and_the_traveler_is_complete(
     _record(world, traveler)
     _confirm(world, traveler, "con2")
     assert world.state_of(traveler, "Open") == "Complete"
+
+
+def test_a_walkdown_of_another_subsystem_is_no_evidence(world: CompletionsWorld) -> None:
+    system = world.system()
+    first, second = (world.subsystem(system, key=k) for k in ("200-01", "200-02"))
+    mine, other = world.traveler_of(second), world.traveler_of(first)
+    sheets = {about: world.walkdown(about) for about in (other, first, system, second)}
+    events = world.count("events")
+    for about in (other, first, system):
+        with pytest.raises(RouteRuleError, match=MSG_EVIDENCE):
+            world.step("rob", mine, "mc", evidence={"submission_id": sheets[about]})
+    assert world.count("events") == events
+    world.step("rob", mine, "mc", evidence={"submission_id": sheets[second]})
+    assert world.step_state(mine, "mc") == "done"

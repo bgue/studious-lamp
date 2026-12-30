@@ -23,10 +23,19 @@ from tl_core.services.records import (
     handle_update_record,
     handle_void_record,
 )
-from tl_mod_completions.errors import MSG_GATE, MSG_NEEDS_PARENT, MSG_NO_PARENT, MSG_NO_ROUTE
+from tl_mod_completions.errors import (
+    MSG_GATE,
+    MSG_KEY_SPACE,
+    MSG_NEEDS_PARENT,
+    MSG_NO_PARENT,
+    MSG_NO_ROUTE,
+    MSG_NOT_PROJECT,
+    MSG_TWO_ROUTES,
+)
+from tl_mod_completions.handlers import create as completions_create
 from tl_mod_completions.traveler_subject import SYSTEM_SUBJECT
 from tl_mod_route.errors import MSG_SYSTEM_TRAVELER, RouteRuleError
-from tl_mod_route.handlers import create as route_create
+from tl_mod_route.route_source import resolve_route
 from tl_schema.packages import StepInspection
 
 SCOPE = "project:P123"
@@ -206,7 +215,7 @@ def test_a_turnover_route_with_an_inspection_step_is_refused(
 ) -> None:
     """The command asks its own word only, so it plans no gate inspection."""
     system = world.system()
-    real = route_create.resolve_route
+    real = resolve_route
 
     def gated(package: str, route_id: str, version: int) -> Any:
         route = real(package, route_id, version)
@@ -215,5 +224,45 @@ def test_a_turnover_route_with_an_inspection_step_is_refused(
             update={"steps": [s.model_copy(update={"inspection": gate}) for s in route.steps]}
         )
 
-    monkeypatch.setattr(route_create, "resolve_route", gated)
+    monkeypatch.setattr("tl_mod_route.handlers.create.resolve_route", gated)
     _refused(world, KitRuleError, MSG_GATE, kind="subsystem", parent_id=system)
+
+
+def test_a_key_with_an_outer_space_and_another_scope_are_refused(world: CompletionsWorld) -> None:
+    for key in ("200 ", " 200", "200\u00a0"):
+        _refused(world, KitRuleError, MSG_KEY_SPACE, kind="system", key=key)
+    events = world.count("events")
+    with pytest.raises(KitRuleError, match=MSG_NOT_PROJECT):
+        world.call("ada", "CreateSystem", scope="company", kind="system", key="200", title="T")
+    assert world.count("events") == events
+
+
+def test_the_route_is_the_highest_version_of_the_one_package_that_has_it(
+    world: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = completions_create.get_provider()
+    [ref] = [r for r in provider.effective(SCOPE).packages if r.name == "co.acme.completions"]
+    doc = provider.registry().get(ref.name, ref.version)  # type: ignore[attr-defined]
+    [route] = doc.routes
+    versions = [route.model_copy(update={"version": v}) for v in (1, 3, 2)]
+
+    class Registry:
+        def get(self, name: str, version: str) -> Any:
+            return doc.model_copy(update={"routes": versions})
+
+    class Provider:
+        def __init__(self, *names: str) -> None:
+            self.packages = [ref.model_copy(update={"name": n}) for n in names]
+
+        def effective(self, scope: str) -> Any:
+            return self
+
+        def registry(self) -> Registry:
+            return Registry()
+
+    monkeypatch.setattr(completions_create, "get_provider", lambda: Provider("co.a"))
+    package, found = completions_create.adopted_route(SCOPE)
+    assert (package, found.version) == (f"co.a@{ref.version}", 3)
+    monkeypatch.setattr(completions_create, "get_provider", lambda: Provider("co.a", "co.b"))
+    with pytest.raises(KitRuleError, match=MSG_TWO_ROUTES):
+        completions_create.adopted_route(SCOPE)

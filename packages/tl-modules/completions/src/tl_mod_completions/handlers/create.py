@@ -27,6 +27,7 @@ from tl_schema.registry import PackageError
 from tl_mod_completions._kit import CreateSystem
 from tl_mod_completions.errors import (
     MSG_GATE,
+    MSG_KEY_SPACE,
     MSG_NEEDS_PARENT,
     MSG_NO_PARENT,
     MSG_NO_ROUTE,
@@ -89,6 +90,8 @@ def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
     """Create one system or subsystem; a subsystem gets its turnover traveler."""
     if not cmd.scope.startswith("project:"):
         raise KitRuleError(MSG_NOT_PROJECT)
+    if cmd.key != cmd.key.strip():  # "200 " would be a second system beside "200"
+        raise KitRuleError(MSG_KEY_SPACE)
     cmd = correlated(cmd)
     conn = uow.conn()
     turnover: tuple[str, RouteDef] | None = None
