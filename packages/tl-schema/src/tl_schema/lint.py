@@ -1,6 +1,6 @@
 """Lint rules over package documents (brief 27.6).
 
-The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
+The rule table (L001 to L009, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
 permit kinds, T001 to T009 for register item types) is the specification. Rules that look at one
 document or one property are plain loops; the cross-package rules (L003 orphan code lists, L005
 similar names) see the whole document set at once.
@@ -25,6 +25,7 @@ from tl_schema.packages import (
     RouteDef,
     validity_days,
 )
+from tl_schema.patterns import pattern_problem
 
 #: Two normalised property names at or above this difflib ratio are similar (L005).
 SIMILARITY_THRESHOLD = 0.85
@@ -34,6 +35,7 @@ MIN_DESCRIPTION_LENGTH = 10
 MIN_CODE_VALUES = 2
 #: A record type in ``applies_to``: ``<module>.<Class>``, e.g. ``core.Record`` (L007).
 APPLIES_TO_PATTERN = re.compile(r"[a-z][a-z0-9_]*\.[A-Z][A-Za-z0-9]*")
+
 #: The weights of one rule of credit add up to this (L008).
 RULE_WEIGHT_TOTAL = 100
 #: The weights of the steps of one route add up to this when any step names a credit (R006).
@@ -44,7 +46,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001"-"L008", "R001"-"R008", "F001"-"F005", "K001"-"K006", "T001"-"T009"
+    rule: str  # "L001"-"L009", "R001"-"R008", "F001"-"F005", "K001"-"K006", "T001"-"T009"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -76,6 +78,7 @@ def lint_documents(docs: Sequence[PackageDoc]) -> list[LintIssue]:
         issues.extend(item_type_issues(doc))
         for list_name, code_list in doc.code_lists.items():
             issues.extend(_code_list_issues(doc.key(), list_name, code_list))
+        issues.extend(_pattern_issues(doc, properties))
     issues.extend(_property_issues(properties))
     issues.extend(_orphan_code_list_issues(docs, properties))
     issues.extend(_similar_name_issues(properties))
@@ -133,6 +136,22 @@ def _rules_of_credit_issues(doc: PackageDoc) -> list[LintIssue]:
             message = f"rules_of_credit: weights of {rule.commodity} do not sum to 100"
             path = f"rules_of_credit.{rule.commodity}"
             issues.append(_issue("L008", doc.key(), path, message, severity="error"))
+    return issues
+
+
+def _pattern_issues(doc: PackageDoc, properties: Sequence[_Property]) -> list[LintIssue]:
+    """L009: a pattern can be matched in bounded time (``tl_schema.patterns``)."""
+    written = [
+        (f"{p.path}.pattern", p.definition.pattern) for p in properties if p.package == doc.key()
+    ]
+    for entry in doc.extends:
+        base = f"extends.{entry.target()[2]}.tighten"
+        written += [(f"{base}.{name}.pattern", t.pattern) for name, t in entry.tighten.items()]
+    issues: list[LintIssue] = []
+    for path, pattern in written:
+        problem = None if pattern is None else pattern_problem(pattern)
+        if problem is not None:
+            issues.append(_issue("L009", doc.key(), path, problem, severity="error"))
     return issues
 
 

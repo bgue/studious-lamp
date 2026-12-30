@@ -28,8 +28,6 @@ from pydantic import (
     model_validator,
 )
 
-from tl_schema.patterns import pattern_problem
-
 Enforcement = Literal["advisory", "required", "locked"]
 ValueListPolicy = Literal["closed", "extensible", "project_defined"]
 Adoption = Literal["mandatory", "default", "optional"]
@@ -129,19 +127,15 @@ class PropertyDef(StrictModel):
 
     @field_validator("pattern")
     @classmethod
-    def _pattern_is_safe(cls, value: str | None) -> str | None:
-        return _safe_pattern(value)
-
-
-def _safe_pattern(value: str | None) -> str | None:
-    """A pattern runs inside a write, so one that could match for minutes is refused here."""
-    try:
-        problem = None if value is None else pattern_problem(value)
-    except re.error as exc:
-        raise ValueError(f"the pattern is not a regular expression: {exc}") from None
-    if problem is not None:
-        raise ValueError(problem)
-    return value
+    def _pattern_compiles(cls, value: str | None) -> str | None:
+        # no more than this: a stored package must stay readable. What a new pattern may cost is
+        # judged where packages are written (lint L009); ``patterns.found`` is bounded.
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as exc:
+                raise ValueError(f"the pattern is not a regular expression: {exc}") from None
+        return value
 
 
 def _one_value(value: Any, where: str) -> Any:
@@ -177,11 +171,6 @@ class TightenDef(StrictModel):
     minimum: float | None = None  # may only rise
     maximum: float | None = None  # may only fall
     pattern: str | None = None  # allowed only when the company property has none
-
-    @field_validator("pattern")
-    @classmethod
-    def _pattern_is_safe(cls, value: str | None) -> str | None:
-        return _safe_pattern(value)
 
 
 class ExtendsDef(StrictModel):

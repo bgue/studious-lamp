@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import bindparam, text
+from sqlalchemy import Connection, bindparam, text
 
 from tl_core import confidentiality
 from tl_core.links.provider import get_vocabulary
@@ -192,9 +192,8 @@ def link_counts(uow: UnitOfWork, record_ids: Sequence[str]) -> dict[str, LinkCou
     rows = conn.execute(sql, {"ids": list(found)}).mappings().all()
     # A link counts only when both ends are readable: the hidden ones among the ends of the
     # links read (a few) are looked up, not every hidden record of the ledger listed.
-    hidden = confidentiality.hidden_among(
-        conn, [e for row in rows for e in (row["from_id"], row["to_id"])]
-    )
+    ends = [e for row in rows for e in (row["from_id"], row["to_id"])]
+    hidden = confidentiality.hidden_among(conn, ends) | _hidden_posts(conn, ends)
     totals: dict[str, dict[str, int]] = {}
     for row in rows:
         if row["from_id"] in hidden or row["to_id"] in hidden:
@@ -209,6 +208,19 @@ def link_counts(uow: UnitOfWork, record_ids: Sequence[str]) -> dict[str, LinkCou
     for rid, count in totals.items():
         found[rid] = LinkCounts(record_id=rid, **count)
     return found
+
+
+def _hidden_posts(conn: Connection, ids: Sequence[str]) -> set[str]:
+    """The ids among ``ids`` of posts that tag a record the viewer must not read, as ``links_of``
+    leaves them out."""
+    clause, params = confidentiality.not_hidden_item("i.item_id")
+    if clause == "1 = 1" or not ids:
+        return set()
+    sql = text(
+        "SELECT i.item_id FROM cur_feed_items i "
+        f"WHERE i.item_type = 'post' AND i.item_id IN :post_ids AND NOT ({clause})"
+    ).bindparams(bindparam("post_ids", expanding=True))
+    return set(conn.execute(sql, {**params, "post_ids": sorted(set(ids))}).scalars())
 
 
 def search_linkable(
