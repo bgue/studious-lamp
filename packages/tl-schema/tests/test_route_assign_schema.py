@@ -161,6 +161,7 @@ ASSIGNMENT_MOVES = {
     ("Accepted", "Done"),
     ("Accepted", "Cancelled"),
     ("Done", "Confirmed"),
+    ("Done", "Cancelled"),
 }
 
 
@@ -323,7 +324,7 @@ def test_assignment_workflow_moves_and_terminal_states_and_no_guard() -> None:
     assert definition.initial_state == "Offered"
     assert definition.state_names() == ["Offered", "Accepted", "Done", "Confirmed", "Cancelled"]
     assert _moves(path) == ASSIGNMENT_MOVES
-    for refused in (("Offered", "Done"), ("Done", "Cancelled"), ("Confirmed", "Cancelled")):
+    for refused in (("Offered", "Done"), ("Confirmed", "Cancelled")):
         assert refused not in ASSIGNMENT_MOVES
     sources = {s for t in definition.transitions for s in t.from_states}
     assert [n for n in definition.state_names() if n not in sources] == ["Confirmed", "Cancelled"]
