@@ -14,6 +14,7 @@ from tl_adapters.db import DbTarget, create_schema
 from tl_cli import session
 from tl_cli.main import app
 from tl_core.auth import sessions
+from tl_mod_assign.errors import MSG_CONFIRM_ASSIGNMENT
 from tl_mod_assign.testing import provider
 from tl_mod_assign.walk_world import MISSING_KEY, WalkWorld
 from tl_mod_route.errors import (
@@ -98,8 +99,16 @@ def record(w: WalkWorld, step: str = "formwork", who: str = "rob", **more: Any) 
     w.step(who, w.open_traveler, step, **more)
 
 
+def end_the_assignment(w: WalkWorld) -> None:
+    """The walk's own assignment holds formwork: while it is open, the step is confirmed with it."""
+    w.call("dora", "CancelAssignment", assignment_id=w.open_assignment, reason="free")
+
+
 def test_confirm_prints_the_step_asks_and_confirms(cli: Cli, world: WalkWorld) -> None:
     record(world)
+    held = cli.run("dora", "confirm", cli.key(), "formwork", "--yes")
+    assert held.exit_code == 1 and held.stderr == f"error: {MSG_CONFIRM_ASSIGNMENT}\n"
+    end_the_assignment(world)
     (fact,) = world.fact_ids(world.open_traveler, "formwork")
     no = cli.run("dora", "confirm", cli.key(), "formwork", answer="n\n")
     assert no.exit_code == 1 and "confirm this step?" in no.stdout
@@ -114,6 +123,7 @@ def test_confirm_prints_the_step_asks_and_confirms(cli: Cli, world: WalkWorld) -
 
 
 def test_yes_answers_and_a_step_not_recorded_is_not_waiting(cli: Cli, world: WalkWorld) -> None:
+    end_the_assignment(world)
     before = cli.events()
     early = cli.run("dora", "confirm", cli.key(), "formwork", "--yes")
     assert early.exit_code == 1 and early.stderr == f"error: {NOT_WAITING}\n"
