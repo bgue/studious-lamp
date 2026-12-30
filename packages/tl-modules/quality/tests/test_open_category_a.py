@@ -128,9 +128,17 @@ def test_an_item_raised_from_a_record_about_one_of_these_counts(world: RtWorld) 
             s=about,
             i=item,
         )
+    far = _punch(world, world.record("awp.IWP", "T-far"))  # two steps from the member
+    _sql(
+        world,
+        "UPDATE cur_core_subject SET subject_id = :s WHERE id = "
+        "(SELECT source_id FROM cur_quality_punch_item WHERE id = :i)",
+        s=world.scalar("SELECT source_id FROM cur_quality_punch_item WHERE id = :i", i=on[part]),
+        i=far,
+    )
     found = _open(world, record, part)
-    assert _ids(found[record]) == set(on.values())
-    assert _ids(found[part]) == {on[part]}
+    assert _ids(found[record]) == {*on.values(), far}
+    assert _ids(found[part]) == {on[part], far}
     assert found[record].complete
 
 

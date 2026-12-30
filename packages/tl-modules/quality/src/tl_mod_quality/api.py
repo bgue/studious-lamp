@@ -102,35 +102,34 @@ class OpenItems:
     complete: bool
 
 
-def _of_records(table: str, source: str, state: str, where: str, *, about: bool = False) -> str:
-    """The items of ``table`` whose ``source`` column is one of the records, or a member of one
-    (a live ``belongs_to`` link of the caller's source): each in the scope of its record.
+def _of_records(table: str, source: str, state: str, where: str) -> str:
+    """The items of ``table`` that belong to one of the records, or to a member of one (a live
+    ``belongs_to`` link of the caller's source): each in the scope of its record.
 
-    With ``about`` also the items whose source is a record about one of these: a failed inspection
-    of a traveler raises its items from the traveler, which is about the tag. One step is enough,
-    an inspection is refused on a longer chain.
+    An item belongs to its ``source`` and to every record that one is about, to the end of the
+    chain: a failed inspection of a traveler raises its items from the traveler, and those can be
+    inspected in turn. ``UNION`` ends the walk, a pair is taken once.
 
     ``CROSS JOIN`` keeps the order on SQLite: from the items, a small table, to the records by id.
     Left to itself it walks every record of the project once for each of ``:records``."""
-    parts: list[str] = []
-    for via in (False, True) if about else (False,):
-        tables = f"{table} t CROSS JOIN cur_core_record r"
-        on = "r.id = t.id AND r.voided = :no"
-        end = f"t.{source}"
-        if via:
-            tables, end = f"{tables} CROSS JOIN cur_core_subject k", "k.subject_id"
-            on = f"{on} AND k.id = t.{source}"
-        select = (
-            f"SELECT w.id AS record_id, t.id AS id, r.key AS key, {state} AS state FROM {tables}"
-        )
-        own = f"w.id IN :records AND w.scope = r.scope AND {on} AND {where}"
-        parts += [
-            f"{select} CROSS JOIN cur_core_record w WHERE w.id = {end} AND {own}",
-            f"{select} CROSS JOIN cur_links l CROSS JOIN cur_core_record w "
-            f"WHERE l.from_id = {end} AND w.id = l.to_id AND l.relation = 'belongs_to' "
-            f"AND l.source = :link_source AND l.status <> 'retracted' AND {own}",
-        ]
-    return " UNION ".join(parts)
+    select = (
+        "SELECT w.id AS record_id, i.id AS id, i.key AS key, i.state AS state "
+        "FROM items i CROSS JOIN about a"
+    )
+    here = "a.source = i.source AND w.id IN :records AND w.scope = i.scope"
+    return (
+        "WITH RECURSIVE items(id, key, scope, state, source) AS ("
+        f"SELECT t.id, r.key, r.scope, {state}, t.{source} "
+        f"FROM {table} t CROSS JOIN cur_core_record r "
+        f"WHERE r.id = t.id AND r.voided = :no AND t.{source} IS NOT NULL AND {where}), "
+        "about(source, id) AS (SELECT source, source FROM items UNION "
+        "SELECT a.source, k.subject_id FROM about a CROSS JOIN cur_core_subject k "
+        "WHERE k.id = a.id AND k.subject_id IS NOT NULL) "
+        f"{select} CROSS JOIN cur_core_record w WHERE w.id = a.id AND {here} "
+        f"UNION {select} CROSS JOIN cur_links l CROSS JOIN cur_core_record w "
+        "WHERE l.from_id = a.id AND w.id = l.to_id AND l.relation = 'belongs_to' "
+        f"AND l.source = :link_source AND l.status <> 'retracted' AND {here}"
+    )
 
 
 _PUNCH: Final = "t.category = 'A' AND COALESCE(r.status, :open) IN (:open, :cleared)"
@@ -138,7 +137,7 @@ _DEFICIENCY: Final = "t.issue_type = 'deficiency' AND t.category = 'A' AND t.iss
 _CATEGORY_A: Final[tuple[tuple[Literal["punch", "deficiency"], str], ...]] = (
     (
         "punch",
-        _of_records(PUNCH_ITEM_TABLE, "source_id", "COALESCE(r.status, :open)", _PUNCH, about=True),
+        _of_records(PUNCH_ITEM_TABLE, "source_id", "COALESCE(r.status, :open)", _PUNCH),
     ),
     ("deficiency", _of_records(ISSUE_TABLE, "subject_id", "t.issue_status", _DEFICIENCY)),
 )

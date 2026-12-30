@@ -309,8 +309,9 @@ def _deficiency_on_an_itr_traveler(p: Plant) -> None:
     _deficiency(p, p.world.traveler_of(p.pump))
 
 
-def _failed_inspection(p: Plant, subject: str) -> None:
-    """A hold point of ``subject`` fails: its category A item is raised from that same record."""
+def _failed_inspection(p: Plant, subject: str) -> tuple[str, str]:
+    """A hold point of ``subject`` fails: its category A item is raised from that same record.
+    The inspection and the item."""
     call = p.world.call
     made = call("uma", "PlanInspection", title="Flange", subject_id=subject, point="hold")
     inspection, checklist = str(made.stream_id), coded_checklist(p.world, "flange", title="Flange")
@@ -323,6 +324,26 @@ def _failed_inspection(p: Plant, subject: str) -> None:
         inspector="M. Roy",
     )
     call("rob", "RecordInspectionResult", inspection=inspection, answers=inspected(q1="no"))
+    return inspection, str(p.world.scalar("SELECT max(id) FROM cur_quality_punch_item"))
+
+
+def _void_item(p: Plant, item: str) -> None:
+    p.world.call("con", "VoidPunchItem", punch_item=item, reason="replaced")
+
+
+def _failed_inspection_of_an_item_of_an_itr_traveler(p: Plant) -> None:
+    """The first item is voided, so only the one raised from it is left."""
+    _, first = _failed_inspection(p, p.world.traveler_of(p.pump))
+    _failed_inspection(p, first)
+    _void_item(p, first)
+
+
+def _three_failed_inspections_in_a_row(p: Plant) -> None:
+    about = p.pump
+    for last in (False, False, True):
+        about, item = _failed_inspection(p, about)
+        if not last:
+            _void_item(p, item)
 
 
 def _failed_inspection_of_an_itr_traveler(p: Plant) -> None:
@@ -354,6 +375,11 @@ CASES: dict[str, tuple[Callable[[Plant], None], set[str]]] = {
         _failed_inspection_of_an_itr_traveler,
         {"category_a"},
     ),
+    "failed inspection of an item of an ITR traveler": (
+        _failed_inspection_of_an_item_of_an_itr_traveler,
+        {"category_a"},
+    ),
+    "three failed inspections in a row": (_three_failed_inspections_in_a_row, {"category_a"}),
     "failed inspection of the turnover traveler": (
         _failed_inspection_of_the_turnover_traveler,
         {"category_a"},

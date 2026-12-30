@@ -78,7 +78,7 @@ Travelers of scope items and register items are not ordered this way.
 ## Open category A items, for other modules (P2-COMPLETIONS S4a)
 `tl_mod_quality.api.open_category_a(conn, record_ids, link_source=..., viewer=LOWEST)` answers, for each record, the category A
 punch items (`Open`, `Cleared`) and open deficiencies of the record and of the records that `belongs_to` it by a live link of
-that source. An item of a failed inspection of a traveler counts for the record the traveler is about. An item the viewer
+that source. An item counts for every record its source is about, to the end of the chain (a failed inspection of a traveler). An item the viewer
 may not read is dropped and makes the record's answer `complete=False`.
 
 ## Inspections and checklists (P2-INSP slice 1, as built)
