@@ -8,11 +8,11 @@ S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
 T1 t mrg l 73196124e ITR routes and sheets
 S3 p mrg f 8252ac536 membership and ITRs
 S4a p mrg f 8722c84ce holds and open category A
-S4b p disp f - page, offers, evidence list; being built
+S4b p mrg f 5c10e391b page, offers, evidence list
 S5 p mrg f 2fd19592c two agent proposal tools
 T2 t mrg f fcd5e81e7 demo clauses 1-4
-T4 t stg f - demo clauses 5-8; after S4b
-T3 t stg l - docs from provided texts; after T4
+T4 t mrg f 8a30e0a06 demo clauses 5-8
+T3 t mrg l 5b69869c6 docs from provided texts
 W4 - stg f - security review brief written
 ## DEC
 D1 2026-12-29 Slice 1 = 4 pieces, 3 tickets; kit and detail sections replace views, surfaces, MCP (README)
@@ -82,12 +82,9 @@ package adds one: its traveler is complete and takes no void. The only way out i
 items from the check. Default: yes for the demo, and the runbook says so; a way to redo the ITRs before first site use. S4a review
 Q30 PERMISSION: a `completions.system.edit` (user) holder links and unlinks any tag with no engineering word, and removing a tag before signing removes its hold (ADR words as designed). r2
 ## NEXT
-1. Orchestrator: merge this plan branch into `p2/register`; review and merge S4b.
-2. Confirm the [S4b] lines in `T4-demo-clauses-5-8.md` (section names, columns, status, count and value words), then dispatch T4.
-3. If S4b's words differ, correct T4 and `provided/completions-{runbook,reference}.md` first; `T3-docs.md` lists the lines.
-4. After T4 merges: T3 (the sixth DEFERRED row only if S4b left the evidence list out).
-5. W4: security review on `W4-security-review.md`, full gate, demo on both databases.
-6. Owner: `OWNER-QUESTIONS.md`; gates G1 to G5 pending (G5: the `AGENTS.md` row quoted in T3's report).
+1. W4: the wave security review on the merged head (`W4-security-review.md`); fixes; then the increment report.
+2. Slice 2: the RFC step needs a check sheet or a change of the walkdown check (DEFERRED).
+3. Owner: `OWNER-QUESTIONS.md`; gates G1 to G5 pending (G5: the `AGENTS.md` row quoted in T3's report).
 ## REFS
 Plan `README.md`; specs `S1`, `S2`, `S3`, `S4a-certificate-holds.md`, `S4b-page-and-offers.md`, `S5-proposal-tools.md`;
 tickets `T1-itr-routes.md`, `T2-demo-clauses-1-4.md`, `T3-docs.md`, `T4-demo-clauses-5-8.md`.
