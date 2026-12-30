@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from tl_schema.compose import EffectiveCache
 from tl_schema.effective import EffectiveProperty, EffectivePset, EffectiveSchema
+from tl_schema.patterns import MAX_MATCHED
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$"
@@ -182,6 +183,17 @@ def validate_psets(
 
 def _validator(document: Any) -> Any:
     # imported here for start time: jsonschema's format extras are slow to import
-    from jsonschema import Draft202012Validator
+    from jsonschema import Draft202012Validator, validators
+    from jsonschema.exceptions import ValidationError
 
-    return Draft202012Validator(document)
+    known: Any = Draft202012Validator.VALIDATORS["pattern"]
+
+    def pattern(validator: Any, expression: str, instance: Any, schema: Any) -> Any:
+        """Never matches a value so long that a pattern could run for minutes inside a write."""
+        if isinstance(instance, str) and len(instance) > MAX_MATCHED:
+            yield ValidationError(f"longer than {MAX_MATCHED} characters, so its pattern fails")
+        else:
+            yield from known(validator, expression, instance, schema) or ()
+
+    checked: Any = cast("Any", validators).extend(Draft202012Validator, {"pattern": pattern})
+    return checked(document)
