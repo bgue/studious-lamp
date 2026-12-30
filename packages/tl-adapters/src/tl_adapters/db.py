@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Generator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -164,6 +164,31 @@ def read_tx(engine: Engine) -> AbstractContextManager[Connection]:
     if engine.dialect.name == "postgresql":
         return postgres.engine.read_tx(engine)
     return sqlite.engine.read_tx(engine)
+
+
+@contextmanager
+def read_only(conn: Connection) -> Generator[None]:
+    """A block of the open transaction of ``conn`` in which every write raises.
+
+    For code that may only read, inside a write unit of work or a read one. The outer transaction
+    stays usable, after a refused write too. SQLite: ``query_only``, put back to what it was.
+    Postgres: a savepoint made read-only, then rolled back.
+    """
+    if conn.dialect.name == "postgresql":
+        conn.exec_driver_sql("SAVEPOINT tl_read_only")
+        try:
+            conn.exec_driver_sql("SET LOCAL transaction_read_only = on")
+            yield
+        finally:
+            conn.exec_driver_sql("ROLLBACK TO SAVEPOINT tl_read_only")
+            conn.exec_driver_sql("RELEASE SAVEPOINT tl_read_only")
+    else:
+        former = int(conn.exec_driver_sql("PRAGMA query_only").scalar_one())
+        conn.exec_driver_sql("PRAGMA query_only=ON")
+        try:
+            yield
+        finally:
+            conn.exec_driver_sql(f"PRAGMA query_only={former}")
 
 
 def make_ledger(

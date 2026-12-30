@@ -1,0 +1,50 @@
+"""``read_only``: a block of a unit of work that cannot write, on both adapters."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import pytest
+from sqlalchemy import Connection, text
+from sqlalchemy.exc import DBAPIError
+from tl_adapters.db import DbTarget, create_schema, open_uow, read_only
+
+
+def _numbers(conn: Connection) -> list[int]:
+    return [int(n) for n in conn.execute(text("SELECT n FROM ro_probe ORDER BY n")).scalars()]
+
+
+def _insert(conn: Connection, n: int) -> None:
+    conn.execute(text("INSERT INTO ro_probe (n) VALUES (:n)"), {"n": n})
+
+
+@pytest.fixture
+def db(new_db: Callable[[], DbTarget]) -> DbTarget:
+    target = new_db()
+    create_schema(target)
+    with open_uow(target) as uow:
+        uow.conn().execute(text("CREATE TABLE ro_probe (n INTEGER)"))
+    return target
+
+
+def test_a_write_raises_and_the_write_unit_commits_afterwards(db: DbTarget) -> None:
+    with open_uow(db) as uow:
+        conn = uow.conn()
+        _insert(conn, 1)
+        with read_only(conn):
+            assert _numbers(conn) == [1]
+        with pytest.raises(DBAPIError, match="read-?only"), read_only(conn):
+            _insert(conn, 2)
+        _insert(conn, 3)
+    with open_uow(db, readonly=True) as uow:
+        assert _numbers(uow.conn()) == [1, 3]
+
+
+def test_a_read_unit_stays_usable_and_still_refuses_writes(db: DbTarget) -> None:
+    with open_uow(db, readonly=True) as uow:
+        conn = uow.conn()
+        with pytest.raises(DBAPIError, match="read-?only"), read_only(conn):
+            _insert(conn, 1)
+        assert _numbers(conn) == []
+        with pytest.raises(DBAPIError, match="read-?only"):
+            _insert(conn, 2)  # the former setting is back, not "writable"

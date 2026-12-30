@@ -40,6 +40,7 @@ MSG_LONG_TRAVELER: Final = "an assignment cannot be offered on that traveler"
 
 # --- states (``AssignStateError``) -------------------------------------------------------------
 MSG_STEP_ON_ASSIGNMENT: Final = "that step is already on an open assignment"
+MSG_CONFIRM_ASSIGNMENT: Final = "this step is on an assignment; confirm the assignment"
 MSG_STATE: Final = "the assignment is not in a state that takes that"
 MSG_LINES_NOT_RECORDED: Final = "every step line needs a recorded fact before the work is done"
 

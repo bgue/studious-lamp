@@ -2,8 +2,8 @@
 
 The doer set of an attempt is read from the ledger (every ``recorded_by`` of its ``Step.Recorded``
 events and the proposer of each), never from the body or the projection cache. The author of a check
-sheet a fact names is a doer too. A confirmer who is in it, or who is the assignee of a line for the
-step, is refused. What the confirmer saw is the
+sheet a fact names is a doer too. A confirmer who is in it, or whom a step guard refuses (the
+assignee of a line for the step), is refused. What the confirmer saw is the
 list of fact event ids they give: a fact they did not see that disagrees with every fact they did
 (quantity, lot) refuses the confirmation; one that agrees does not. Hidden, absent, voided and
 another project's traveler answer with one text.
@@ -24,10 +24,10 @@ from tl_core.routes import RouteDef, StepDef
 from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
+from tl_mod_route import step_guards
 from tl_mod_route.commands import ConfirmStep, RefuseStep
 from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
-    MSG_ASSIGNEE,
     MSG_BEFORE,
     MSG_BLOCKED,
     MSG_DOER,
@@ -59,9 +59,6 @@ from tl_mod_route.handlers.common import (
 )
 from tl_mod_route.handlers.step import live_traveler, view_of, views_for
 from tl_mod_route.names import (
-    ASSIGNMENT_CANCELLED_STATE,
-    ASSIGNMENT_LINE_TABLE,
-    ASSIGNMENT_TABLE,
     CONFIRMED,
     DONE,
     HELD,
@@ -81,14 +78,9 @@ from tl_mod_route.names import (
 )
 from tl_mod_route.readiness import StepView, TravelerRow, linked_of, load_row
 from tl_mod_route.route_source import route_of, step_def
+from tl_mod_route.step_guards import StepAsk
 from tl_mod_route.subjects import subjects
 
-_ASSIGNEE_SQL = text(
-    f"SELECT a.id FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
-    f"JOIN {ASSIGNMENT_LINE_TABLE} l ON l.assignment_id = a.id "
-    "WHERE l.kind = 'step' AND l.traveler_id = :traveler AND l.step_key = :step "
-    "AND a.assignee_id = :actor AND COALESCE(r.status, 'Offered') <> :cancelled"
-)
 #: A check sheet that was sent, returned or voided after a fact named it.
 _SHEET_CHANGED_SQL = text(
     "SELECT 1 FROM events WHERE stream_id = :sheet AND event_type IN "
@@ -100,19 +92,6 @@ _GATE_SQL = text(
     f"SELECT id FROM {TRAVELER_TABLE} "
     "WHERE scope = :scope AND CAST(gate_inspections_json AS TEXT) LIKE :gate"
 )
-
-
-def is_assignee(conn: Connection, actor: str, traveler_id: str, step_key: str) -> bool:
-    found = conn.execute(
-        _ASSIGNEE_SQL,
-        {
-            "traveler": traveler_id,
-            "step": step_key,
-            "actor": actor,
-            "cancelled": ASSIGNMENT_CANCELLED_STATE,
-        },
-    ).first()
-    return found is not None
 
 
 def _normal(quantity: str | None) -> str | None:
@@ -223,9 +202,11 @@ def check_step(
     step_key: str,
     attempt: int,
     seen: Sequence[str] | None,
+    assignment_id: str | None = None,
 ) -> StepView:
     """Everything that must hold before ``actor`` confirms (``seen`` given) or refuses (``None``)
-    the open attempt of a step. Raises; writes nothing."""
+    the open attempt of a step. ``assignment_id`` is the assignment being confirmed with it.
+    Raises; writes nothing."""
     view = view_of(list(views), step_key)
     step = step_def(route, step_key)
     if step is not None and step.inspection is not None:
@@ -247,8 +228,10 @@ def check_step(
     # ``handle_confirm_step``: quality's sign asks these checks first and says a changed form itself
     if seen is not None and traveler.subject_type != ISSUE:
         require_sheet_stands(conn, sheets)
-    if is_assignee(conn, actor, traveler.id, step_key):
-        raise ForbiddenError(MSG_ASSIGNEE)
+    # a refusal to confirm asks as a waiver does: an open assignment does not keep a wrong step
+    phase = step_guards.WAIVE if seen is None else step_guards.CONFIRM
+    item = StepAsk(traveler.scope, traveler.id, step_key, assignment_id)
+    step_guards.ask(conn, actor, phase, [item])
     if seen is not None:
         if step is not None:  # a refusal stays free
             ordered = is_ordered(traveler)

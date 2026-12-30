@@ -27,6 +27,7 @@ from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 from tl_schema.packages import StepEvidence
 
+from tl_mod_route import step_guards
 from tl_mod_route.commands import HoldStep, LiftHold, RecordStep
 from tl_mod_route.errors import (
     MSG_ALREADY_RECORDED,
@@ -63,9 +64,6 @@ from tl_mod_route.handlers.common import (
     silent,
 )
 from tl_mod_route.names import (
-    ASSIGNMENT_ACCEPTED_STATE,
-    ASSIGNMENT_LINE_TABLE,
-    ASSIGNMENT_TABLE,
     CLOCK_SKEW_MINUTES,
     DONE,
     HELD,
@@ -95,14 +93,8 @@ from tl_mod_route.readiness import (
     views_of,
 )
 from tl_mod_route.route_source import route_of, specs_for, step_def
+from tl_mod_route.step_guards import StepAsk
 
-_ASSIGNED_SQL = text(
-    f"SELECT a.id FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
-    f"JOIN {ASSIGNMENT_LINE_TABLE} l ON l.assignment_id = a.id "
-    "WHERE a.id = :assignment AND a.scope = :scope AND a.assignee_id = :actor "
-    "AND r.status = :accepted AND l.kind = 'step' AND l.traveler_id = :traveler "
-    "AND l.step_key = :step"
-)
 _SUBMISSION_SQL = text(
     f"SELECT s.subject_id AS subject, s.template_version AS version, t.form_code AS form "
     f"FROM {SUBMISSION_TABLE} s "
@@ -258,25 +250,15 @@ def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) ->
             raise RouteRuleError(MSG_EVIDENCE) from None
 
 
-def _check_assignment(uow: UnitOfWork, cmd: RecordStep) -> None:
-    """The assignment is an accepted one of the actor with a line for this step; one text."""
-    assert cmd.assignment_id is not None
-    conn = uow.conn()
-    if confidentiality.is_hidden(conn, cmd.assignment_id):
-        raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
-    found = conn.execute(
-        _ASSIGNED_SQL,
-        {
-            "assignment": cmd.assignment_id,
-            "scope": cmd.scope,
-            "actor": cmd.actor,
-            "accepted": ASSIGNMENT_ACCEPTED_STATE,
-            "traveler": cmd.traveler_id,
-            "step": cmd.step_key,
-        },
-    ).first()
-    if found is None:
-        raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
+def _check_cited(uow: UnitOfWork, cmd: RecordStep) -> None:
+    """A cited assignment the actor cannot read is one that was never made; the step guards say
+    whether a readable one gives the actor this step. They are asked without one too."""
+    cited: list[StepAsk] = []
+    if cmd.assignment_id is not None:
+        if confidentiality.is_hidden(uow.conn(), cmd.assignment_id):
+            raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
+        cited.append(StepAsk(cmd.scope, cmd.traveler_id, cmd.step_key, cmd.assignment_id))
+    step_guards.ask(uow.conn(), cmd.actor, step_guards.RECORD, cited)
 
 
 def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
@@ -294,8 +276,7 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
         raise RouteRuleError(MSG_NO_QUANTITY)
     done_at = _field_time(cmd)
     evidence = _checked_evidence(uow, cmd, step, traveler.id)
-    if cmd.assignment_id is not None:
-        _check_assignment(uow, cmd)
+    _check_cited(uow, cmd)
     check_not_recorded(view, facts_of(uow.conn(), traveler.id), cmd.actor)
     recorded = append(
         uow,
