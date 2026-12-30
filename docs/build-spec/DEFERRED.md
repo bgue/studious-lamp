@@ -475,3 +475,4 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Refusals a person reads carry code names (`does not take VoidItem`) | T13 fault 7; the texts are shared by all modules | Kit: use the command's title |
 | `tl checklist create` takes JSON while the shipped checklists are YAML | T13 fault 8 | Accept both |
 | The check page of a step shows its inspection and assignment keys but no link to the check sheet or its photos | S10; the traveler page has no such link either | Links on both pages, through the reader's own access; before first site use |
+| "Done on" is typed in site time, but the traveler and check pages show `done_at` as raw UTC text; the description of setting `forms.late_accept_hours_with_photo` names queued creates only, not `RecordStep` | P2-RT2A S9 review F1, F5; both pages did so before, and the setting's text needs the schema gate | One site-time filter for the web pages; the text with the next settings change |

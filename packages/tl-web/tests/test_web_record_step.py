@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_api.routes.route import site_instant
 from tl_core import sitetime
 from tl_core.auth import accounts, sessions
 from tl_core.files.uploads import PendingUploads
@@ -417,6 +418,21 @@ def test_done_on_is_the_sites_wall_clock_and_reaches_back_100_hours_with_a_photo
     done_at = pour.site.facts()[-1]["done_at"]
     assert datetime.fromisoformat(done_at.replace("Z", "+00:00")) == instant
     assert pour.held() == set()
+
+
+@pytest.mark.parametrize(
+    ("typed", "instant"),
+    [
+        ("2026-03-08T02:30", "2026-03-08T07:30:00+00:00"),  # skipped by the clock: 03:30 there
+        ("2026-11-01T01:30", "2026-11-01T05:30:00+00:00"),  # shown twice: the first of the two
+    ],
+)
+def test_a_time_the_clock_skips_or_repeats_has_one_instant(
+    site: Site, monkeypatch: pytest.MonkeyPatch, typed: str, instant: str
+) -> None:
+    monkeypatch.setattr(sitetime, "zone_of", lambda conn, scope: ZoneInfo("America/Toronto"))
+    found = site_instant(site.harness.app.state.ctx, PROJECT, typed)
+    assert found == datetime.fromisoformat(instant)
 
 
 def test_an_empty_done_on_is_now(pour: Pour) -> None:
