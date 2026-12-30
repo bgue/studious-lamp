@@ -17,3 +17,5 @@ dev/data/
 .worktrees/
 .gate/
 .accept/
+# the report of a failed snapshot test: it prints the whole environment of the run
+snapshot_report.html
