@@ -35,7 +35,6 @@ from tl_mod_assign import testing as rt
 from tl_mod_assign.walk_world import count_statements
 from tl_mod_awp import errors as awp_errors
 from tl_mod_awp import iwp_views
-from tl_mod_awp.handlers.progress import MSG_ITEM_HAS_TRAVELER
 from tl_mod_awp.progress import engine, sources
 from tl_mod_route.credit_source import SOURCE_NAME as TRAVELER_NAME
 from tl_mod_route.errors import RouteStateError
@@ -464,9 +463,10 @@ def test_members_refuse_manual_credit_and_a_zero_total_gives_it_back(pour: Pour)
     member = pour.line_item(scope_item=key)
     with pytest.raises(awp_errors.ProgressRuleError) as caught:
         pour.manual(iwp, item)
-    assert str(caught.value) == MSG_ITEM_HAS_TRAVELER
+    assert str(caught.value) == sources.MSG_TAKEN
     pour.register("SetItemClass", "ada", item=member, item_class="restricted", reason="client")
-    with pytest.raises(awp_errors.ProgressRuleError):  # hidden from uma, and still counts
+    # hidden from uma, and still counts: the same words
+    with pytest.raises(awp_errors.ProgressRuleError, match=sources.MSG_TAKEN):
         pour.manual(iwp, item)
     pour.register("ReviseRegisterItem", "ada", item=member, revision="B", credit_qty="0")
     pour.manual(iwp, item)

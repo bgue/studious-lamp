@@ -22,7 +22,6 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.services.commands import Command
 from tl_mod_assign.testing import PACKAGE, RtWorld, write_package
 from tl_mod_awp import errors
-from tl_mod_awp.handlers.progress import MSG_ITEM_HAS_TRAVELER
 from tl_mod_awp.progress import engine, sources
 from tl_mod_route import errors as e
 from tl_mod_route.credit_source import (
@@ -263,7 +262,7 @@ def test_a_route_that_can_no_longer_be_resolved_leaves_the_item_to_the_rules(
 def test_manual_progress_on_an_item_with_a_traveler_is_refused(world: RtWorld) -> None:
     iwp, item, traveler = _pour(world)
     events = _ledger(world)
-    with pytest.raises(errors.ProgressRuleError, match=MSG_ITEM_HAS_TRAVELER):
+    with pytest.raises(errors.ProgressRuleError, match=sources.MSG_TAKEN):
         world.call(
             "uma",
             "RecordManualProgress",
@@ -292,7 +291,7 @@ def test_manual_progress_stays_refused_when_a_second_route_is_refused(
         "0.0"
     )  # still the traveler's: nothing confirmed
     events = _ledger(world)
-    with pytest.raises(errors.ProgressRuleError, match=MSG_ITEM_HAS_TRAVELER):
+    with pytest.raises(errors.ProgressRuleError, match=sources.MSG_TAKEN):
         world.call(
             "uma",
             "RecordManualProgress",

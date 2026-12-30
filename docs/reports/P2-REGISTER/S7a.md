@@ -6,8 +6,8 @@ the "Split" text of the spec still says it waits.
 ## Deviations and things to decide
 1. A scope item's own line percent in the IWP reads (API, MCP, CLI, TUI, work pack) also counts members the reader
    cannot open: the engine asks the source on every read. Q23 says "only the total". Hiding it needs an engine change.
-2. Manual credit on a scope item with members is refused (must-hold 3, existing code). It counts hidden members, and
-   its text is "an item with a traveler takes its credit from the traveler". The handler is outside the allowed paths.
+2. Manual credit on a scope item with members is refused (must-hold 3, existing code) and counts hidden members. Its
+   text named a traveler; the orchestrator changed it to `scope item takes credit another way` (Q33).
 3. R16(a) of 2026-12-19 ("n/a" unless cleared for every member) is older than Q23; Q23 was followed.
 4. `test_port_same` runs with `path_taken` off: its recorded life puts a spool and a weld on one scope item. The
    recorded file is unchanged.
