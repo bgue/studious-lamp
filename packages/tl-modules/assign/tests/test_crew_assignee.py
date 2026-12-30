@@ -15,14 +15,16 @@ from typing import Any
 import pytest
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.kit import engine
 from tl_core.kit.errors import KitRuleError, KitStateError
+from tl_core.settings.service import set_setting
 from tl_mod_assign import crew_set, views
 from tl_mod_assign import errors as ae
 from tl_mod_assign.cli import assignment_line, assignment_lines
 from tl_mod_assign.handlers import life
-from tl_mod_assign.testing import RtWorld
+from tl_mod_assign.testing import SPEC, RtWorld
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_route import errors as e
 from tl_testkit.quality.punch_world import SCOPE
@@ -285,6 +287,21 @@ def test_the_last_day_of_the_set(world: RtWorld, at: Clock, joins: str, barred: 
     check(world, "con2", assignment, traveler)
 
 
+def test_a_later_change_of_the_time_zone_lets_no_member_out(world: RtWorld, at: Clock) -> None:
+    """The day it was accepted stays the day it was on the site then (S3 review F1)."""
+    crew = _crew(world, "rob", "ria", "con2")
+    _member(world, "EndCrewMember", crew, "con2")  # the last day is the day of the accept
+    assignment, traveler = _worked(world, at, crew)
+    with open_uow(world.db) as uow:
+        set_setting(
+            uow, key=sitetime.KEY_TIME_ZONE, layer=SCOPE, value="Pacific/Auckland",
+            reason="wrong zone", actor="user:ada", source="test",
+        )  # fmt: skip
+        assert crew_set.today(uow.conn(), SCOPE) == "2026-03-11"
+    _barred(world, "con2", assignment, traveler)
+    _may_not_confirm(world, "con2", assignment, traveler)
+
+
 def test_whoever_accepted_it_or_reported_it_is_in_the_set(world: RtWorld, at: Clock) -> None:
     crew = _crew(world)
     assignment, traveler = _worked(world, at, crew)
@@ -319,13 +336,24 @@ def _refused_offer(world: RtWorld, to: str, traveler: str, **more: Any) -> None:
     )
 
 
+def _crew_of_another_project(world: RtWorld) -> str:
+    spec = SPEC["FormCrew"]
+    names: dict[str, Any] = {"name": "X", "members": "user:rob", "foreman": "user:rob"}
+    with open_uow(world.db) as uow:
+        viewer = cf.viewer_for_actor(uow.conn(), "user:con")
+        with cf.use_viewer(viewer):
+            cmd = spec.model(actor="user:con", source="test", scope="project:P999", **names)
+            return str(spec.handler(uow, cmd).stream_id)
+
+
 def test_every_crew_that_cannot_take_work_is_an_unknown_account(world: RtWorld, at: Clock) -> None:
     traveler = world.traveler()
     crew = _crew(world)
     not_yet = _crew(world, name="B", from_day="2026-03-11")  # no foreman today
     gone = _crew(world, name="C")
     world.call("con", "DisbandCrew", crew=gone)  # its spans still cover today
-    for to in (MADE_UP, "user:rob", traveler, not_yet, gone):
+    elsewhere = _crew_of_another_project(world)
+    for to in (MADE_UP, "user:rob", traveler, not_yet, gone, elsewhere):
         _refused_offer(world, to, traveler)
     _refused_offer(world, crew, traveler, kind="person")
     _offer(world, crew, traveler)

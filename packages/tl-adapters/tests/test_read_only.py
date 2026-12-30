@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pytest
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
-from tl_adapters.db import DbTarget, create_schema, open_uow, read_only
+from tl_adapters.db import DbTarget, create_schema, make_engine, open_uow, read_only
 
 
 def _numbers(conn: Connection) -> list[int]:
@@ -51,3 +51,21 @@ def test_a_read_unit_stays_usable_and_still_refuses_writes(db: DbTarget) -> None
         with read_only(uow.conn()):
             pass
         _insert(uow.conn(), 2)
+
+
+def test_as_the_first_statement_of_a_connection_it_leaves_the_transaction_whole(
+    db: DbTarget,
+) -> None:
+    """A plain connection has begun nothing yet (``open_uow`` always has): what is written after
+    the block belongs to the caller's transaction and goes with its rollback."""
+    engine = make_engine(db)
+    try:
+        with engine.connect() as conn:
+            with read_only(conn):
+                assert _numbers(conn) == []
+            _insert(conn, 1)
+            conn.rollback()
+        with engine.connect() as conn:
+            assert _numbers(conn) == []
+    finally:
+        engine.dispose()

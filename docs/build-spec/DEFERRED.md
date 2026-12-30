@@ -475,3 +475,4 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Refusals a person reads carry code names (`does not take VoidItem`) | T13 fault 7; the texts are shared by all modules | Kit: use the command's title |
 | `tl checklist create` takes JSON while the shipped checklists are YAML | T13 fault 8 | Accept both |
 | The check page of a step shows its inspection and assignment keys but no link to the check sheet or its photos | S10; the traveler page has no such link either | Links on both pages, through the reader's own access; before first site use |
+| Confirming an assignment asks the step guard once a line, and each time it reads every assignment of the step (3 lines, about 32 assignments each, crew of 50: 550 statements, 0.2 s on Postgres, in the write lock) | P2-RT2A-S3 review F6; the cost grows in a straight line | One guard call for all lines; when a step commonly has more than a few assignments |

@@ -124,7 +124,9 @@ def refused_set(
     prove it done. A person assignee: that person. A crew: everyone who was a member or the foreman
     on any site day from the earlier of the window's start and the day it was accepted, to the
     later of the window's end and the day it was reported done or cancelled (today while neither),
-    and whoever accepted it or reported it done. ``crews`` keeps the crews already folded."""
+    and whoever accepted it or reported it done. A day that is over is the site's day of then: a
+    later change of the project's time zone moves nobody out. ``crews`` keeps the crews already
+    folded."""
     offered: dict[str, Any] = {}
     scope = ""
     acted: dict[str, str] = {}  # event type -> who
@@ -138,7 +140,7 @@ def refused_set(
             )
             if at := payload.get("at"):
                 moment = datetime.fromisoformat(str(at))
-                days[kind] = sitetime.site_day(conn, where, moment).isoformat()
+                days[kind] = sitetime.site_day_then(conn, where, moment).isoformat()
     withdrawn = ASSIGNMENT_CANCELLED in acted and ASSIGNMENT_ACCEPTED not in acted
     if withdrawn and not WITHDRAWN_OFFER_BARS:
         return frozenset()

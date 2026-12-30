@@ -3,9 +3,10 @@
 Every read takes keyword-only ``viewer=`` (default ``confidentiality.LOWEST``) and joins the hidden
 filter before ``LIMIT`` and before counting. An assignment is hidden with its traveler (hop one) and
 so with the traveler's scope item (hop two); one with no traveler is its own subject. A hidden
-assignment is absent from lists, not counted, and ``None`` in a detail. Nothing here reads the
-clock (``my_work_today`` takes ``today``) and no call asks a question for each row: at most five
-statements a call (the assignments, their lines, and the three reads of the step states).
+assignment is absent from lists, not counted, and ``None`` in a detail. No read of
+rows reads the clock (``my_work_today`` takes ``today``) or asks a question for each row: at most
+five statements a call (the assignments, their lines, and the three reads of the step states).
+``acts_of`` alone reads the site's day of now, and the ledger once for each crew among its rows.
 """
 
 from __future__ import annotations
@@ -357,6 +358,7 @@ def acts_of(
     or ``done``, as the commands decide it (the person; the crew's foreman, a member today)."""
     day = crew_set.today(conn, scope)
     found: dict[str, str] = {}
+    crews: dict[str, crew_set.CrewSpans] = {}  # each crew is folded once
     for row in rows:
         act = {OFFERED: "accept", ACCEPTED: "done"}.get(row.state)
         if act is None:
@@ -364,7 +366,9 @@ def acts_of(
         if row.assignee_kind == PERSON:
             may = row.assignee_id == actor
         else:
-            spans = crew_set.spans_of(conn, row.assignee_id)
+            if row.assignee_id not in crews:
+                crews[row.assignee_id] = crew_set.spans_of(conn, row.assignee_id)
+            spans = crews[row.assignee_id]
             who = spans.foreman_on(day) if act == "accept" else spans.members_on(day)
             may = actor in who
         if may:

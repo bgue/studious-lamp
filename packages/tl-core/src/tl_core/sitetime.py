@@ -41,6 +41,15 @@ def site_day(conn: Connection, scope: str, now: datetime) -> date:
     return site_now(conn, scope, now).date()
 
 
+def site_day_then(conn: Connection, scope: str, moment: datetime) -> date:
+    """The calendar day on the site at a past ``moment``, in the zone that was in force then: a
+    later change of the setting (it cannot be backdated) does not move a day that is over."""
+    if moment.utcoffset() is None:
+        raise ValueError("moment must be a timezone-aware datetime")
+    zone = value_of(conn, KEY_TIME_ZONE, project=project_of_scope(scope), at=moment)
+    return moment.astimezone(ZoneInfo(str(zone))).date()
+
+
 def day_end(conn: Connection, scope: str, day: date) -> datetime:
     """The midnight that ends ``day`` on the site, in UTC."""
     after = datetime.combine(day + timedelta(days=1), time.min, zone_of(conn, scope))
@@ -76,6 +85,7 @@ __all__ = [
     "KEY_TIME_ZONE",
     "day_end",
     "site_day",
+    "site_day_then",
     "site_now",
     "wall_block",
     "zone_of",
