@@ -468,3 +468,9 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | `AddIwpScope`, an admin's `AdminFlagLink` or `AdminRetractLink` on a member link and a scope item without its own act record no new figure until the next one | The figure read live is right; only the stored one waits | With the next awp piece |
 | `tl-mod-assign` imports `tl_mod_awp` without declaring it (S7 review, F7) | It comes with `tl-mod-route` | With the next assignment piece |
 | Two hints about a restricted item (owner question Q34): the package's history shows who acted on it and when, and the refusal of an item of another type tells which type the hidden one is | The owner accepted both for the initial version; a system actor and a fresh correlation id would hide who | Asked again before first site use |
+| `set-class` lets a register controller without the `document_controller` account role restrict an item and then neither see nor lower it | T13 fault 3; found while writing the runbook, which warns of it | Warn before the act, or refuse; asked with the other class questions before site use |
+| Replacing a parent item leaves every item under the superseded one; no command moves them | T13 fault 4 | REG-2: a move act, or a supersede that takes the children along |
+| `tl awp iwp item-move` is accepted on a scope item fed by the register and changes nothing | T13 fault 5; a hand step is refused there | Refuse it with the same text |
+| The sample butt weld route's visual hold waits for no step, so it can be verified before fit-up and weld | T13 fault 6; sample data, not a rule of the program | Next version of the sample route |
+| Refusals a person reads carry code names (`does not take VoidItem`) | T13 fault 7; the texts are shared by all modules | Kit: use the command's title |
+| `tl checklist create` takes JSON while the shipped checklists are YAML | T13 fault 8 | Accept both |
