@@ -2,7 +2,7 @@
 ``VoidTraveler``. The POSTs take the attempt, the seen fact ids and the reason from the form and
 the traveler id from the server's own read, and run the command through ``run_command`` and nothing
 else: who may act and the stale view are the command's. A hidden or unknown traveler is the one
-404. ``travelers`` includes this router, so the paths are under ``/web``.
+404. ``travelers`` adds these routes to its own router.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import guard
@@ -23,9 +23,9 @@ from tl_web.pages.assignment_confirm import (
     _fact_ids,  # pyright: ignore[reportPrivateUsage]
     _form,  # pyright: ignore[reportPrivateUsage]
 )
-from tl_web.webroute import WebRoute, not_found_page, status_fragment
+from tl_web.webroute import not_found_page, status_fragment, web_router
 
-router = APIRouter(include_in_schema=False, route_class=WebRoute)
+router = web_router()
 Reader = Annotated[str, Depends(guard("route.view"))]
 
 #: The step state a step is confirmed or refused from (shown as recorded).

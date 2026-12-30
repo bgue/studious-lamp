@@ -3,14 +3,17 @@ in, and the command runs on the ledger of the adapter under test."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
-from auth_support import sign_in
 from tl_adapters.db import DbTarget, create_schema
+from tl_cli import session
 from tl_cli.main import app
+from tl_core.auth import sessions
 from tl_mod_assign.testing import provider
 from tl_mod_assign.walk_world import MISSING_KEY, WalkWorld
 from tl_mod_route.errors import MSG_DOER, MSG_FACT_CHANGED, MSG_NO_STEP, MSG_NOT_DONE
@@ -36,6 +39,23 @@ def world(
         yield made
 
 
+def sign_in(db: DbTarget, env: dict[str, str], name: str) -> None:
+    """Sign in as `tl login` does and store the session in ``env``'s file (either adapter)."""
+    with mock.patch.dict(os.environ, env):
+        principal, token = sessions.sign_in(
+            session.open_backend(db), username=name, password=PASSWORD
+        )
+        session.save(
+            session.StoredSession(
+                target=session.db_target(db),
+                username=name,
+                actor=principal.actor,
+                expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                token=token,
+            )
+        )
+
+
 class Cli:
     def __init__(self, world: WalkWorld, tmp_path: Path) -> None:
         self.world = world
@@ -49,7 +69,7 @@ class Cli:
             "TL_SESSION_FILE": str(self.tmp / f"session-{who}.json"),
         }
         if not Path(env["TL_SESSION_FILE"]).exists():
-            sign_in(env, who, PASSWORD)
+            sign_in(self.world.db, env, who)
         full = ["traveler", *argv, "--project", "P123", "--actor", f"user:{who}"]
         result = CliRunner().invoke(app, full, env=env, input=answer)
         assert result.exception is None or isinstance(result.exception, SystemExit), result.output

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from tl_api.routes.route import TravelerRow
 
 router = web_router()
-router.include_router(step_confirm.router)  # the check, refuse and void doors (P2-REGISTER S10)
+router.routes.extend(step_confirm.router.routes)  # check, refuse and void (P2-REGISTER S10)
 
 LIMIT = 200
 TRAVELER_STATES = frozenset({"Open", "In progress", "Complete", "Closed", "Void"})
