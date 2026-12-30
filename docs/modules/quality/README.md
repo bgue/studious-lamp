@@ -45,6 +45,7 @@ Reads need `quality.view` (table word `read`). The module does not filter reads 
 
 - The clearer may not verify the item they cleared (the message is fixed: `the person who cleared a punch item may not verify it`).
 - Edit is open to the raiser, the assignee and a verifier. A void item accepts no change (`a void punch item accepts no further change`).
+- Changing the category away from `A` needs `quality.punch.verify` on a punch item (the raiser and the assignee too) and `quality.issue.void` on a deficiency (`you may not take an item out of category A`).
 - Every state change checks the version the person read. A stale version is refused with `the record changed since it was read`.
 
 ## Visibility

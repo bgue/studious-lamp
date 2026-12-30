@@ -25,7 +25,7 @@ from tl_core.uow import UnitOfWork
 from tl_mod_quality import MODULE
 from tl_mod_quality.actions import states_for
 from tl_mod_quality.commands import EDIT_FIELDS
-from tl_mod_quality.errors import PunchRuleError, PunchStateError
+from tl_mod_quality.errors import MSG_CATEGORY_A, PunchRuleError, PunchStateError
 from tl_mod_quality.guards import require_not_void
 from tl_mod_quality.handlers.common import (
     RecordRef,
@@ -273,6 +273,8 @@ def handle_edit_punch_item(uow: UnitOfWork, cmd: EditPunchItem) -> CommandResult
             changes[field] = [old, new]
     if not changes:
         raise PunchRuleError(MSG_NOTHING)
+    if changes.get("category", [None])[0] == "A" and not _holds_verify(uow, cmd):
+        raise ForbiddenError(MSG_CATEGORY_A)
     events: list[NewEvent] = []
     envelope = {f: c for f, c in changes.items() if f in _ENVELOPE}
     if envelope:

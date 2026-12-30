@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from tl_core.services.errors import ServiceError
 
+#: A ``ForbiddenError`` of both edit handlers: category A holds the completion certificate.
+MSG_CATEGORY_A = "you may not take an item out of category A"
+
 
 class QualityError(ServiceError):
     """Base of the module's expected failures."""
