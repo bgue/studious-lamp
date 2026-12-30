@@ -18,12 +18,12 @@ D2 2026-12-25 U5 photos attach to the traveler with no file slot, so no schema c
 none
 
 ## OPEN
-Q1 ADR-0070 and OWNER-QUESTIONS.md needs owner raised r7
+Q1 answered 2026-12-30: ADR-0070 and all 12 defaults accepted; G0 is met. Default 12 (quality groundwork on a shared line) is met by `p2/register`, which holds it; `main` waits for the tranche release
 Q2 late window (168 h with a photo): small piece after G0 needs orch raised U5
 
 ## NEXT
 1. Dispatch U5 (builder, review full).
-2. Owner: OWNER-QUESTIONS.md before U1a.
+2. Re-plan on today's base (kit, quality, register, completions), then U1a.
 3. When U5 and register T11 share a base: register demo clause 5a records from the web.
 
 ## REFS
