@@ -1,5 +1,5 @@
 # T12b demo clause 6 and the credit legs of 2, 4, 9   kind: piece   review: full   base: p2/register (after S7 and T12a)
-**Blocked: S7 waits for Q23. Do not dispatch.** Branch `p2/register-t12b-demo`, worktree `/home/user/wt/register-t12b`.
+Dispatch after S7a and S7b merge (Q23 and Q33 are answered). Branch `p2/register-t12b-demo`, worktree `/home/user/wt/register-t12b`.
 Contract: design 1.4, section 4; `S7-credit-source.md`. World, people and rules: `T11-demo-1-5.md`.
 
 ## Files

@@ -95,6 +95,7 @@ The routes of edition 1.2.0:
 | `the person who did a step may not confirm it` | Another controller signs. Who did it: the recorder, a proposer and the author of the check sheet |
 | `this step has evidence you may not read, so you cannot confirm or waive it` | A controller cleared for the sheet signs |
 | `... needs the controller access word for route on project:...` | An admin grants `superuser` on `route` |
+| `you may not take an item out of category A` | A controller (`quality.issue.void`) changes the category of a deficiency away from A |
 | `this change needs the step Client concurrence ...` | Raising the severity needs that step: a controller adds it (`POST /commands/AddStep`; there is no `tl` verb), then edit |
 | `attach the certificate to the instrument first`; `to use "...", pass certificate ...` | Steps 2 and 3 above |
 

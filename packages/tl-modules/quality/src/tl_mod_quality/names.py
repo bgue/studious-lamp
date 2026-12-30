@@ -32,6 +32,7 @@ ISSUE_EDITED: Final = "Issue.Edited"
 ISSUE_VOIDED: Final = "Issue.Voided"
 ISSUE_RAISE: Final = "quality.issue.raise"
 ISSUE_EDIT: Final = "quality.issue.edit"
+ISSUE_VOID: Final = "quality.issue.void"
 #: The kinds that carry a severity; the others (punch, deficiency) carry a category.
 SEVERITY_TYPES: Final = frozenset({"ncr", "car", "qsr", "calibration"})
 #: The key segment of each kind that can be raised. ``punch`` is still ``quality.PunchItem``

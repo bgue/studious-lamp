@@ -76,6 +76,7 @@ Texts are copied from the code and from the T02 and T06 reports. The CLI prints 
 | `forbidden` (`error: forbidden`) | Your account lacks the word for this command (for example a plain user verifying) | Ask a controller |
 | `the person who cleared a punch item may not verify it` | You cleared this item | Another controller verifies it |
 | `only the raiser, the assignee or a verifier may edit a punch item` | You are not a party to the item | Ask the raiser or the assignee |
+| `you may not take an item out of category A` | A category A item holds a completion certificate; `quality.punch.verify` is needed to change it to another category | Ask a controller |
 | `no punch item <key>` | The key is unknown, in another project, or the item is hidden from you (the same text for all three) | Check the key with `tl punch ls`; if the item should be visible, check the access to its source record |
 | `no record <key>` | The `--from` key is unknown or hidden from you; nothing was written | Check the key |
 | `a punch item that is <State> does not take <Command>; it needs <states>` | The item is in the wrong state (for example `VerifyPunchItem` on an Open item; it needs Cleared) | Move it first (clear, reopen) |
