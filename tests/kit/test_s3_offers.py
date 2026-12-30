@@ -130,3 +130,40 @@ def test_a_picker_needs_the_read_word_of_the_owning_module(world: World) -> None
         )
         # no account holds no word: the module's type goes, the core type stays
         assert readable_types(conn, nobody, both, SCOPE) == ("core.Record",)
+
+
+def stateless(world: World, monkeypatch: pytest.MonkeyPatch) -> tuple[str, Any]:
+    """A scaffold as a record type without a workflow (its state is ``""``), with one act that
+    names no states."""
+    sid = world.register()
+    set_state(world, sid, None)
+    monkeypatch.setattr("tl_core.kit.offers.initial_state", lambda record_type, scope: "")
+    act = replace(_kit.KIT.command("DesignScaffold"), states=())
+    return sid, replace(_kit.KIT, commands=(act,))
+
+
+def test_an_act_of_a_record_type_without_states_is_offered(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sid, kit = stateless(world, monkeypatch)
+    assert names(offers(world, sid, "user", kit=kit)) == ["DesignScaffold"]
+
+
+def test_an_act_without_states_on_a_workflow_record_is_not_offered(world: World) -> None:
+    sid = world.register()
+    act = replace(_kit.KIT.command("DesignScaffold"), states=())
+    kit = replace(_kit.KIT, commands=(act,))
+    assert offers(world, sid, "user", "controller", "admin", kit=kit) == []
+
+
+def test_without_states_voided_another_type_and_a_missing_word_offer_nothing(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sid, kit = stateless(world, monkeypatch)
+    assert offers(world, sid, "controller", kit=kit) == []
+    assert offers(world, world.iwp("IWP-1"), "user", kit=kit) == []
+    with cf.system_view(), open_uow(world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET voided = :v WHERE id = :i"), {"v": True, "i": sid}
+        )
+    assert offers(world, sid, "user", kit=kit) == []

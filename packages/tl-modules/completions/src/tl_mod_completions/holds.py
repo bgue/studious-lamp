@@ -56,7 +56,7 @@ class Check(NamedTuple):
     items: tuple[str, ...] = ()  # tag numbers or item keys that hold, all of them
 
 
-_LABELS: Final = {
+LABELS: Final = {
     "readable": "Every tag and item can be checked",
     "tags": "Tags in the subsystem",
     "current": "Tags replaced or deleted",
@@ -147,9 +147,9 @@ def _subsystem(
     ended = tuple(p.member.number for p in plan if p.state == "ended")
     counted = [p for p in plan if p.state in _COUNTED]
     waiting = tuple(
-        p.member.number for p in counted if p.state != "itrs" or not _finished(p.traveler)
+        p.member.number for p in counted if p.state != "itrs" or not finished(p.traveler)
     )
-    signed = [] if traveler is None else _signed(traveler)
+    signed = [] if traveler is None else signed_steps(traveler)
     unsigned = [
         s for s in (traveler.steps if traveler else ()) if s.state == DONE and s.key in signed
     ]
@@ -167,14 +167,14 @@ def _subsystem(
         "category_a": (not keys, len(keys), None, keys),
         "walkdown": (not failed, None, None, ()),
     }
-    checks = tuple(Check(name, _LABELS[name], *value) for name, value in values.items())
+    checks = tuple(Check(name, LABELS[name], *value) for name, value in values.items())
     held = set[str]() if all(c.ok for c in checks) else set(signed)
     if not readable:
         checks = tuple(Check(c.name, c.label, c.ok) for c in checks)
     return checks, held
 
 
-def _finished(traveler: SubjectTraveler | None) -> bool:
+def finished(traveler: SubjectTraveler | None) -> bool:
     """Every step confirmed or waived, and the traveler read in full."""
     return (
         traveler is not None
@@ -184,7 +184,7 @@ def _finished(traveler: SubjectTraveler | None) -> bool:
     )
 
 
-def _signed(traveler: SubjectTraveler) -> list[str]:
+def signed_steps(traveler: SubjectTraveler) -> list[str]:
     """The included steps a signature is on: those its route gives a sign word, and every step
     when the route (or the step in it) no longer resolves. Never a key by name."""
     route = traveler.route

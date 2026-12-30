@@ -99,7 +99,6 @@ def _tags(world: KitWorld) -> str:
 
 _ACTS = ("AssignMembers", "RemoveMembers", "GenerateItrs")
 _ELSEWHERE = "the command writes links or travelers, never the system's stream"
-_NO_STATE = "a system has no states, and the kit offers an act by its state"
 
 
 CASE = KitCase(
@@ -121,6 +120,5 @@ CASE = KitCase(
     exempt={
         "CreateSystem.parent_id": "a system names no subject: nothing hides one (ADR-0090 d9)",
         **{f"{name} version": _ELSEWHERE for name in _ACTS},
-        **{f"{name} offers": _NO_STATE for name in _ACTS},
     },
 )

@@ -88,7 +88,9 @@ def _record(
         submission_id = None
         if submission:  # resolved through the list this reader was offered, and nothing else
             about = {detail.row.id, detail.row.subject_id}
-            offered = evidence_options(client, project, need.form, need.version, about)
+            subject = client.get_record_by_id(detail.row.subject_id)
+            system = subject is not None and subject["type"] == "completions.System"
+            offered = evidence_options(client, project, need.form, need.version, about, only=system)
             if submission not in {value for value, _ in offered}:
                 return status_fragment(request, MSG_EVIDENCE, 422)
             submission_id = client.get_form_submission(project, submission).row.id

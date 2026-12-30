@@ -78,18 +78,24 @@ def _my_assignment(mine: list[AssignmentDetail], key: str, step_key: str) -> str
 
 
 def evidence_options(
-    client: WebReadClient, project: str, form: str, version: int, about: set[str]
+    client: WebReadClient,
+    project: str,
+    form: str,
+    version: int,
+    about: set[str],
+    only: bool = False,
 ) -> list[tuple[str, str]]:
     """The ``(key, label)`` of the submissions a step of ``form`` version ``version`` may cite, for
     this reader: the list the forms route gives them (hidden and voided ones are not in it, and a
     draft or a discarded one has no submitted date), newest first by ``(submitted_on, id)``, those
-    about a record of ``about`` ahead of the rest, at most ``MAX_OPTIONS``. A reader the forms read
-    refuses gets none. No id, actor or count."""
+    about a record of ``about`` ahead of the rest (``only``: no others), at most ``MAX_OPTIONS``. A
+    reader the forms read refuses gets none. No id, actor or count."""
     try:
         listed = client.list_form_submissions(project, form_code=form, limit=SUBMISSIONS_READ)
     except ForbiddenError:
         return []
     rows = [r for r in listed.rows if r.key and r.submitted_on and r.template_version == version]
+    rows = [r for r in rows if not only or r.subject_id in about]
     rows.sort(key=lambda r: (r.submitted_on, r.id), reverse=True)
     rows.sort(key=lambda r: r.subject_id not in about)  # stable: newest first within each
     return [(r.key, f"{r.key}, submitted {r.submitted_on[:10]}") for r in rows[:MAX_OPTIONS]]
@@ -147,6 +153,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     subject = client.get_record_by_id(row.subject_id)
     issue = subject is not None and subject["type"] == "quality.Issue"  # no assignment of one
     about = {row.id, row.subject_id}
+    system = subject is not None and subject["type"] == "completions.System"
     read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
     steps = []
     for step in detail.steps:
@@ -157,7 +164,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
             if need is not None:
                 wanted = (need.form, need.version)
                 if wanted not in read:
-                    read[wanted] = evidence_options(client, project, *wanted, about)
+                    read[wanted] = evidence_options(client, project, *wanted, about, only=system)
                 shown["submissions"] = read[wanted]
         steps.append(shown)
     offered = row.state in OPEN_STATES and not issue
