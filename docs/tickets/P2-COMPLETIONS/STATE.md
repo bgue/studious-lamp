@@ -13,6 +13,9 @@ S5 p mrg f 2fd19592c two agent proposal tools
 T2 t mrg f fcd5e81e7 demo clauses 1-4
 T4 t mrg f 8a30e0a06 demo clauses 5-8
 T3 t mrg l 5b69869c6 docs from provided texts
+W4 - done f a9dfb2ebb wave security review: 5 MD, 3 LO
+S6 p disp f - W4 F1 F2 F4 F5 F7 F8
+S7 p disp f - W4 F3 category A
 W4 - stg f - security review brief written
 ## DEC
 D1 2026-12-29 Slice 1 = 4 pieces, 3 tickets; kit and detail sections replace views, surfaces, MCP (README)
@@ -82,7 +85,7 @@ package adds one: its traveler is complete and takes no void. The only way out i
 items from the check. Default: yes for the demo, and the runbook says so; a way to redo the ITRs before first site use. S4a review
 Q30 PERMISSION: a `completions.system.edit` (user) holder links and unlinks any tag with no engineering word, and removing a tag before signing removes its hold (ADR words as designed). r2
 ## NEXT
-1. W4: the wave security review on the merged head (`W4-security-review.md`); fixes; then the increment report.
+1. S6 and S7 (wave review fixes), each reviewed; then the owner questions of W4, the runbook lines, the increment report.
 2. Slice 2: the RFC step needs a check sheet or a change of the walkdown check (DEFERRED).
 3. Owner: `OWNER-QUESTIONS.md`; gates G1 to G5 pending (G5: the `AGENTS.md` row quoted in T3's report).
 ## REFS
