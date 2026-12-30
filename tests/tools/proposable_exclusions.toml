@@ -166,6 +166,12 @@ WaiveStep = "act: waiving a step is the controller's decision (ADR-0051 decision
 AddStep = "act: adding a step is the controller's decision (ADR-0051 decision 8)"
 VoidTraveler = "act: voiding a traveler is the controller's decision (ADR-0051 decision 8)"
 ConfirmAssignment = "act: confirming an assignment signs off the work of another person (decision 17)"
+# P2-RT2A S2 crews (ADR-0070 decision 1)
+FormCrew = "act: who is in a crew is the controller's decision"
+AddCrewMember = "act: who is in a crew is the controller's decision"
+EndCrewMember = "act: who is in a crew is the controller's decision"
+SetForeman = "act: who is foreman is the controller's decision"
+DisbandCrew = "act: disbanding a crew is the controller's decision"
 # P2-FIELD S2b channel bindings (self-service: the actor binds, confirms, opts and ends their own address; no agent acts for a person on their own address)
 StartBinding = "a person proves an address of their own on their signed-in page; D12: nobody binds for another person"
 ConfirmBinding = "a person types the code back; proof of possession is the person's own act"

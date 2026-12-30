@@ -276,6 +276,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 5
         + 1
         + 3
+        + 5
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
     # the schedule module's certify command (P2-SCH2 S2: 1)
@@ -304,6 +305,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
     # and the agent stop switch (P2-X2 S3: StopAgent, ResumeAgent: 2)
     # P2-COMPLETIONS S2: CreateSystem (proposable as propose_system): 1
     # P2-COMPLETIONS S3: AssignMembers (proposable), RemoveMembers and GenerateItrs: 3
+    # P2-RT2A S2: the five crew commands (excluded:reserved), refused to agents
 
 
 def test_an_agent_is_refused_a_waive_and_a_week_close_with_the_reason(harness: Harness) -> None:

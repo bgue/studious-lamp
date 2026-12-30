@@ -1,4 +1,4 @@
-"""`tl assign ls|show|today` (P2-RT1-T4): the read verbs over the walk world, on a file ledger.
+"""`tl assign ls|show-assignment|today` (P2-RT1-T4): the read verbs on the walk world.
 
 The world is ``WalkWorld``: two scope items (the second one restricted, with ``SECRET_WORD`` in its
 title), a traveler on each and an assignment of two steps on each, offered by ``uma`` to ``rob``.
@@ -159,7 +159,7 @@ def test_a_bad_state_or_day_is_a_usage_error(cli: Cli, argv: list[str]) -> None:
 
 def test_show_prints_the_assignment_and_its_lines(cli: Cli, world: WalkWorld) -> None:
     key = key_of(world, world.open_assignment)
-    result = cli.read("rob", "show", key, "--project", "P123")
+    result = cli.read("rob", "show-assignment", key, "--project", "P123")
     assert result.exit_code == 0, result.stdout
     assert result.stdout.splitlines() == [
         f"assignment {key}",
@@ -179,7 +179,7 @@ def test_show_prints_the_assignment_and_its_lines(cli: Cli, world: WalkWorld) ->
 
 
 def test_show_missing_key_is_no_assignment(cli: Cli) -> None:
-    result = cli.read("rob", "show", MISSING_KEY, "--project", "P123")
+    result = cli.read("rob", "show-assignment", MISSING_KEY, "--project", "P123")
     assert result.exit_code == 1
     assert result.stderr == f"error: no assignment {MISSING_KEY}\n"
 
@@ -217,8 +217,8 @@ def test_the_restricted_assignment_is_absent_for_a_plain_user(cli: Cli, world: W
     assert [line.split("  ")[0] for line in lines] == [open_key]
     assert SECRET_WORD not in cli.read("rob", "ls", "--project", "P123").stdout
     assert today_lines(cli, "rob", INSIDE)[0] == 1
-    hidden = cli.read("rob", "show", secret_key, "--project", "P123")
-    missing = cli.read("rob", "show", MISSING_KEY, "--project", "P123")
+    hidden = cli.read("rob", "show-assignment", secret_key, "--project", "P123")
+    missing = cli.read("rob", "show-assignment", MISSING_KEY, "--project", "P123")
     assert hidden.exit_code == missing.exit_code == 1
     assert hidden.stdout == missing.stdout == ""
     assert hidden.stderr == f"error: no assignment {secret_key}\n"
@@ -232,7 +232,7 @@ def test_a_reader_who_may_read_the_item_sees_both(cli: Cli, world: WalkWorld, wh
     assert total == 2
     assert len(lines) == 2
     secret_key = key_of(world, world.secret_assignment)
-    result = cli.read(who, "show", secret_key, "--project", "P123")
+    result = cli.read(who, "show-assignment", secret_key, "--project", "P123")
     assert result.exit_code == 0, result.stdout
     assert result.stdout.splitlines()[0] == f"assignment {secret_key}"
 
@@ -250,7 +250,7 @@ def test_a_refused_word_stops_every_read(
     key = key_of(world, world.open_assignment)
     for argv in (
         ["ls", "--project", "P123"],
-        ["show", key, "--project", "P123"],
+        ["show-assignment", key, "--project", "P123"],
         ["today", "--project", "P123", "--day", INSIDE],
     ):
         result = cli.read("rob", *argv)
@@ -264,4 +264,4 @@ def test_a_refused_word_stops_every_read(
 
 def test_the_group_holds_only_the_three_reads() -> None:
     names = sorted(str(c.name) for c in assign_cli.assign_app.registered_commands)
-    assert names == ["ls", "show", "today"]
+    assert names == ["ls", "show-assignment", "today"]

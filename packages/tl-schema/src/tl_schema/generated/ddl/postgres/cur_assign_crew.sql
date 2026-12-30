@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS cur_assign_crew (
+  id TEXT COLLATE "C" PRIMARY KEY,
+  scope TEXT COLLATE "C" NOT NULL,
+  trade TEXT COLLATE "C",
+  last_seq BIGINT NOT NULL
+);

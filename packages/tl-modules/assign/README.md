@@ -49,7 +49,12 @@ marker scan (`hidden_things`): no word of the restricted line in anything a read
 ## Surfaces
 - API: the read routes are shared with `route` (`tl_api/routes/assign.py`); closed to agents (`assign.view`).
 - Web (`tl_web/pages/`): `assignments` (my work today, the assignment page), `assignment_acts` (offer, accept, done), `assignment_confirm`.
-- CLI: `tl assign ls`, `show` and `today`. No scan card for an assignment yet (three hops; DEFERRED). Demo: `dev/demos/P2-RT1.sh`.
+- CLI: `tl assign ls`, `show-assignment` and `today`. No scan card for an assignment yet (three hops; DEFERRED). Demo: `dev/demos/P2-RT1.sh`.
+- Crews (`assign.Crew`, `P123-CRW-0001`; ADR-0070 decision 1): declared in `schema/modules/assign/kit.yaml`, rules in
+  `hooks.py`, texts in `crew_errors.py`. `tl assign list`, `show`, `form`, `add-member`, `end-member`, `set-foreman`,
+  `disband`; the crew list, page and forms on the web and terminal and the API routes come from the kit. Members and
+  foreman are spans of days (`to_day` is the last day); nothing changes a past day. Word `assign.crew.manage`
+  (controller). Closed to agents. No assignment names a crew yet.
 
 ## Depends on / used by
 Depends on: `tl-core`, `tl-mod-route` (the confirm runs the route checks). Used by: `tl-api`, `tl-web`, the demo project seed.

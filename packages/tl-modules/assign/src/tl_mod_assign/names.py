@@ -8,7 +8,19 @@ from __future__ import annotations
 from typing import Final
 
 ASSIGNMENT: Final = "assign.Assignment"
-RECORD_TYPES: Final = frozenset({ASSIGNMENT})
+CREW: Final = "assign.Crew"
+RECORD_TYPES: Final = frozenset({ASSIGNMENT, CREW})
+
+#: The crew (ADR-0070 decision 1), declared in ``schema/modules/assign/kit.yaml``.
+CREW_TABLE: Final = "cur_assign_crew"
+CREW_MEMBER_TABLE: Final = "cur_assign_crew_member"
+CREW_FOREMAN_TABLE: Final = "cur_assign_crew_foreman"
+CREW_ACTIVE: Final = "Active"
+CREW_DISBANDED: Final = "Disbanded"
+CREW_MEMBER_ADDED: Final = "Crew.MemberAdded"
+CREW_MEMBER_ENDED: Final = "Crew.MemberEnded"
+CREW_FOREMAN_SET: Final = "Crew.ForemanSet"
+CREW_DISBANDED_EVENT: Final = "Crew.Disbanded"
 
 ASSIGNMENT_TABLE: Final = "cur_assign_assignment"
 ASSIGNMENT_VIEW: Final = "v_assign_assignment"

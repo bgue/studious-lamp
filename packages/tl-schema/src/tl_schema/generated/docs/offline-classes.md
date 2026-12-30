@@ -13,6 +13,7 @@ Classes:
 | Record type | Label | Class | Meaning |
 |---|---|---|---|
 | `assign.Assignment` | Assignment | `none` | Online only. |
+| `assign.Crew` | Crew | `none` | Online only. |
 | `awp.CWA` | Construction work area | `none` | Online only. |
 | `awp.CWP` | Construction work package | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `awp.EWPRef` | Engineering work package reference | `none` | Online only. |

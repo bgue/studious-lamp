@@ -1,24 +1,26 @@
-"""The assign module spec (P2-RT1 S2, S3): one record type, one projector, five commands."""
+"""The assign module spec (P2-RT1 S2, S3; P2-RT2A S2): two record types, two projectors, ten
+commands."""
 
 from __future__ import annotations
 
+from tl_core.kit.projector import KitProjector
 from tl_core.modules import ModuleSpec, load_modules
 from tl_mod_assign import MODULE
 from tl_mod_assign.module import ASSIGN_COMMANDS, projectors, spec
-from tl_mod_assign.names import ASSIGNMENT, ASSIGNMENT_EVENTS, RECORD_TYPES
+from tl_mod_assign.names import ASSIGNMENT, ASSIGNMENT_EVENTS, CREW, RECORD_TYPES
 from tl_mod_assign.projectors import AssignmentProjector
 
 
-def test_spec_loads_with_one_record_type_and_one_projector() -> None:
+def test_spec_loads_with_the_assignment_and_the_crew() -> None:
     built = spec()
     assert isinstance(built, ModuleSpec)
     assert built.name == MODULE == "assign"
-    assert built.record_types == frozenset({ASSIGNMENT}) == RECORD_TYPES
-    assert [type(p) for p in built.projectors()] == [AssignmentProjector]
-    assert [type(p) for p in projectors()] == [AssignmentProjector]
+    assert built.record_types == frozenset({ASSIGNMENT, CREW}) == RECORD_TYPES
+    assert [type(p) for p in built.projectors()] == [AssignmentProjector, KitProjector]
+    assert [type(p) for p in projectors()] == [AssignmentProjector, KitProjector]
 
 
-def test_five_commands_no_proposal_no_draft() -> None:
+def test_ten_commands_no_proposal_no_draft() -> None:
     built = spec()
     assert [c.model.__name__ for c in ASSIGN_COMMANDS] == [
         "OfferAssignment",
@@ -26,6 +28,11 @@ def test_five_commands_no_proposal_no_draft() -> None:
         "MarkAssignmentDone",
         "ConfirmAssignment",
         "CancelAssignment",
+        "FormCrew",
+        "AddCrewMember",
+        "EndCrewMember",
+        "SetForeman",
+        "DisbandCrew",
     ]
     assert built.commands == "tl_mod_assign.module:ASSIGN_COMMANDS"
     assert tuple(built.proposable) == ()

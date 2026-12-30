@@ -18,6 +18,7 @@ imports:
   - ../../core/annotations
   - ../../core/record
   - assignment
+  - crew
   - events
 default_range: string
 annotations:

@@ -91,7 +91,7 @@ API_COMMANDS_OF = {
 # A kit module's commands are declared in its kit.yaml, so a new one needs no row above.
 KIT_WORDS = schema_facts.kit_commands()
 #: Modules whose kit.yaml declares some of their commands only.
-MIXED = frozenset({"quality"})
+MIXED = frozenset({"assign", "quality"})
 
 
 # --- the word tables ---------------------------------------------------------------------------

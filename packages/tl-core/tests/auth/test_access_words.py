@@ -206,6 +206,8 @@ COMPLETIONS = {
     "completions.system.edit": "user",
     "completions.cert.sign": "controller",
 }
+#: The crew word (P2-RT2A S2, ADR-0070 decision 1).
+CREW = {"assign.crew.manage": "controller"}
 CHANNEL = {
     "channel.view": "controller",
     "channel.bind": "user",
@@ -237,6 +239,7 @@ def test_the_shipped_table_loads_every_listed_word() -> None:
         + len(CHANNEL)
         + len(TECHREG)
         + len(COMPLETIONS)
+        + len(CREW)
     )
     assert len(words) == expected
     assert words["correspondence.view"] == "read"
@@ -266,6 +269,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **CHANNEL,
         **TECHREG,
         **COMPLETIONS,
+        **CREW,
     }.items():
         assert words.get(word) == table, word
 

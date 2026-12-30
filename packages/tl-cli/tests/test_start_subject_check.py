@@ -439,7 +439,7 @@ CLASSES: dict[tuple[str, str], str] = {
         -: evidence report whoami
         action: ls show invocations
         agent: stopped
-        assign: ls show today
+        assign: ls show-assignment today list show
         awp: look-ahead report
         awp cwa: ls
         awp cwp: ls show
@@ -551,6 +551,7 @@ CLASSES: dict[tuple[str, str], str] = {
     (NO_JUDGING, "writes to the ledger: each later read and checked send judges it"): """
         action: define retire rotate-secret
         agent: stop resume
+        assign: form add-member end-member set-foreman disband
         awp cwa: define revise retire
         awp cwp: create revise allocate move void
         awp iwp: scope create item-create add-scope remove-scope pin split move cancel sign-off

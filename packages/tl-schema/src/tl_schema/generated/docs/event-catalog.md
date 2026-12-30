@@ -85,6 +85,11 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`CostCode.MeasuresRecorded`](#costcodemeasuresrecorded) | `tl.core.CostCode.MeasuresRecorded.v1` | A snapshot stated the figures of a cost code. |
 | [`CostCode.Revised`](#costcoderevised) | `tl.core.CostCode.Revised.v1` | A snapshot changed the description, parent or unit of measure of an existing cost code. |
 | [`CostSnapshot.Defined`](#costsnapshotdefined) | `tl.core.CostSnapshot.Defined.v1` | A period of figures was imported. |
+| [`Crew.Disbanded`](#crewdisbanded) | `tl.core.Crew.Disbanded.v1` | The crew was disbanded. |
+| [`Crew.ForemanSet`](#crewforemanset) | `tl.core.Crew.ForemanSet.v1` | A member became foreman. |
+| [`Crew.Formed`](#crewformed) | `tl.core.Crew.Formed.v1` | A crew was formed. |
+| [`Crew.MemberAdded`](#crewmemberadded) | `tl.core.Crew.MemberAdded.v1` | A person joined the crew. |
+| [`Crew.MemberEnded`](#crewmemberended) | `tl.core.Crew.MemberEnded.v1` | A person's time in the crew was ended. |
 | [`Cwp.PartyAssigned`](#cwppartyassigned) | `tl.core.Cwp.PartyAssigned.v1` | A construction work package was assigned to a party. |
 | [`Cwp.SubcontractProgressRecorded`](#cwpsubcontractprogressrecorded) | `tl.core.Cwp.SubcontractProgressRecorded.v1` | Progress of a subcontracted construction work package was recorded from a file. |
 | [`DerivedDocument.ContentRecorded`](#deriveddocumentcontentrecorded) | `tl.core.DerivedDocument.ContentRecorded.v1` | One extractor pass over a source file finished: a new content revision of the derived document. |
@@ -4930,6 +4935,274 @@ A period of figures was imported.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.CostSnapshot.Defined.v1"
+}
+```
+
+## Crew.Disbanded
+
+The crew was disbanded. Stream type `assign.Crew`.
+
+- CloudEvents type: `tl.core.Crew.Disbanded.v1`
+- Ledger payload class: `CrewDisbandedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a crew makes no feed card. |
+| `record_id` | string | yes | The crew. |
+| `to_day` | string | yes | The last day of every open span: the day of the act. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1",
+      "to_day": "2026-12-09"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Crew.Disbanded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Crew.Disbanded.v1"
+}
+```
+
+## Crew.ForemanSet
+
+A member became foreman. Stream type `assign.Crew`.
+
+- CloudEvents type: `tl.core.Crew.ForemanSet.v1`
+- Ledger payload class: `CrewForemanSetPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string | yes | Actor text of the foreman. |
+| `feed_policy` | string | yes | Always `none`: a crew makes no feed card. |
+| `from_day` | string | yes | First day as foreman. |
+| `record_id` | string | yes | The crew. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "account_id": "user:ria",
+      "feed_policy": "none",
+      "from_day": "2026-12-02",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Crew.ForemanSet/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Crew.ForemanSet.v1"
+}
+```
+
+## Crew.Formed
+
+A crew was formed. Stream type `assign.Crew`.
+
+- CloudEvents type: `tl.core.Crew.Formed.v1`
+- Ledger payload class: `CrewFormedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a crew makes no feed card. |
+| `name` | string | yes | The crew's name. |
+| `record_id` | string | yes | The crew. |
+| `trade` | string or null | no | The trade, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "name": "Concrete A",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1",
+      "trade": "concrete"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Crew.Formed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Crew.Formed.v1"
+}
+```
+
+## Crew.MemberAdded
+
+A person joined the crew. Stream type `assign.Crew`.
+
+- CloudEvents type: `tl.core.Crew.MemberAdded.v1`
+- Ledger payload class: `CrewMemberAddedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string | yes | Actor text of the member. |
+| `feed_policy` | string | yes | Always `none`: a crew makes no feed card. |
+| `from_day` | string | yes | First day in the crew. |
+| `record_id` | string | yes | The crew. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "account_id": "user:rob",
+      "feed_policy": "none",
+      "from_day": "2026-12-02",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Crew.MemberAdded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Crew.MemberAdded.v1"
+}
+```
+
+## Crew.MemberEnded
+
+A person's time in the crew was ended. Stream type `assign.Crew`.
+
+- CloudEvents type: `tl.core.Crew.MemberEnded.v1`
+- Ledger payload class: `CrewMemberEndedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string | yes | Actor text of the member. |
+| `feed_policy` | string | yes | Always `none`: a crew makes no feed card. |
+| `record_id` | string | yes | The crew. |
+| `to_day` | string | yes | Last day in the crew. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "account_id": "user:rob",
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1",
+      "to_day": "2026-12-09"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Crew.MemberEnded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Crew.MemberEnded.v1"
 }
 ```
 

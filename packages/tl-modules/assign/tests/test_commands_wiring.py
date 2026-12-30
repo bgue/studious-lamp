@@ -20,6 +20,11 @@ WORDS = {
     "MarkAssignmentDone": "assign.accept",
     "ConfirmAssignment": "assign.confirm",
     "CancelAssignment": "assign.offer",
+    "FormCrew": "assign.crew.manage",
+    "AddCrewMember": "assign.crew.manage",
+    "EndCrewMember": "assign.crew.manage",
+    "SetForeman": "assign.crew.manage",
+    "DisbandCrew": "assign.crew.manage",
 }
 RESERVED = {
     "offered_by",
@@ -43,9 +48,9 @@ def test_every_command_is_there_with_its_word() -> None:
     assert table_word("assign.confirm") == "controller"
 
 
-def test_all_fourteen_commands_are_excluded_and_none_is_proposable() -> None:
+def test_all_nineteen_commands_are_excluded_and_none_is_proposable() -> None:
     names = {c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)}
-    assert len(names) == 14
+    assert len(names) == 19
     assert names <= set(EXCLUSIONS["commands"])
     assert not names & {p.model.__name__ for p in module_proposables().values()}
     for spec in load_modules():
