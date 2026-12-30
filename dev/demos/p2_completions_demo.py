@@ -480,6 +480,15 @@ def itr(world: World) -> str:
 # --- clauses 5 to 8 -------------------------------------------------------------------------------
 
 
+def refused(world: World, who: str, status: int, want: str, command: str, **fields: Any) -> None:
+    """``command`` answers ``status`` with exactly ``want``, and nothing is written."""
+    events = world.events()
+    found, got = world.api(who).command(command, **fields)
+    said = got.get("message") if isinstance(got, dict) else got
+    check((found, said) == (status, want), f"{who} {command}: {found} {said}")
+    check(world.events() == events, f"the refused {command} wrote events")
+
+
 def adopt_quality_routes(world: World) -> None:
     """The quality routes (deficiency and the rest) drafted, approved, published and adopted."""
     author, admin = world.api(FIRST), world.api(ADMIN)
@@ -657,11 +666,12 @@ def holds(world: World) -> str:
 
     tid = turnover_of(world, sub1)
     sheet = submit_pump_sheet(world, WORD, "mc-walkdown", tid)
-    refusal(
+    refused(
         world,
         WORD,
-        "RecordStep",
+        409,
         MSG_LINKED,
+        "RecordStep",
         traveler_id=tid,
         step_key="mc",
         evidence={"submission_id": sheet},
@@ -675,7 +685,7 @@ def holds(world: World) -> str:
     expect(rows, "Category A items open", "blocked", "2", (world.key(punch), world.key(issue)))
     expect(rows, "Walkdown has no failed answer", "ok")
     every = row_of(rows, "Every tag and item can be checked")
-    check(every is None or every["State"] != "ok", f"the absent-while-ok row is ok: {every}")
+    check(every is None, f"the row shows only when it is blocked: {every}")
     ok("5. the page's before-mc rows: the ITRs complete 11 of 12, two category A items open")
     world.put(turnover=tid, punch=punch, issue=issue)
     return (
@@ -716,11 +726,12 @@ def sign_off(world: World) -> str:
     world.api(WORD).ok(
         "RecordStep", traveler_id=tid, step_key="mc", evidence={"submission_id": sheet}
     )
-    refusal(
+    refused(
         world,
         hs,
-        "ConfirmStep",
+        409,
         MSG_LINKED,
+        "ConfirmStep",
         traveler_id=tid,
         step_key="mc",
         attempt=1,
@@ -742,11 +753,12 @@ def sign_off(world: World) -> str:
         "RecordStep", traveler_id=tid, step_key="mc", evidence={"submission_id": sheet}
     )
     for who, want in ((WORD, MSG_DOER), (lh, MSG_SIGN)):
-        refusal(
+        refused(
             world,
             who,
-            "ConfirmStep",
+            403,
             want,
+            "ConfirmStep",
             traveler_id=tid,
             step_key="mc",
             attempt=2,
@@ -853,11 +865,11 @@ def agent(world: World) -> str:
     pump_2 = world.get("pump_2")
     events = world.events()
     failed, _, said = agent_call(
-        "propose_members", {"project": PROJECT, "system_key": "200-02", "tags": [pump_2]}
+        "propose_members", {"project": PROJECT, "system_key": "200-01", "tags": [pump_2]}
     )
     check(failed and "already in subsystem 200-02" in said, f"propose_members {pump_2}: {said}")
     check(world.events() == events, "the refused proposal wrote events")
-    ok(f"8. propose_members of {pump_2} for 200-02 is refused: already in subsystem 200-02")
+    ok(f"8. propose_members of {pump_2} for 200-01 is refused: already in subsystem 200-02")
 
     free = [t for t in area_tags(world) if not membership(world, str(t["id"]))][:2]
     check(len(free) == 2, f"area 200 holds {len(free)} tags without a link")
