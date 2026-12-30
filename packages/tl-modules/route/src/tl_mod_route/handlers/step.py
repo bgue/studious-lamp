@@ -16,8 +16,9 @@ from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
 from tl_core.confidentiality import use_viewer
-from tl_core.files.photo_window import BASE_HOURS
+from tl_core.files.photo_window import BASE_HOURS, late_window_hours
 from tl_core.files.queries import get_file
+from tl_core.files.uploads import holds_unclaimed
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.routes import RouteDef, StepDef
 from tl_core.services.commands import CommandResult
@@ -152,12 +153,33 @@ def check_not_recorded(view: StepView, facts: Sequence[Fact], actor: str) -> Non
         raise RouteStateError(MSG_ALREADY_RECORDED)
 
 
-def _field_time(cmd: RecordStep) -> str:
-    """``done_at`` as the event carries it: now when not given; not before the late window and not
-    more than a few minutes ahead of the server clock (the device clock is a claim)."""
+def _window_hours(uow: UnitOfWork, cmd: RecordStep, traveler_id: str) -> int:
+    """How old ``done_at`` may be: the longer window (ADR-0070 decision 8) only when a cited file
+    is one of this traveler whose bytes the actor still holds as an unclaimed photo. The command
+    cannot claim it otherwise. An id the actor cannot read is skipped here (and refused by the
+    evidence check), so it answers as no photo does."""
+    if cmd.done_at is None or cmd.evidence is None:
+        return BASE_HOURS  # now, or no photo cited: no file is read
+    project = cmd.scope.removeprefix("project:")
+    for file_id in cmd.evidence.file_ids:
+        try:
+            found = get_file(uow, cmd.scope, file_id)
+        except UnknownFileError:
+            continue
+        if found.record_id == traveler_id and holds_unclaimed(
+            uow.conn(), actor=cmd.actor, project=project, sha256=found.sha256, now=utcnow()
+        ):
+            return late_window_hours(uow.conn(), "RecordStep")
+    return BASE_HOURS
+
+
+def _field_time(cmd: RecordStep, hours: int) -> str:
+    """``done_at`` as the event carries it: now when not given; not before the late window of
+    ``hours`` and not more than a few minutes ahead of the server clock (the device clock is a
+    claim)."""
     now = utcnow()
     moment = now if cmd.done_at is None else cmd.done_at
-    if moment < now - timedelta(hours=BASE_HOURS):
+    if moment < now - timedelta(hours=hours):
         raise RouteRuleError(MSG_TOO_LATE)
     if moment > now + timedelta(minutes=CLOCK_SKEW_MINUTES):
         raise RouteRuleError(MSG_FUTURE)
@@ -278,7 +300,7 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
         raise RouteRuleError(MSG_QUANTITY_NEEDED)
     if step.quantity is None and cmd.quantity is not None:
         raise RouteRuleError(MSG_NO_QUANTITY)
-    done_at = _field_time(cmd)
+    done_at = _field_time(cmd, _window_hours(uow, cmd, traveler.id))
     evidence = _checked_evidence(uow, cmd, step, traveler.id)
     _check_cited(uow, cmd)
     check_not_recorded(view, facts_of(uow.conn(), traveler.id), cmd.actor)
