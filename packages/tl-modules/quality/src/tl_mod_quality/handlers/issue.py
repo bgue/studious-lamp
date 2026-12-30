@@ -18,6 +18,8 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.auth.queries import find_account
 from tl_core.ledger import NewEvent
 from tl_core.routes import RouteDef, configure_steps
@@ -37,8 +39,9 @@ from tl_mod_route.names import TRAVELER_TABLE
 from tl_mod_route.route_source import route_of
 from tl_schema.registry import PackageError
 
+from tl_mod_quality import MODULE
 from tl_mod_quality._kit import EditIssue, RaiseIssue, VoidIssue
-from tl_mod_quality.errors import PunchRuleError, PunchStateError
+from tl_mod_quality.errors import MSG_CATEGORY_A, PunchRuleError, PunchStateError
 from tl_mod_quality.handlers.common import (
     MSG_NOT_OPEN as MSG_NOT_OPEN,
 )
@@ -60,6 +63,7 @@ from tl_mod_quality.names import (
     ISSUE_KEY_KINDS,
     ISSUE_RAISED,
     ISSUE_TABLE,
+    ISSUE_VOID,
     ISSUE_VOIDED,
     RAISED_AGAINST,
     RULE_LINK_SOURCE,
@@ -300,6 +304,17 @@ def _require_no_skipped_step(
         raise PunchRuleError(MSG_NEEDS_STEP.format(steps=", ".join(missing)))
 
 
+def _holds_void(uow: UnitOfWork, cmd: EditIssue) -> bool:
+    conn = uow.conn()
+    return holds_word(
+        conn,
+        holder_for_actor(conn, cmd.actor),
+        scope=cmd.scope,
+        module=MODULE,
+        word=normalise_word(ISSUE_VOID),
+    )
+
+
 def handle_edit_issue(uow: UnitOfWork, cmd: EditIssue) -> CommandResult:
     """Change fields of an open issue. A field left out stays; one sent as null is cleared."""
     require_project(cmd)
@@ -329,6 +344,8 @@ def handle_edit_issue(uow: UnitOfWork, cmd: EditIssue) -> CommandResult:
     changes = {f: [old[f], new[f]] for f in sorted(named) if old[f] != new[f]}
     if not changes:
         raise PunchRuleError(MSG_NOTHING)
+    if changes.get("category", [None])[0] == "A" and not _holds_void(uow, cmd):
+        raise ForbiddenError(MSG_CATEGORY_A)
     _check_kind(str(row["issue_type"]), new["severity"], new["category"])
     _check_due(cmd.due_on)
     if {"owner_kind", "owner_ref"} & set(changes):

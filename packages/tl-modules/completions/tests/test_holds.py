@@ -17,6 +17,7 @@ from completions_world import CompletionsWorld
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.auth.errors import ForbiddenError
 from tl_core.modules import ConfidentialSource, ModuleHookError, load_modules, use_modules
 from tl_core.schema_provider import get_provider
 from tl_core.services.errors import RecordNotFoundError
@@ -26,6 +27,7 @@ from tl_mod_completions import members as completions_members
 from tl_mod_completions.members import travelers_of
 from tl_mod_completions.sections import system_sections
 from tl_mod_completions.testing import REPO
+from tl_mod_quality.errors import MSG_CATEGORY_A
 from tl_mod_route.errors import MSG_LINKED, RouteStateError
 from tl_mod_route.handlers.common import facts_of
 from tl_mod_route.subject_reads import StepNow
@@ -452,6 +454,23 @@ def test_what_does_not_hold_lets_the_certificate_be_signed(plant: Plant) -> None
     plant.record()
     plant.confirm()
     assert world.state_of(plant.mc, "Open") == "Complete"
+
+
+@pytest.mark.parametrize("kind", ["punch", "deficiency"])
+def test_an_edit_ends_the_hold_for_a_controller_and_not_for_a_user(plant: Plant, kind: str) -> None:
+    """``uma`` raised the item and holds no quality controller word."""
+    if kind == "punch":
+        name, on = "EditPunchItem", {"punch_item": plant.punch(plant.pump)}
+    else:
+        name, on = "EditIssue", {"issue": _deficiency(plant, plant.pump)}
+    events = plant.world.count("events")
+    with pytest.raises(ForbiddenError) as caught:
+        plant.world.call("uma", name, **on, category="B")
+    assert str(caught.value) == MSG_CATEGORY_A
+    assert plant.world.count("events") == events
+    assert plant.blockers() == {plant.sub: {"mc"}}
+    plant.world.call("con", name, **on, category="B")
+    assert plant.blockers() == {}
 
 
 def test_the_checks_count_and_name_what_holds(plant: Plant) -> None:

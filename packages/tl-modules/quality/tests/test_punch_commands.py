@@ -16,7 +16,12 @@ from tl_core.intent import Intent, IntentInvalid
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
 from tl_mod_quality.commands import RaisePunchItem
-from tl_mod_quality.errors import PunchRuleError, PunchStateError, StaleVersionError
+from tl_mod_quality.errors import (
+    MSG_CATEGORY_A,
+    PunchRuleError,
+    PunchStateError,
+    StaleVersionError,
+)
 from tl_mod_quality.guards import MSG_VOID
 from tl_mod_quality.handlers.punch import MSG_NOT_PARTY, MSG_NOTHING, MSG_SELF_VERIFY
 from tl_testkit.quality.punch_world import IWP, SCOPE, World
@@ -140,6 +145,35 @@ def test_edit_by_raiser_assignee_or_verifier_and_not_by_a_stranger(world: World)
         "area": ["A1", "A2"],
         "subject": ["Guard missing", "Guard loose"],
     }
+
+
+@pytest.mark.parametrize("who", ["uma", "vic"])
+@pytest.mark.parametrize("to", ["B", "C"])
+def test_a_user_may_not_take_an_item_out_of_category_a(world: World, who: str, to: str) -> None:
+    """Also the raiser (``uma``) and the assignee (``vic``), with or without another field."""
+    world.person("vic", ("user",))
+    item = world.raise_item(category="A", assignee="user:vic", area="A1")
+    before = world.count()
+    for more in ({}, {"area": "A2", "subject": "Guard loose"}):
+        fields = {"punch_item": item, "category": to, **more}
+        assert raises(ForbiddenError, world, who, "EditPunchItem", **fields) == MSG_CATEGORY_A
+    assert world.count() == before
+    assert (world.row(item)["category"], world.row(item)["area"]) == ("A", "A1")
+
+
+def test_a_controller_takes_an_item_out_of_category_a(world: World) -> None:
+    item = world.raise_item(category="A")
+    world.call("sue", "EditPunchItem", punch_item=item, category="B")
+    assert world.row(item)["category"] == "B"
+
+
+def test_a_user_still_edits_into_a_between_others_and_beside_a(world: World) -> None:
+    item = world.raise_item(category="B")
+    for category in ("C", "B", "A"):
+        world.call("uma", "EditPunchItem", punch_item=item, category=category)
+        assert world.row(item)["category"] == category
+    world.call("uma", "EditPunchItem", punch_item=item, category="A", area="A2")
+    assert (world.row(item)["category"], world.row(item)["area"]) == ("A", "A2")
 
 
 def test_edit_needs_a_field_a_change_and_an_open_item(world: World) -> None:

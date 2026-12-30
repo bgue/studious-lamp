@@ -12,6 +12,7 @@ from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.queries import find_account
 from tl_core.auth.types import AccountKind
 from tl_core.modules import ConfidentialSource
@@ -19,7 +20,7 @@ from tl_core.projection.subject import subject_drift
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
 from tl_mod_assign.testing import RtWorld, now
-from tl_mod_quality.errors import PunchRuleError, PunchStateError
+from tl_mod_quality.errors import MSG_CATEGORY_A, PunchRuleError, PunchStateError
 from tl_mod_quality.handlers import issue as handlers
 from tl_mod_quality.testing import PACKAGE, provider, write_routes
 from tl_mod_route import errors as route_errors
@@ -325,6 +326,42 @@ def test_an_edit_changes_fields_and_never_the_links_or_the_kind(world: RtWorld) 
         refused(lambda f=fields: world.call("uma", "EditIssue", issue=issue, **f), error, message)
     with pytest.raises(Exception, match="changed since"):
         world.call("uma", "EditIssue", issue=issue, area="A3", expected_version=1)
+
+
+@pytest.mark.parametrize("who", ["uma", "rob"])
+def test_a_user_may_not_take_an_issue_out_of_category_a(world: RtWorld, who: str) -> None:
+    """Also the raiser (``uma``); to another category or to null, with or without another field."""
+    issue = raise_issue(world, "deficiency", category="A", area="A1")
+    before = counts(world)
+    for to in ("B", "C", None):
+        for more in ({}, {"area": "A2", "title": "Other"}):
+            refused(
+                lambda f={"category": to, **more}: world.call(who, "EditIssue", issue=issue, **f),
+                ForbiddenError,
+                MSG_CATEGORY_A,
+            )
+    assert counts(world) == before
+    assert (row(world, issue)["category"], row(world, issue)["area"]) == ("A", "A1")
+
+
+def test_a_controller_takes_an_issue_out_of_category_a_but_not_to_null(world: RtWorld) -> None:
+    issue = raise_issue(world, "deficiency", category="A")
+    refused(
+        lambda: world.call("con", "EditIssue", issue=issue, category=None),
+        PunchRuleError,
+        handlers.MSG_CATEGORY,
+    )
+    world.call("con", "EditIssue", issue=issue, category="B")
+    assert row(world, issue)["category"] == "B"
+
+
+def test_a_user_still_edits_an_issue_into_a_between_others_and_beside_a(world: RtWorld) -> None:
+    issue = raise_issue(world, "deficiency", category="B")
+    for category in ("C", "B", "A"):
+        world.call("uma", "EditIssue", issue=issue, category=category)
+        assert row(world, issue)["category"] == category
+    world.call("uma", "EditIssue", issue=issue, category="A", area="A2")
+    assert (row(world, issue)["category"], row(world, issue)["area"]) == ("A", "A2")
 
 
 def test_an_issue_that_is_not_open_is_not_edited(world: RtWorld) -> None:
