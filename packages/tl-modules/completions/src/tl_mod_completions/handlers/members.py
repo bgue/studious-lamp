@@ -81,6 +81,8 @@ def _require_free(conn: Connection, scope: str, tag: TagRow, system_id: str) -> 
     links = conn.execute(_LINKS_SQL, {"tag": tag.id, "scope": scope}).all()
     for link in links:
         if link.source == "module" and link.system_id is not None:
+            if confidentiality.is_hidden(conn, link.system_id):
+                raise KitRuleError(e.MSG_IN_OTHER.format(number=tag.number))
             raise KitRuleError(e.MSG_IN_SUBSYSTEM.format(number=tag.number, key=link.key))
     if any(link.to_id == system_id for link in links):  # core refuses a second link (D11)
         raise KitRuleError(e.MSG_HAS_LINK.format(number=tag.number))

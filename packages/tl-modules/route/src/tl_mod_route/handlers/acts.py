@@ -37,6 +37,7 @@ from tl_mod_route.errors import (
     MSG_STRICT,
     MSG_TRAVELER_STATE,
     MSG_UNKNOWN,
+    MSG_WAIVE_UNDONE,
     OWNED_TRAVELER,
     RouteRuleError,
     RouteStateError,
@@ -73,6 +74,7 @@ from tl_mod_route.names import (
     STEP_VOID,
     STEP_WAIVED,
     STRICT,
+    SYSTEM,
     T_START,
     T_VOID,
     TRAVELER,
@@ -113,6 +115,9 @@ def check_waive(
     if step_key in linked_of(conn, traveler):
         raise RouteStateError(MSG_LINKED)
     facts = facts_of(conn, traveler.id)
+    signed_system = step.sign is not None and traveler.subject_type == SYSTEM
+    if signed_system and not attempt_facts(facts, step_key, view.attempt):
+        raise RouteStateError(MSG_WAIVE_UNDONE)
     doers: set[str] = set()
     for each in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
         doers |= doer_set(facts, step_key, each)

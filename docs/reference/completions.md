@@ -22,18 +22,22 @@ Reads (`list`, `show`, `export`) need `completions.view`. The sign word of the c
 | `more than one package in force has a turnover route` | Create a subsystem |
 | `a key has no space at its start or end` | Create |
 | `a turnover route has no inspection step` | Create a subsystem |
+| `a turnover route needs a step with a sign word` | Create a subsystem |
 | `systems belong to a project` | Any command outside a project |
 | `only a subsystem takes tags` | Assign, remove, generate |
 | `name at least one tag` | Assign, remove |
 | `at most 100 tags in one act` | Assign, remove |
 | `tag {number} is {state} and cannot join a subsystem` | Assign |
 | `{number} is already in subsystem {key}` | Assign |
+| `{number} is already in another subsystem` | Assign, by a caller who does not read that subsystem |
 | `{number} already has a link to this subsystem; retract it first` | Assign |
 | `{number} is not in this subsystem` | Remove |
 | `this subsystem has no tags` | Generate |
 | `more than one ITR route is in force for class {class_code}` | Generate |
 | `no tag of this subsystem is waiting for ITRs` | Generate |
 | `this step waits for a linked record to be closed` | Record, confirm or waive a held certificate step |
+| `this step is recorded before it can be waived` | Waive a certificate step with no record in its current attempt |
+| `a check sheet of this step was returned or voided; refuse the step and record it again` | Confirm a step whose newest record names such a sheet |
 | `the person who did a step may not confirm it` | Confirm by the recorder or the author of the sheet |
 | `this step needs a sign-off word you do not hold` | Confirm or refuse the certificate step without the sign word |
 

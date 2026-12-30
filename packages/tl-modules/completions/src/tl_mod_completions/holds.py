@@ -21,13 +21,20 @@ from tl_mod_quality.api import OpenItems, open_category_a
 from tl_mod_quality.handlers.issue_shown import form_changed
 from tl_mod_quality.insp_rules import failed_questions
 from tl_mod_route.handlers.common import Fact, attempt_facts, facts_of
-from tl_mod_route.names import CONFIRMED, DONE, SUBMISSION_TABLE, TEMPLATE_TABLE, WAIVED
+from tl_mod_route.names import (
+    CONFIRMED,
+    DONE,
+    SHEET_STANDS,
+    SUBMISSION_TABLE,
+    TEMPLATE_TABLE,
+    WAIVED,
+)
 from tl_mod_route.route_source import step_def
 from tl_mod_route.subject_reads import SubjectTraveler
 from tl_schema.registry import PackageError
 
 from tl_mod_completions import members as tagged
-from tl_mod_completions.names import SHEET_STANDS, SYSTEM_TABLE
+from tl_mod_completions.names import SYSTEM_TABLE
 
 _LOWEST: Final = confidentiality.LOWEST
 MSG_UNREAD: Final = "what holds the certificate cannot be read"
@@ -70,28 +77,30 @@ _Found = tuple[tuple[Check, ...], set[str]]  # the checks, and the step keys the
 def checks_of(conn: Connection, system_ids: Sequence[str]) -> dict[str, tuple[Check, ...]]:
     """The checks of each subsystem, in a fixed order; a system (``kind``) has none. When
     ``readable`` does not hold, no check has a number or an item."""
-    return {system: checks for system, (checks, _) in _assess(conn, system_ids).items()}
+    return {system: checks for system, (checks, _) in _assess(conn, system_ids)[0].items()}
 
 
 def blockers(conn: Connection, system_ids: Sequence[str]) -> dict[str, set[str]]:
     """The signed steps of each subsystem's traveler while a check of it does not pass
     (``TravelerSubject.blockers``).
 
-    ``ModuleHookError`` for a system the lowest viewer does not read: its traveler is dropped with
-    it, so its steps are unknown and "nothing holds" would be a guess. Only a person who reads the
-    traveler asks, so the error tells nobody else that it exists."""
-    found = _assess(conn, system_ids, every=True)
-    return {system: keys for system, (_, keys) in found.items() if keys}
+    A system the lowest viewer does not read cannot be checked, so every signed step of its
+    traveler is held; the CURRENT viewer finds that traveler. ``ModuleHookError`` when that viewer
+    does not get it either: its steps are unknown and "nothing holds" would be a guess. Only a
+    person who reads the traveler asks, so the error tells nobody else that it exists."""
+    found, unread = _assess(conn, system_ids)
+    held = {system: keys for system, (_, keys) in found.items() if keys}
+    own = tagged.travelers_of(conn, unread)
+    if len(own) != len(unread):
+        raise ModuleHookError(MSG_UNREAD)
+    return held | {system: set(signed_steps(traveler)) for system, traveler in own.items()}
 
 
-def _assess(
-    conn: Connection, system_ids: Sequence[str], *, every: bool = False
-) -> dict[str, _Found]:
+def _assess(conn: Connection, system_ids: Sequence[str]) -> tuple[dict[str, _Found], list[str]]:
+    """The subsystems the lowest viewer reads, and the ids it does not."""
     with confidentiality.use_viewer(_LOWEST):
         asked = sorted(set(system_ids))
         read = _systems(conn, asked)
-        if every and len(read) != len(asked):
-            raise ModuleHookError(MSG_UNREAD)
         subsystems = [i for i, (_, kind) in read.items() if kind == "subsystem"]
         linked: dict[str, int] = {}
         for start in range(0, len(subsystems), tagged.BATCH):
@@ -113,7 +122,7 @@ def _assess(
             )
             plan = tagged.planned(members, tags, in_force or {})
             found[system] = _subsystem(conn, plan, own.get(system), items[system], readable)
-        return found
+        return found, [i for i in asked if i not in read]
 
 
 def _systems(conn: Connection, ids: Sequence[str]) -> dict[str, tuple[str, str]]:

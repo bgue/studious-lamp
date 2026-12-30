@@ -8,25 +8,30 @@ filter drops holds, and nothing about it is told.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
 from completions_world import CompletionsWorld
 from sqlalchemy import text
+from tl_adapters.backend import open_backend
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.auth import accounts
+from tl_core.kit.errors import KitRuleError
 from tl_core.modules import ConfidentialSource, ModuleHookError, load_modules, use_modules
 from tl_core.schema_provider import get_provider
+from tl_core.services import proposals
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_assign.walk_world import count_statements
 from tl_mod_completions import holds
 from tl_mod_completions import members as completions_members
+from tl_mod_completions._kit import AssignMembers
 from tl_mod_completions.members import travelers_of
 from tl_mod_completions.sections import system_sections
 from tl_mod_completions.testing import REPO
-from tl_mod_route.errors import MSG_LINKED, RouteStateError
+from tl_mod_route.errors import MSG_LINKED, MSG_WAIVE_UNDONE, RouteStateError
 from tl_mod_route.handlers.common import facts_of
 from tl_mod_route.subject_reads import StepNow
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
@@ -565,6 +570,79 @@ def test_a_sheet_returned_before_it_is_recorded_holds(plant: Plant) -> None:
     plant.held(plant.waive)
 
 
+# --- a certificate step is recorded before it is waived ------------------------------------------
+
+
+def _not_waived(plant: Plant, attempt: int, who: str = "con2") -> None:
+    events = plant.world.count("events")
+    with pytest.raises(RouteStateError) as caught:
+        plant.waive(who, attempt)
+    assert str(caught.value) == MSG_WAIVE_UNDONE
+    assert plant.world.count("events") == events
+
+
+def test_a_certificate_step_never_recorded_is_not_waived(plant: Plant) -> None:
+    assert plant.failing() == set()
+    _not_waived(plant, 1, "con")
+
+
+def test_a_refused_walkdown_is_recorded_again_before_the_step_is_waived(plant: Plant) -> None:
+    plant.record("no")
+    plant.refuse("con2")
+    _not_waived(plant, 2)
+    plant.record("yes")
+    plant.waive("con2", 2)
+    assert plant.world.state_of(plant.mc, "Open") == "Complete"
+
+
+# --- what another subsystem's members are -------------------------------------------------------
+
+
+def _subsystem_pair(plant: Plant) -> tuple[str, str]:
+    """The planted subsystem, which holds 47-P-0001, and a second one."""
+    return plant.sub, plant.world.subsystem(plant.system, key="200-02")
+
+
+def test_no_key_of_a_subsystem_the_caller_does_not_read(plant: Plant) -> None:
+    world = plant.world
+    with open_uow(world.db) as uow:
+        accounts.create_account(
+            uow,
+            username="bot",
+            display_name="Bot",
+            kind="agent",
+            roles=["user"],
+            password=None,
+            by="svc:test",
+        )
+    world.grant("bot", "completions", "user")
+    mine, other = _subsystem_pair(plant)
+    for hidden, words in (
+        (False, "47-P-0001 is already in subsystem 200-01"),
+        (True, "47-P-0001 is already in another subsystem"),
+    ):
+        with _classed_system(plant, mine) if hidden else nullcontext():
+            events = world.count("events")
+            command = AssignMembers(
+                actor="agent:bot", source="mcp:bot", scope=SCOPE, system=other, tags="47-P-0001"
+            )
+            acts: list[Callable[[], object]] = [
+                lambda: world.call("uma", "AssignMembers", system=other, tags="47-P-0001"),
+                lambda command=command: proposals.submit(
+                    open_backend(world.db),
+                    tool="propose_members",
+                    agent="agent:bot",
+                    command=command,
+                    summary="Assign 1 tags to 200-02",
+                ),
+            ]
+            for act in acts:
+                with pytest.raises(KitRuleError) as caught:
+                    act()
+                assert str(caught.value) == words
+            assert world.count("events") == events
+
+
 # --- what the class filter drops -----------------------------------------------------------------
 
 
@@ -636,23 +714,37 @@ def test_a_restricted_member_holds_for_every_reader_and_is_not_told(cleared: Pla
         cleared.held(cleared.waive)
 
 
+def _classed_system(plant: Plant, restricted: str) -> AbstractContextManager[None]:
+    return _classed(
+        plant, restricted, "completions.System", "completions", "cur_completions_system"
+    )
+
+
 def test_a_restricted_subsystem_is_signed_by_nobody(cleared: Plant) -> None:
-    """Its traveler is dropped with it: with no keys to hold, the act fails instead of passing. A
-    person who does not read the subsystem gets the refusal of a traveler that is not there."""
+    """A reader who reads it is refused with the hold's text; one who does not gets the refusal of
+    a traveler that is not there."""
     cleared.record()
     before = cleared.world.count("events")
-    with _classed(
-        cleared, cleared.sub, "completions.System", "completions", "cur_completions_system"
-    ):
+    with _classed_system(cleared, cleared.sub):
         for who in ("dora", "ada"):
-            with pytest.raises(ModuleHookError):
-                cleared.confirm(who)
+            cleared.held(lambda who=who: cleared.confirm(who))
         with pytest.raises(RecordNotFoundError):
             cleared.confirm("con2")
         with open_uow(cleared.world.db, readonly=True) as uow:
             assert holds.checks_of(uow.conn(), [cleared.sub]) == {}
     assert cleared.world.count("events") == before
     cleared.confirm("dora")
+
+
+def test_a_restricted_subsystem_holds_no_other_subsystem(cleared: Plant) -> None:
+    other = cleared.world.subsystem(cleared.system, key="200-02")
+    with _classed_system(cleared, other):
+        with open_uow(cleared.world.db, readonly=True) as uow:
+            conn = uow.conn()
+            with cf.use_viewer(cf.viewer_for_actor(conn, "user:dora")):
+                assert holds.blockers(conn, [cleared.sub, other]) == {other: {"mc"}}
+            with cf.use_viewer(cf.LOWEST), pytest.raises(ModuleHookError):
+                holds.blockers(conn, [cleared.sub, other])
 
 
 def test_a_member_link_whose_tag_row_is_missing_holds(cleared: Plant) -> None:

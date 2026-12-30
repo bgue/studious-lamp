@@ -28,6 +28,7 @@ from tl_mod_completions.errors import (
     MSG_NEEDS_PARENT,
     MSG_NO_PARENT,
     MSG_NO_ROUTE,
+    MSG_NO_SIGN,
     MSG_NOT_PROJECT,
     MSG_TWO_ROUTES,
 )
@@ -59,7 +60,10 @@ def adopted_route(scope: str) -> tuple[str, RouteDef]:
         raise KitRuleError(MSG_NO_ROUTE)
     if len(found) > 1:
         raise KitRuleError(MSG_TWO_ROUTES)
-    return next(iter(found.items()))
+    ((package, route),) = found.items()
+    if not any(step.sign for step in route.steps):
+        raise KitRuleError(MSG_NO_SIGN)
+    return package, route
 
 
 def _no_gate(uow: UnitOfWork, cmd: CreateTraveler, **step: str) -> str:

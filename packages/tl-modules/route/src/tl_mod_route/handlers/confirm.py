@@ -37,6 +37,7 @@ from tl_mod_route.errors import (
     MSG_LINKED,
     MSG_NOT_DONE,
     MSG_REDONE,
+    MSG_SHEET_ENDED,
     MSG_SIGN,
     RouteRuleError,
     RouteStateError,
@@ -50,6 +51,7 @@ from tl_mod_route.handlers.common import (
     facts_of,
     load_traveler,
     move,
+    record_state,
     require_project,
     sheet_authors,
     silent,
@@ -65,6 +67,7 @@ from tl_mod_route.names import (
     HELD,
     IN_PROGRESS,
     OPEN,
+    SHEET_STANDS,
     START_PHASE,
     STEP_CONFIRM_REFUSED,
     STEP_CONFIRMED,
@@ -233,6 +236,8 @@ def check_step(
     sheets = attempt_facts(facts, step_key, attempt)
     if actor in sheet_authors(conn, sheets, must_read=seen is not None):
         raise ForbiddenError(MSG_DOER)
+    if seen is not None:  # after the reader check above, so it tells nothing new
+        require_sheet_stands(conn, sheets)
     if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)
     if seen is not None:
@@ -243,6 +248,16 @@ def check_step(
                 require_not_redone(route, facts, step, attempt)
         check_seen(facts, step_key, attempt, seen)
     return view
+
+
+def require_sheet_stands(conn: Connection, facts: Sequence[Fact]) -> None:
+    """``MSG_SHEET_ENDED`` when the newest fact of the attempt names a check sheet that is no longer
+    Submitted or Accepted."""
+    sheet = facts[-1].submission_id if facts else None
+    if sheet is None:
+        return
+    if record_state(conn, sheet, "") not in SHEET_STANDS:
+        raise RouteStateError(MSG_SHEET_ENDED)
 
 
 def confirmed_event(
