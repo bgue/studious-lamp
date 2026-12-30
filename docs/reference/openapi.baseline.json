@@ -3682,6 +3682,86 @@
      ],
      "type": "object"
     },
+    "AssignMembersBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "system": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "tags": {
+       "maxLength": 4000,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "scope",
+      "system",
+      "tags"
+     ],
+     "type": "object"
+    },
     "AssignMtoLinesBody": {
      "additionalProperties": false,
      "properties": {
@@ -19195,6 +19275,80 @@
       "subject",
       "kind",
       "general_type"
+     ],
+     "type": "object"
+    },
+    "GenerateItrsBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "system": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "scope",
+      "system"
      ],
      "type": "object"
     },
@@ -37111,6 +37265,92 @@
       "scope",
       "iwp",
       "items"
+     ],
+     "type": "object"
+    },
+    "RemoveMembersBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reason": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "system": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "tags": {
+       "maxLength": 4000,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "scope",
+      "system",
+      "tags",
+      "reason"
      ],
      "type": "object"
     },
@@ -62501,6 +62741,117 @@
      ]
     }
    },
+   "/commands/AssignMembers": {
+    "post": {
+     "operationId": "command_AssignMembers",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AssignMembersBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
    "/commands/AssignMtoLines": {
     "post": {
      "operationId": "command_AssignMtoLines",
@@ -72087,6 +72438,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/FulfilRequisitionBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/GenerateItrs": {
+    "post": {
+     "operationId": "command_GenerateItrs",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GenerateItrsBody"
         }
        }
       },
@@ -83631,6 +84093,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RemoveIwpScopeBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/RemoveMembers": {
+    "post": {
+     "operationId": "command_RemoveMembers",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RemoveMembersBody"
         }
        }
       },

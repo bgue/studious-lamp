@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import Field
-from tl_core.kit.fields import KitCommand, Line, RecordId
+from tl_core.kit.fields import Block, KitCommand, Line, RecordId
 from tl_schema.kit.ir import (
     ColumnIR,
     CommandIR,
@@ -29,6 +29,30 @@ class CreateSystem(KitCommand):
     key: Line = Field(min_length=1, max_length=64)
     title: Line = Field(min_length=1, max_length=200)
     parent_id: RecordId | None = None
+
+
+class AssignMembers(KitCommand):
+    """Put tags into a subsystem. One tag that cannot join refuses them all."""
+
+    system: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    tags: Block = Field(min_length=1, max_length=4000)
+
+
+class RemoveMembers(KitCommand):
+    """Take tags out of a subsystem. Their travelers are not touched."""
+
+    system: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    tags: Block = Field(min_length=1, max_length=4000)
+    reason: Line = Field(min_length=1, max_length=300)
+
+
+class GenerateItrs(KitCommand):
+    """Make the ITR travelers of the member tags that have none."""
+
+    system: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 KIT = KitModule(
@@ -128,7 +152,60 @@ KIT = KitModule(
             delegation="eligible",
             propose_tool="propose_system",
         ),
+        CommandIR(
+            name="AssignMembers",
+            kind="custom",
+            record="System",
+            word="completions.system.edit",
+            label="Assign tags",
+            doc=AssignMembers.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="tags",
+                    label="Tag numbers",
+                    kind="text",
+                    required=True,
+                    max_length=4000,
+                    help="one per line or comma separated",
+                ),
+            ),
+            target="system",
+            delegation="eligible",
+            propose_tool="propose_members",
+        ),
+        CommandIR(
+            name="RemoveMembers",
+            kind="custom",
+            record="System",
+            word="completions.system.edit",
+            label="Remove tags",
+            doc=RemoveMembers.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="tags",
+                    label="Tag numbers",
+                    kind="text",
+                    required=True,
+                    max_length=4000,
+                    help="one per line or comma separated",
+                ),
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+            ),
+            target="system",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="GenerateItrs",
+            kind="custom",
+            record="System",
+            word="completions.system.edit",
+            label="Generate ITRs",
+            doc=GenerateItrs.__doc__ or "",
+            inputs=(),
+            target="system",
+            delegation="excluded:reserved",
+        ),
     ),
 )
 
-MODELS = (CreateSystem,)
+MODELS = (CreateSystem, AssignMembers, RemoveMembers, GenerateItrs)

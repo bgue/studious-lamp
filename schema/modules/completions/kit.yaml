@@ -47,3 +47,31 @@ commands:
     event: System.Created
     delegation: eligible
     propose_tool: propose_system
+  AssignMembers:
+    custom: System
+    target: system
+    word: completions.system.edit
+    label: Assign tags
+    doc: |-
+      Put tags into a subsystem. One tag that cannot join refuses them all.
+    inputs:
+      tags: {label: Tag numbers, max: 4000, kind: text, required: true, help: "one per line or comma separated"}
+    delegation: eligible
+    propose_tool: propose_members
+  RemoveMembers:
+    custom: System
+    target: system
+    word: completions.system.edit
+    label: Remove tags
+    doc: |-
+      Take tags out of a subsystem. Their travelers are not touched.
+    inputs:
+      tags: {label: Tag numbers, max: 4000, kind: text, required: true, help: "one per line or comma separated"}
+      reason: {label: Reason, max: 300, required: true}
+  GenerateItrs:
+    custom: System
+    target: system
+    word: completions.system.edit
+    label: Generate ITRs
+    doc: |-
+      Make the ITR travelers of the member tags that have none.

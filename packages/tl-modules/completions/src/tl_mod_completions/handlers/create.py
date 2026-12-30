@@ -9,15 +9,12 @@ internal part of this command (``create_traveler``, not ``CreateTraveler``'s own
 
 from __future__ import annotations
 
-from sqlalchemy import Connection, text
-from tl_core import confidentiality
 from tl_core.kit.common import correlated
-from tl_core.kit.errors import MSG_UNKNOWN, KitRuleError
+from tl_core.kit.errors import KitRuleError
 from tl_core.ledger import NewEvent
 from tl_core.routes import RouteDef
 from tl_core.schema_provider import get_provider
 from tl_core.services.commands import CommandResult
-from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 from tl_mod_route.commands import CreateTraveler
@@ -34,18 +31,13 @@ from tl_mod_completions.errors import (
     MSG_NOT_PROJECT,
     MSG_TWO_ROUTES,
 )
+from tl_mod_completions.handlers.common import read_system
 from tl_mod_completions.names import (
     KIND_SUBSYSTEM,
     KIND_SYSTEM,
     SYSTEM,
     SYSTEM_CREATED,
-    SYSTEM_TABLE,
     TURNOVER_ROUTE,
-)
-
-_PARENT_SQL = text(
-    f"SELECT s.kind, r.scope, r.voided FROM {SYSTEM_TABLE} s "
-    "JOIN cur_core_record r ON r.id = s.id WHERE s.id = :id"
 )
 
 
@@ -70,17 +62,6 @@ def adopted_route(scope: str) -> tuple[str, RouteDef]:
     return next(iter(found.items()))
 
 
-def _require_system(conn: Connection, scope: str, parent_id: str) -> None:
-    """``parent_id`` is a system of ``scope`` that the viewer may read."""
-    if confidentiality.is_hidden(conn, parent_id):
-        raise RecordNotFoundError(MSG_UNKNOWN)
-    row = conn.execute(_PARENT_SQL, {"id": parent_id}).first()
-    if row is None or row.scope != scope or bool(row.voided):
-        raise RecordNotFoundError(MSG_UNKNOWN)
-    if row.kind != KIND_SYSTEM:
-        raise KitRuleError(MSG_NEEDS_PARENT)
-
-
 def _no_gate(uow: UnitOfWork, cmd: CreateTraveler, **step: str) -> str:
     """The turnover traveler has no gate inspection: no quality word is asked by this command."""
     raise KitRuleError(MSG_GATE)
@@ -98,7 +79,8 @@ def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
     if cmd.kind == KIND_SUBSYSTEM:
         if cmd.parent_id is None:
             raise KitRuleError(MSG_NEEDS_PARENT)
-        _require_system(conn, cmd.scope, cmd.parent_id)
+        if read_system(conn, cmd.scope, cmd.parent_id).kind != KIND_SYSTEM:
+            raise KitRuleError(MSG_NEEDS_PARENT)
         turnover = adopted_route(cmd.scope)
     elif cmd.parent_id is not None:
         raise KitRuleError(MSG_NO_PARENT)

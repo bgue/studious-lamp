@@ -18,9 +18,16 @@ from tl_core import confidentiality as cf
 from tl_core.auth.module_roles import require_command_access
 from tl_core.intent import check_intent, intent_scope
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_core.services.links import AddLink, handle_add_link
 from tl_mod_assign.testing import RtWorld
 from tl_mod_completions.module import COMMANDS
 from tl_mod_completions.testing import PACKAGE_FILE
+from tl_mod_engineering.handlers.tags import (
+    CreateTag,
+    RenameTag,
+    handle_create_tag,
+    handle_rename_tag,
+)
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -113,6 +120,39 @@ class CompletionsWorld(RtWorld):
         return str(
             self.scalar("SELECT id FROM cur_route_traveler WHERE subject_id = :s", s=subject)
         )
+
+    def tag(self, number: str, class_code: str, scope: str = SCOPE) -> str:
+        """A tag of a class of the standards (``editions`` loads them)."""
+        cmd = CreateTag(
+            actor="user:uma", source="test", scope=scope, number=number, class_code=class_code
+        )
+        with open_uow(self.db) as uow:
+            return str(handle_create_tag(uow, cmd).stream_id)
+
+    def rename(self, tag: str, number: str) -> None:
+        """The tag is superseded by a new one with ``number``."""
+        cmd = RenameTag(
+            actor="user:uma",
+            source="test",
+            scope=SCOPE,
+            stream_id=tag,
+            new_number=number,
+            reason="renumbered",
+        )
+        with open_uow(self.db) as uow:
+            handle_rename_tag(uow, cmd)
+
+    def manual_link(self, from_id: str, to_id: str) -> None:
+        cmd = AddLink(
+            actor="user:uma",
+            source="test",
+            scope=SCOPE,
+            from_id=from_id,
+            to_id=to_id,
+            relation="belongs_to",
+        )
+        with open_uow(self.db) as uow:
+            handle_add_link(uow, cmd)
 
     def walkdown(self, traveler: str, who: str = "rob") -> str:
         """The walkdown form of the package, submitted on the traveler: the submission id."""
