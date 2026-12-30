@@ -35,7 +35,7 @@ Q13 cancel a done assignment; needs owner raised r2 (default built in S1)
 Q14 free crew screens against default 11; needs owner raised r2 (default: keep)
 
 ## NEXT
-1. Orchestrator: cut `p2/rt2a` from `p2/rt2a-plan`; its line in `dev/integration-branches.txt` is an owner edit.
+1. Plan checked 2026-12-30, 17 findings taken. Integration branch is `p2/register`; merge the plan there, then cut the piece branches.
 2. Dispatch S1 and S2 (builder, review full), each in its own worktree.
 3. Merge S1, S2; dispatch S3.
 4. After S3: supervisor round writes T1, T2, S4, S5.

@@ -33,8 +33,8 @@ recommended default, and what changes for users. (The web evidence piece, U5, do
 
 ## New (2026-12-30, from the re-plan; the build takes the default unless you say otherwise)
 
-13. **Work marked done is rejected. What then?** Today the assignment stays "done" for good, and with default 5 its
-    steps could never be confirmed. Default: the confirmer may still refuse a single step, and the person who offered
+13. **Work marked done is rejected. What then?** Today the assignment stays "done" until someone redoes the refused
+    step, and nobody can take the work back or give it to others. Default: the confirmer may still refuse a single step, and the person who offered
     the work (or a controller) may cancel a done assignment with a reason, then offer it again. The crew still may not
     confirm those steps. (Built in piece S1.)
 14. **Crew screens come free.** You cut web pages for crews (default 11) to save work. The module kit now makes a

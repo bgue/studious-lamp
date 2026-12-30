@@ -1,11 +1,11 @@
 # S1 step guards: who may record, confirm or waive a step that is on an assignment
 
-kind: piece | review: full | Branch `p2/rt2a-s1-guards` off `p2/rt2a` | Worktree `/home/user/wt/rt2a-s1` | Stop: 260 production lines
+kind: piece | review: full | Branch `p2/register-rt2a-s1` off `p2/register` | Worktree `/home/user/wt/rt2a-s1` | Stop: 260 production lines
 Gates: owner class (route module interface, ADR-0070 d4; a core adapter helper). Do not record an approval.
 Plan: `README.md` "Re-plan r2". Contract: ADR-0070 d2, d4; OWNER-QUESTIONS defaults 4, 5 and new Q13. No schema change.
 
 ## Goal
-Route stops matching `assignee_id = actor`. It asks step guards, which fail closed. `assign` registers one for persons.
+The step commands stop matching `assignee_id = actor` (`form_source.py` keeps its own match until after S3). It asks step guards, which fail closed. `assign` registers one for persons.
 A step under an open assignment can no longer be confirmed on its own. S3 later extends the one guard to crews.
 
 ## 1. Read-only helper
@@ -20,6 +20,7 @@ It must work in a write unit of work and in a `readonly=True` one, and leave the
 - `StepRefusal(kind: "rule" | "state" | "forbidden", text)`. A guard is `(conn, actor, phase, items) -> {item: StepRefusal}`.
 - `ask(conn, actor, phase, items)`: loads every entry point of the group; calls each inside `read_only`; raises the error
   of the first refusal (`RouteRuleError`, `RouteStateError`, `ForbiddenError`). A guard only refuses.
+- The group is loaded once per process (a reset for tests). A guard whose module is not in `load_modules()` is skipped.
 - Fail closed, each raising `RouteStateError` with exactly `the assignment rules could not be checked; nothing was changed`:
   an entry point fails to load; a guard raises or writes; it returns something else than a mapping of items asked to
   refusals; module `assign` is in `load_modules()` and no guard named `assign` loaded. It runs even with no items.
@@ -51,21 +52,26 @@ of `cancel` in `schema/fixtures/workflows/assign-assignment.yaml` and its commen
 ## Tests that must hold (both databases; write them in route and assign tests)
 1. ConfirmStep of a step under an Offered, an Accepted and a Done assignment by a controller: the open-line text, no event.
 2. ConfirmAssignment of that assignment confirms its lines. After Cancel, ConfirmStep by an outsider works.
-3. The assignee of a Cancelled assignment is refused at confirm, refuse and waive.
+3. An assignee who accepted and recorded nothing, holding all three words, is refused under the later Cancelled assignment: assert the exact
+   text at confirm, refuse and waive (a waiver answers doers with the same text, so a test with a doer proves nothing).
 4. RefuseStep by an outsider works under a Done assignment; then Cancel from Done works; the step can be offered again.
 5. A hidden or unknown cited assignment answers as today.
 6. Guard loader: missing assign guard, load error, raising guard, writing guard (nothing written), wrong return value:
    the fixed text on RecordStep, ConfirmStep, RefuseStep, WaiveStep; with module `assign` absent, record works.
 7. `read_only`: a write raises; the unit commits normally afterwards, on both.
-Report by name any existing test whose assertion you changed (cancelled assignee now barred is expected).
+Tests that must change: `test_a_cancelled_assignment_does_not_exclude_its_assignee`,
+`test_the_assignee_of_a_line_for_the_step_may_not_confirm` (route), `test_every_wrong_state_is_refused` (assign). Any other: stop, report it.
+New assign tests go in `test_assignment_flow.py` or new files (S2 edits `testing.py`, `test_commands_wiring.py`, `test_module_spec.py`).
 
 ## Mutants (sentinel plus 5)
 Guard never called in confirm; missing assign guard passes; exception swallowed; open-line query ignores `Done`;
-Cancelled excluded from the set.
+refuse and waive never ask the guard.
 
 ## Gates (one at a time in this worktree)
 `uv sync --all-packages` first. `just check`; `just gate packages/tl-modules/route/tests packages/tl-modules/assign/tests
-packages/tl-modules/quality/tests packages/tl-modules/completions/tests`; `just gate tests/confidentiality/test_rt1_walk.py`;
+packages/tl-modules/quality/tests packages/tl-modules/completions/tests packages/tl-adapters/tests`; `just gate` on techreg tests; on
+`packages/tl-web/tests/test_web_assignment*.py`; on `tests/services/test_long_traveler_guards.py` with
+`tests/confidentiality/test_{rt1_walk,completions_page,issue_depth,techreg_sections}.py`;
 `just pins`; `just gate-pg` on the test files you added or changed; `just demo P2-RT1` on both databases, then `just demo P2-QUAL`.
 
 ## Allowed paths

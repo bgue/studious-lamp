@@ -1,6 +1,6 @@
 # S3 an assignment can name a crew, and the crew never signs its own work
 
-kind: piece | review: full | Branch `p2/rt2a-s3-assignee` off `p2/rt2a` (S1 and S2 merged) | Worktree `/home/user/wt/rt2a-s3`
+kind: piece | review: full | Branch `p2/register-rt2a-s3` off `p2/register` (S1 and S2 merged) | Worktree `/home/user/wt/rt2a-s3`
 Stop: 380 production lines. Gates: owner class (assignee kind in the schema; ADR-0070 d2). Do not record an approval.
 Plan: `README.md` "Re-plan r2". Contract: ADR-0070 d2; design section 2.2; defaults 4, 5.
 
@@ -13,44 +13,46 @@ Work is offered to a crew; its foreman accepts; members record and report; nobod
 
 ## The sets (`assign/crew_set.py`, read from the crew's ledger events, never from the projection)
 - `members_on(crew, day)`, `foreman_on(crew, day)`; "day" is `sitetime.site_day(conn, scope, utcnow())`.
-- `refused_set(assignment)`: person: the assignee. Crew: every account that was a member or foreman on any day from
-  `window_start` to `window_end`, plus whoever accepted it or marked it done (taken from its events).
+- `refused_set(assignment)`: person: the assignee. Crew: every account that was a member or foreman on any
+  site day from the earlier of `window_start` and the day it was accepted, to the later of `window_end` and the day of its Done or Cancelled event
+  (today while neither exists), plus whoever accepted it or marked it done (taken from its events).
 
 ## Rules
 | Act | Who | Refusal |
 |---|---|---|
-| offer | crew Active, of this project, readable by the offerer, with a foreman today; every member today reads each line's traveler | `no such account` for every one of these (tells no clearance) |
+| offer | crew Active, of this project, readable by the offerer, with a foreman today; every account that is member or foreman today or on any window day, as known at the offer, reads each line's traveler | `no such account` for every one of these (tells no clearance) |
 | accept | the foreman today | member: `only the crew's foreman may accept it`; other: existing `only the person the work was offered to may do that` |
 | record citing it (guard `record`) | Accepted, line held, actor a member today | existing `that assignment does not give this person this step` |
 | done | a member today; each step line has a fact of the current attempt citing this assignment recorded by one of `refused_set` | other: existing not-the-person text; no fact: existing `every step line needs a recorded fact before the work is done` |
 | confirm, refuse, waive a step (guard) | actor not in `refused_set` of any assignment with a line for the step | existing assignee text (waiver: `MSG_DOER`) |
 | confirm the assignment | actor not in `refused_set`, not a doer | existing doer text |
 | cancel | unchanged | |
-A member added after the window who records is a doer by the ledger rule; keep that rule as it is.
+The proof of done takes only facts of the current attempt, for a person assignee too (today `life.py` checks no attempt).
+The title of an offer to a crew is `Work for <crew key> <name>`, cut to 200; never an id.
 A disbanded crew: spans ended, so no one accepts, records or reports after that day; cancel still works; past sets stand.
 
 ## Reads
 - `AssignmentRow` gains `assignee_kind` and `assignee_name` (person: account id text as today; crew: crew key and name).
-  No screen or line prints a crew's record id (`show`, `ls`, web pages).
+  No screen or line prints a crew's record id (`show-assignment`, `ls`, web pages).
 - `my_work_today(assignee)` also gives assignments of crews the account is in on that day.
 - Web `pages/assignments.py` offers accept and done by what the command would allow (foreman; member), not by
   `actor == assignee_id`. Keep that in one assign view function.
-- New view `open_lines_by_step(conn, viewer, traveler)` (used by T2): step key to assignment key, open states only,
-  hidden ones absent; closed to agents (no route here unless the web read client needs one; if so add its guard rows).
+- `CancelAssignment`'s docstring says which states it takes since S1 (it feeds OpenAPI).
 
 ## Tests (both databases)
-Every row above; a member removed before the confirm is still refused; a member ended before `window_start` may confirm;
+Every row above; who joins after `window_end` while the work is open may record, their fact proves done, and they may not confirm; exact texts at
+confirm, refuse, waive and `ConfirmAssignment` for a member who recorded nothing; a member removed before the confirm is still refused; a member ended before both `window_start` and the day it was accepted may confirm;
 one added inside the window may not; the edges `from_day = window_end` and `to_day = window_start` are in the set;
 a member of a Cancelled crew assignment is refused at confirm, refuse and waive; a restricted traveler with one uncleared
-member answers `no such account`, the same bytes as a made-up crew id; `tl assign show` and the web page print no id.
+member answers `no such account`, the same bytes as a made-up crew id; `tl assign show-assignment` and the web page print no id.
 
 ## Mutants (sentinel plus 5)
-Set taken from current members only; start edge off by one; end edge off by one; any member may accept; readability
+A member who joined after `window_end` while the work was open may confirm; start edge off by one; end edge off by one; any member may accept; readability
 checked for the foreman only.
 
 ## Gates (one at a time in this worktree)
 `just gen`; openapi as in S2; `just check`; `just gate packages/tl-modules/assign/tests packages/tl-modules/route/tests
-packages/tl-web/tests/test_web_assignment*.py tests/confidentiality/test_rt1_walk.py` (all three web assignment test files;
+packages/tl-schema/tests/test_route_assign_schema.py packages/tl-web/tests/test_web_assignment*.py tests/confidentiality/test_rt1_walk.py` (all three web assignment test files;
 `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-web); `just pins`; `just gate-pg` on your test files;
 `just demo P2-RT1` on both databases.
 

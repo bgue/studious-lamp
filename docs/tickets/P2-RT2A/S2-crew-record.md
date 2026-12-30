@@ -1,6 +1,6 @@
 # S2 crews: `assign.Crew`, members and foreman by date, on the module kit
 
-kind: piece | review: full | Branch `p2/rt2a-s2-crew` off `p2/rt2a` | Worktree `/home/user/wt/rt2a-s2` | Stop: 380 production lines
+kind: piece | review: full | Branch `p2/register-rt2a-s2` off `p2/register` | Worktree `/home/user/wt/rt2a-s2` | Stop: 380 production lines
 Gates: owner class (schema, record type, numbering, access word; ADR-0070 d1). Do not record an approval.
 Plan: `README.md` "Re-plan r2". Contract: ADR-0070 d1; design section 2.1; defaults 1, 2. Runs beside S1 (no shared file).
 
@@ -17,12 +17,15 @@ The quality module mixes a kit record with hand-written code: copy that wiring (
   rows `cur_assign_crew_member` and `cur_assign_crew_foreman` (`crew_id`, `account` actor text, `from_day`, `to_day` empty
   while open). Title is the name (1..80).
 - Events (`feed_policy: none`): `Crew.Formed {record_id, name, trade}`, `Crew.MemberAdded {account_id, from_day}`,
-  `Crew.MemberEnded {account_id, to_day}`, `Crew.ForemanSet {account_id, from_day}`, `Crew.Disbanded`. Forming appends
+  `Crew.MemberEnded {account_id, to_day}`, `Crew.ForemanSet {account_id, from_day}`, `Crew.Disbanded {to_day}` (today, stamped by the hook). Forming appends
   Formed, one MemberAdded per member and ForemanSet in one unit (`Step.more_events`). Custom events for the row updates.
 - `kit.yaml`: record `Crew`, slug `crews`, `view_word: assign.view`, `agent_read: false` (S7 turns it on), `export: none`,
   `hidden: {open: "a crew names no subject and is at the lowest class (ADR-0070 d1)"}`, `closed: [Disbanded]`, children
   members and foreman with their dates. `delegation: excluded:reserved`, no `propose_tool`.
 - Workflow `schema/fixtures/workflows/assign-crew.yaml`: Active, Disbanded (final). Numbering `CRW`, gap-free, as `ASG`.
+- **The kit drops a module's whole CLI group when a verb exists twice** (`kit_group`, only a log line). The hand-written `tl assign show` collides
+  with the kit's: rename it `show-assignment` in `assign/cli.py`, its tests and documents. Test: `tl assign list`, `form-crew` (or the verb the kit
+  gives) and `show CRW-..` exist, and so do `ls`, `show-assignment`, `today`.
 - Word `assign.crew.manage: controller`. Proposal exclusions, `POLICY_EVENT_TYPES`, webhook scenario row, offline `none`.
 - Commands: `FormCrew {name, trade?, members, foreman, from_day?}`, `AddCrewMember {crew, member, from_day?}`,
   `EndCrewMember {crew, member, to_day?}`, `SetForeman {crew, member, from_day?}`, `DisbandCrew {crew}`.
@@ -43,7 +46,9 @@ The quality module mixes a kit record with hand-written code: copy that wiring (
 | any act on a disbanded crew | the kit's closed text |
 - `to_day` is the last day in the crew. `SetForeman` ends the earlier foreman span the day before `from_day` (a span that
   ends before it starts is empty). At most one foreman on any day.
-- `DisbandCrew` ends every open span today and never looks at assignments (refusing would tell of hidden ones).
+- `SetForeman` also drops foreman spans that start on or after `from_day`; the new foreman's member span must be open-ended.
+  `EndCrewMember` is refused (`set another foreman first`) if the person is foreman on any day after `to_day`.
+- `DisbandCrew` ends every open span today, empties the spans that start later and never looks at assignments (refusing would tell of hidden ones).
 - No past day ever changes: a test reads the members of a past day before and after every command.
 
 ## Tests
@@ -53,7 +58,7 @@ generic link, upload, attach, update, pset and transition on a crew refused. Bot
 
 ## Mutants (sentinel plus 5)
 Past day accepted; agent member accepted; disbanded name counted as live (or live ignored); foreman not checked for
-membership; `SetForeman` leaves two open foreman spans.
+membership; `SetForeman` leaves a later foreman span standing.
 
 ## Gates (one at a time in this worktree)
 `just gen`; `uv run python -m tl_api.openapi` (baseline is the owner's); `just check`; `just gate

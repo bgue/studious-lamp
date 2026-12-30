@@ -31,21 +31,22 @@ So the old crew routes, crew CLI ticket, `list_crews`/`get_crew` tools and crew 
 | S2 | piece | `assign.Crew` on the kit | base | full | 320 | `schema/modules/assign/{crew,events,kit}.yaml`, word, `CRW` |
 | S3 | piece | crew as assignee; refused set; open lines per step | S1, S2 | full | 300 | assign `crew_set.py`, `handlers/*`, `step_guard.py`, `views.py` |
 | T1 | ticket | demo script and driver, clauses 1 to 3 | S3 | full | tests | `dev/demos/P2-RT2A.sh`, `p2_rt2a_demo.py` |
-| T2 | ticket | web offer: crew choice; leaves out steps on an open line | S3 | full | 120 | `pages/assignment_acts.py`, its template |
+| T2 | ticket | web offer: crew choice; view `open_lines_by_step`, leaves out steps on an open line | S3 | full | 150 | `pages/assignment_acts.py`, its template |
 | S4 | piece | workflow v2; decline, counter, answer counter | S3 | full | 220 | `assignment.yaml`, `events.yaml`, assign `handlers/life.py` |
 | S5 | piece | on the way, on site, missed, `reassigned_from` | S4 | full | 250 | same files; new states join the open states and the guard |
-| T3 | ticket | web decline, counter, answer forms | S5 | full | 150 | `pages/assignment_acts.py` |
-| T4 | ticket | web on the way, on site, missed, reassign forms | S5, T3 | full | 150 | new page module |
+| T3 | ticket | web forms: decline, counter, answer; on the way, on site, missed, reassign (T4 merged into it) | S5 | full | 250 | new page module |
 | T5 | ticket | demo clauses 4 to 6 | S5 | full | tests | driver |
+| T7 | ticket | a crew member's due step forms in "my forms" (`form_source.py` still matches the person only) | S3 | full | 40 | route `form_source.py` |
 | T6 | ticket | runbook, module pages, `AGENTS.md` row, DEFERRED rows | T5 | lite | docs | |
-| S6 | piece (slice 3) | preview, `ReconfigureTraveler`, due list, `SetTravelerLocation`, clears `reconfig_due` | S5 | full | 400 | old U3b |
+| S6 | piece (slice 3) | preview, `ReconfigureTraveler`, due list, `SetTravelerLocation`, clears `reconfig_due` | S3 | full | 400 | old U3b; location and the due list as a ticket |
 | S7 | piece (slice 4) | `agent_read` on crews, `AGENT_MAY` rows, four read tools, five propose tools | S6 | full | 200 | old U4 and T1 |
 | S9 | piece (any time after S1) | 7-day window for a step with the actor's own fresh photo | S1 | full | 60 | `photo_window.WINDOWED`, `handlers/step.py` |
 | S8 | piece, last | adoption break (below) | S7 | full | 80 + callers | |
 Slices 1 and 2: 5 pieces, 6 tickets. Later: S6, S7, S8, S9 and about 4 tickets (two web reconfigure pages with location,
 route v2 fixture (schema), demo 7 to 9, `form_code` lock). Specs written: `S1-step-guards.md`, `S2-crew-record.md`,
-`S3-crew-assignee.md`. S1 and S2 run side by side; S9 and S4 to S6 never beside another branch on the same route file.
-Merge order into `p2/rt2a`: S1, S2, S3, T1, T2, S4, S5, T3, T4, T5, T6, then S6, S7, S8.
+`S3-crew-assignee.md`. S1 and S2 run side by side; S6 may run beside S4 (S5 then rebases one line in route `names.py`).
+Merge order: S1, S2, S3, T1, T2, T7, S9, S4, S6, S5, T3, T5, T6, then S7, S8. **Integration branch: `p2/register`, as for P2-COMPLETIONS**, so no
+new branch is listed; piece branches are `p2/register-rt2a-<id>`. The slice 2 security review covers `<base of S1>..<merge of T6>`.
 ### S8, the adoption break (default 9): everything that sends a route package version
 Change: `CreateTraveler.route_package` takes the package name only; the handler takes the version in force, for scope
 items too. `Traveler.Created` keeps `name@version` (so stored travelers and `dev/accept/P2-RT1/S2.py` stay).
@@ -72,6 +73,11 @@ Risks: a stale venv lacks the new entry point and every record and confirm is re
 crew set read wrong lets a member self-confirm (mutant at each span edge); COMPLETIONS slice 1b also edits
 `confirm.py` (one branch at a time, note in STATE); crew member names show in record history to any signed-in reader
 (a crew is at the lowest class, ADR-0070 d1).
+
+### Plan check (2026-12-30, GO AFTER FIXES, 17 findings)
+All taken: F1, F2 the refused set spans the whole life of the work, not its window; F3 the CLI verb clash; F4 readers at the offer; F5, F6
+disband day and future foremen; F7 the amendments of ADR-0070; F8 to F11 tests, mutants, gates; F12 T7; F13 the title; F14 load once; F15 the
+wording of Q13; F16, F17. The read-only helper was tried on both databases and works.
 
 Status: planning (2026-12-19), not started; revised after the plan check (GO AFTER FIXES, F1 to F14 answered at the end).
 Process: `docs/build-spec/process-v3.md` (demo first, units, stack do not wait, one fast gate; confidentiality test RUNS wait
