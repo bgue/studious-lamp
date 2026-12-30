@@ -248,11 +248,12 @@ def traveler_refuse(
     who, _ = enter(db, scope, actor)
     with service_errors(), open_uow(db, readonly=True) as uow:
         found = _read(uow, scope, key, who)
+    attempt = _step(found, step_key).attempt
     version = _run(
         db, handle_refuse_step, RefuseStep, actor=who, scope=scope, traveler_id=found.row.id,
-        step_key=step_key, attempt=_step(found, step_key).attempt, reason=reason,
+        step_key=step_key, attempt=attempt, reason=reason,
     )  # fmt: skip
-    typer.echo(f"refused {key} {step_key}  version {version}")
+    typer.echo(f"refused {key} {step_key}  attempt {attempt}  version {version}")
 
 
 @traveler_app.command("void")

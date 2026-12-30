@@ -16,7 +16,13 @@ from tl_cli.main import app
 from tl_core.auth import sessions
 from tl_mod_assign.testing import provider
 from tl_mod_assign.walk_world import MISSING_KEY, WalkWorld
-from tl_mod_route.errors import MSG_DOER, MSG_FACT_CHANGED, MSG_NO_STEP, MSG_NOT_DONE
+from tl_mod_route.errors import (
+    MSG_DOER,
+    MSG_FACT_CHANGED,
+    MSG_NO_STEP,
+    MSG_NOT_DONE,
+    MSG_SHEET_ENDED,
+)
 from tl_testkit.forms.forms_world import World as Forms
 from typer.testing import CliRunner, Result
 
@@ -138,6 +144,16 @@ def test_the_author_of_the_check_sheet_is_refused(cli: Cli, world: WalkWorld) ->
     assert world.step_state(world.open_traveler, "formwork") == "done"
 
 
+def test_a_check_sheet_that_was_returned_refuses_the_confirm(cli: Cli, world: WalkWorld) -> None:
+    forms = Forms(world.db)
+    sheet = str(forms.submit("uma", forms.template()).stream_id)
+    record(world, evidence={"submission_id": sheet})
+    forms.call("ada", "ReturnFormSubmission", submission_id=sheet, note="Wrong area")
+    done = cli.run("dora", "confirm", cli.key(), "formwork", "--yes")
+    assert done.exit_code == 1 and done.stderr == f"error: {MSG_SHEET_ENDED}\n", done.output
+    assert world.step_state(world.open_traveler, "formwork") == "done"
+
+
 @pytest.mark.parametrize(
     ("change", "message"), [("fact", MSG_FACT_CHANGED), ("attempt", MSG_NOT_DONE)]
 )
@@ -170,7 +186,7 @@ def test_refuse_and_void(cli: Cli, world: WalkWorld) -> None:
     assert blank.exit_code == 1 and "text must not be blank" in blank.stderr
     done = cli.run("dora", "refuse", cli.key(), "formwork", "--reason", "Not square")
     assert done.exit_code == 0, done.output
-    assert done.stdout.startswith(f"refused {cli.key()} formwork  version ")
+    assert done.stdout.startswith(f"refused {cli.key()} formwork  attempt 1  version ")
     before = cli.events()
     asked = cli.run("dora", "void", cli.key(), "--reason", "Revised", answer="n\n")
     assert asked.exit_code == 1 and "void this traveler?" in asked.stdout

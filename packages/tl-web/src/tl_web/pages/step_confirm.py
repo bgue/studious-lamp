@@ -22,6 +22,7 @@ from tl_web.pages.assignment_confirm import (
     _client,  # pyright: ignore[reportPrivateUsage]
     _fact_ids,  # pyright: ignore[reportPrivateUsage]
     _form,  # pyright: ignore[reportPrivateUsage]
+    _step_of,  # pyright: ignore[reportPrivateUsage]
 )
 from tl_web.webroute import not_found_page, status_fragment, web_router
 
@@ -41,12 +42,15 @@ def _page(request: Request, project: str, key: str, step_key: str) -> Response:
         return not_found_page(request)
     client, _principal = _client(request)
     detail = client.get_traveler(project, key)  # a hidden or missing one is the 404 page
-    step = next((s for s in detail.steps if s.step_key == step_key), None)
+    step = _step_of(detail, step_key)
     if step is None:
         return not_found_page(request)
     seen = ""
     if step.state == RECORDED:
         seen = ",".join(_fact_ids(client, detail.row.id, step_key, step.attempt))
+        # shown as read after the ids: a fact recorded in between is on the page but not among the
+        # ids, so the command refuses; the other order would sign a fact the page never showed
+        step = _step_of(client.get_traveler(project, key), step_key)
     back = f"/web/p/{project}/travelers/{quote(key, safe='')}"
     return render(
         request,

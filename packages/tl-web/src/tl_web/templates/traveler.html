@@ -6,6 +6,15 @@
 <p>Route {{ route }}, version {{ version }}, state {{ state }}.</p>
 {% if offer %}<p><a href="{{ offer }}">Offer work</a></p>{% endif %}
 <p id="log-status"></p>
+{% if void %}<details><summary>Void traveler</summary>
+<p>The steps confirmed on it stop counting.</p>
+<form class="tl-form" method="post" action="{{ void }}" hx-post="{{ void }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label for="void-reason">Reason</label><input type="text" id="void-reason" name="reason" maxlength="300" required></p>
+<p><button type="submit">Void</button></p>
+</form>
+</details>
+{% endif %}
 {% for step in steps %}
 <section class="tl-step">
 <h2>{{ step.name }}</h2>
@@ -32,12 +41,4 @@
 {% endif %}
 </section>
 {% endfor %}
-{% if void %}<details><summary>Void traveler</summary>
-<p>The steps confirmed on it stop counting.</p>
-<form class="tl-form" method="post" action="{{ void }}" hx-post="{{ void }}" hx-target="#log-status" hx-swap="outerHTML">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<p><label for="void-reason">Reason</label><input type="text" id="void-reason" name="reason" maxlength="300" required></p>
-<p><button type="submit">Void</button></p>
-</form>
-</details>
-{% endif %}{% endblock %}
+{% endblock %}

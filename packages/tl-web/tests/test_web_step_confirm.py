@@ -12,16 +12,26 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from tl_adapters.db import DbTarget, create_schema
-from tl_mod_assign.testing import provider
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_mod_assign.testing import PACKAGE, provider
 from tl_mod_assign.walk_world import (
     MISSING_KEY,
     WalkWorld,
     answer_of_response,
     assert_hidden_equals_missing,
 )
-from tl_mod_route.errors import MSG_DOER, MSG_FACT_CHANGED, MSG_NOT_DONE, MSG_TRAVELER_STATE
+from tl_mod_route.errors import (
+    MSG_DOER,
+    MSG_FACT_CHANGED,
+    MSG_NOT_DONE,
+    MSG_SHEET_ENDED,
+    MSG_SIGN,
+    MSG_TRAVELER_STATE,
+)
 from tl_testkit.forms.forms_world import World as Forms
+from tl_web.pages import step_confirm
 
 
 def _assignment_confirm() -> Any:
@@ -154,6 +164,65 @@ def test_a_fact_recorded_after_the_look_refuses_the_send(site: Any, world: WalkW
     before = site.ledger()
     assert status(dora.post(step_url(world, "pour"), seen), MSG_FACT_CHANGED)
     assert site.ledger() == before
+
+
+def test_a_fact_recorded_while_the_page_is_read_is_shown_and_not_signed(
+    site: Any, world: WalkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.verify_gate(world.open_traveler)
+    record(world, "pour", quantity="12")
+    fact_ids = step_confirm._fact_ids  # pyright: ignore[reportPrivateUsage]
+
+    def between(*args: Any) -> list[str]:
+        ids = fact_ids(*args)
+        record(world, "pour", "ria", quantity="10")
+        return ids
+
+    monkeypatch.setattr(step_confirm, "_fact_ids", between)
+    dora = site.who("dora")
+    text = dora.get(step_url(world, "pour")).text
+    assert "done by 2" in text and "the facts disagree" in text
+    form = {k: v for k, v in hidden(text).items() if k != "csrf"}
+    before = site.ledger()
+    assert status(dora.post(step_url(world, "pour"), form), MSG_FACT_CHANGED)
+    assert site.ledger() == before
+
+
+def test_a_check_sheet_returned_after_the_look_refuses_the_send(
+    site: Any, world: WalkWorld
+) -> None:
+    forms = Forms(world.db)
+    sheet = str(forms.submit("uma", forms.template()).stream_id)
+    record(world, evidence={"submission_id": sheet})
+    dora = site.who("dora")
+    seen = look(dora, world)
+    forms.call("ada", "ReturnFormSubmission", submission_id=sheet, note="Wrong area")
+    before = site.ledger()
+    assert status(dora.post(step_url(world, "formwork"), seen), MSG_SHEET_ENDED)
+    assert site.ledger() == before
+
+
+@pytest.mark.parametrize("act", ["confirm", "refuse"])
+def test_a_step_that_names_a_sign_word_asks_for_it(
+    site: Any, world: WalkWorld, tmp_path: Path, act: str
+) -> None:
+    path = tmp_path / "schema" / f"{PACKAGE}.yaml"
+    data = yaml.safe_load(path.read_text("utf-8"))
+    steps = [s for r in data["routes"] for s in r["steps"] if s["key"] == "formwork"]
+    assert steps
+    for step in steps:
+        step["sign"] = "quality.verify"  # dora holds it, but it is no word of the subject's module
+    path.write_text(yaml.safe_dump(data, sort_keys=False), "utf-8")
+    with use_provider(DirectorySchemaProvider(tmp_path / "schema")):
+        world.open_traveler = world.open_traveler_on_new_item()  # made on the route as it is now
+        record(world)
+        dora = site.who("dora")
+        form = look(dora, world)
+        if act == "refuse":
+            form = {"attempt": form["attempt"], "reason": "Not square"}
+        before = site.ledger()
+        assert status(dora.post(step_url(world, "formwork", act), form), MSG_SIGN)
+        assert site.ledger() == before
 
 
 @pytest.mark.parametrize("act", ["confirm", "refuse"])
