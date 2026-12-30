@@ -6,6 +6,7 @@ The route world: ``pour`` takes the form ``pour-record`` (version of the templat
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import EntryPoint
 from pathlib import Path
@@ -18,6 +19,9 @@ from tl_core import confidentiality as cf
 from tl_core.auth import sessions
 from tl_core.forms.registry import FormSourceLoadError, load_form_sources
 from tl_core.forms.types import FormSource
+from tl_core.kit import engine
+from tl_mod_assign import crew_set
+from tl_mod_assign.handlers import life
 from tl_mod_assign.testing import RtWorld, write_package
 from tl_mod_route import form_source as fs
 from tl_mod_route.form_source import MY_ROWS_LIMIT, RouteFormSource, source
@@ -69,11 +73,11 @@ class Setup:
     def submit(self, who: str, traveler: str, **more: Any) -> str:
         return str(self.forms.submit(who, self.template, subject_id=traveler, **more).stream_id)
 
-    def rows(self, who: str) -> list[dict[str, Any]]:
+    def rows(self, who: str, now: datetime = NOW) -> list[dict[str, Any]]:
         with open_uow(self.world.db, readonly=True) as uow:
             conn = uow.conn()
             viewer = cf.viewer_for_actor(conn, f"user:{who}")
-            return source_of().my_rows(conn, viewer, NOW, SCOPE)
+            return source_of().my_rows(conn, viewer, now, SCOPE)
 
     def key(self, traveler: str) -> str:
         return str(self.world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=traveler))
@@ -287,3 +291,126 @@ def test_binding_is_none_and_the_route_answers_as_for_a_missing_key(
         assert real.headers.get("content-type") == missing.headers.get("content-type")
     finally:
         harness.close()
+
+
+# --- a crew as the assignee (P2-RT2A T7) --------------------------------------------------------
+
+Clock = Callable[[datetime], None]
+#: The day the crews are formed on; the offers are windowed after it.
+FORMED = datetime(2026, 12, 1, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def at(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """Moves the clock the crew commands read (the day a span starts or ends is the site day)."""
+
+    def move(moment: datetime) -> None:
+        for module in (engine, crew_set, life):
+            monkeypatch.setattr(module, "utcnow", lambda moment=moment: moment)
+
+    move(FORMED)
+    return move
+
+
+def noon(day: str) -> datetime:
+    """Noon UTC of ``day``: the same site day in every zone the tests use."""
+    return datetime.fromisoformat(f"{day}T12:00:00").replace(tzinfo=UTC)
+
+
+def crew_of(setup: Setup, *names: str) -> str:
+    """A crew of ``rob`` (the foreman) and ``names``, formed on ``FORMED``'s day."""
+    members = ",".join(f"user:{n}" for n in ("rob", *names))
+    made = setup.world.run(
+        "con", "FormCrew", {"name": "Concrete A", "members": members, "foreman": "user:rob"}
+    )
+    return str(made.stream_id)
+
+
+def crew_offer(setup: Setup, crew: str, traveler: str, accept: bool = True) -> str:
+    made = setup.world.call(
+        "uma",
+        "OfferAssignment",
+        assignee_kind="crew",
+        assignee_id=crew,
+        window_start="2026-12-02",
+        window_end="2026-12-03",
+        lines=[{"kind": "step", "traveler_id": traveler, "step_key": "pour"}],
+    )
+    assignment = str(made.stream_id)
+    if accept:
+        setup.world.call("rob", "AcceptAssignment", assignment_id=assignment)
+    return assignment
+
+
+def test_each_member_and_the_foreman_see_the_row_and_an_outsider_does_not(
+    setup: Setup, at: Clock
+) -> None:
+    crew = crew_of(setup, "ria")
+    traveler = setup.world.traveler()
+    crew_offer(setup, crew, traveler)
+    assert [r["record_id"] for r in setup.rows("rob")] == [traveler]
+    assert [r["record_id"] for r in setup.rows("ria")] == [traveler]
+    assert setup.rows("uma") == [] and setup.rows("con") == []
+
+
+def test_an_offered_crew_assignment_shows_nothing(setup: Setup, at: Clock) -> None:
+    crew = crew_of(setup, "ria")
+    crew_offer(setup, crew, setup.world.traveler(), accept=False)
+    assert setup.rows("rob") == [] and setup.rows("ria") == []
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "day", "seen"),
+    [
+        ("2026-12-01", "2026-12-01", "2026-12-02", False),  # ended yesterday
+        ("2026-12-01", "2026-12-01", "2026-12-01", True),  # last day
+        ("2026-12-03", "2026-12-05", "2026-12-02", False),  # starts tomorrow
+        ("2026-12-03", "2026-12-05", "2026-12-03", True),  # first day
+    ],
+)
+def test_a_member_sees_the_row_only_on_the_days_of_their_span(
+    setup: Setup, at: Clock, start: str, end: str, day: str, seen: bool
+) -> None:
+    crew = crew_of(setup)
+    traveler = setup.world.traveler()
+    crew_offer(setup, crew, traveler)
+    setup.world.call("con", "AddCrewMember", crew=crew, member="user:ria", from_day=start)
+    setup.world.call("con", "EndCrewMember", crew=crew, member="user:ria", to_day=end)
+    got = setup.rows("ria", now=noon(day))
+    assert [r["record_id"] for r in got] == ([traveler] if seen else [])
+
+
+def test_the_crew_day_is_the_site_day_and_not_the_utc_day(setup: Setup, at: Clock) -> None:
+    crew = crew_of(setup)
+    traveler = setup.world.traveler()
+    crew_offer(setup, crew, traveler)
+    setup.world.call("con", "AddCrewMember", crew=crew, member="user:ria", from_day="2026-12-02")
+    # 03:00 UTC on the 2nd is still the 1st on the site (Toronto): not yet a member's day
+    early = datetime(2026, 12, 2, 3, tzinfo=UTC)
+    assert setup.rows("ria", now=early) == []
+    assert [r["record_id"] for r in setup.rows("ria", now=noon("2026-12-02"))] == [traveler]
+
+
+def test_one_members_submission_removes_only_their_row(setup: Setup, at: Clock) -> None:
+    crew = crew_of(setup, "ria")
+    traveler = setup.world.traveler()
+    crew_offer(setup, crew, traveler)
+    setup.submit("ria", traveler)
+    assert setup.rows("ria") == []
+    assert [r["record_id"] for r in setup.rows("rob")] == [traveler]
+
+
+def test_a_member_who_cannot_read_a_restricted_traveler_gets_no_row_and_the_cap_counts_visible(
+    setup: Setup, at: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crew = crew_of(setup, "ria")
+    monkeypatch.setattr(fs, "MY_ROWS_LIMIT", 3)
+    hidden = [setup.world.traveler() for _ in range(2)]
+    shown = [setup.world.traveler() for _ in range(4)]
+    for traveler in (*hidden, *shown):
+        crew_offer(setup, crew, traveler)
+    for traveler in hidden:
+        setup.hide(traveler)
+    got = setup.rows("ria")
+    assert [r["record_id"] for r in got] == shown[:3]
+    assert all(setup.key(h) not in repr(got) for h in hidden)
