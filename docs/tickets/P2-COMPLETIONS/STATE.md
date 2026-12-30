@@ -4,8 +4,8 @@ Pieces are `p2/register-comp-*`, merged one by one into `p2/register`; no own in
 ## BOARD
 S1 p mrg f 75731267d link source, tag subject, evidence author
 S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
-T1 t disp l - ITR routes and sheets
-S3 p todo f - spec written; after S2 and T1 mrg
+T1 t mrg l 73196124e ITR routes and sheets
+S3 p disp f - membership and ITR generation
 S4 p todo f - holds, quality read, page tables; after S3
 T2 t todo f - demo clauses 1-8; after S4
 T3 t todo l - docs, AGENTS row, DEFERRED rows; last

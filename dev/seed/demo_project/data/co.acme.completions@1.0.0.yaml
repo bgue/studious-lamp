@@ -5,7 +5,8 @@ package: co.acme.completions
 version: 1.0.0
 kind: company
 title: Acme completions
-description: The turnover route of a subsystem and the walkdown form of mechanical completion.
+description: The turnover route of a subsystem, its walkdown form, and the installation
+  ITRs of pumps, motors and valves.
 forms:
 - form_code: mc-walkdown
   version: 1
@@ -17,6 +18,52 @@ forms:
      min: null, max: null, choices: null, fails_when: 'no', section: Walkdown, help: null, visible_when: null}
   - {id: notes, text: 'Notes', kind: text, required: false, unit: null, min: null, max: null,
      choices: null, fails_when: null, section: Walkdown, help: null, visible_when: null}
+- form_code: itr-pump-a01
+  version: 1
+  title: Pump installation check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: nameplate_matches, text: 'Does the nameplate match the tag data sheet?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: grouting_complete, text: 'Are the baseplate, grouting and anchor bolts complete?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: piping_connected, text: 'Is the piping connected without strain on the nozzles?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+- form_code: itr-pump-a02
+  version: 1
+  title: Pump alignment check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: alignment_in_tolerance, text: 'Is the coupling alignment within tolerance?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: guard_fitted, text: 'Is the coupling guard fitted?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+- form_code: itr-motor-a01
+  version: 1
+  title: Motor installation check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: nameplate_matches, text: 'Does the nameplate match the tag data sheet?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: earthing_connected, text: 'Are the earth connections made and tight?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: terminations_complete, text: 'Are the cable terminations complete and the terminal box closed?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+- form_code: itr-valve-a01
+  version: 1
+  title: Valve installation check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: tag_matches, text: 'Does the valve tag match the data sheet?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: flow_direction_correct, text: 'Is the valve installed in the correct flow direction?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
+  - {id: accessible, text: 'Is the valve accessible for operation and maintenance?', kind: yes_no_na, required: true, unit: null,
+     min: null, max: null, choices: null, fails_when: 'no', section: Checks, help: null, visible_when: null}
 routes:
   - id: subsystem-turnover
     version: 1
@@ -29,3 +76,57 @@ routes:
         instruction: 'Walk down the subsystem and record the walkdown. A second person signs.'
         evidence: {form: mc-walkdown, version: 1}
         sign: completions.cert.sign
+  - id: itr-pump
+    version: 1
+    title: Pump ITRs
+    applies_to: {record_type: engineering.Tag, subtype: Pump}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-pump-a01, version: 1}
+      - key: a-align
+        name: Alignment check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-pump-a02, version: 1}
+  - id: itr-motor
+    version: 1
+    title: Motor ITRs
+    applies_to: {record_type: engineering.Tag, subtype: Motor}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-motor-a01, version: 1}
+  - id: itr-valve-manual
+    version: 1
+    title: Manual valve ITRs
+    applies_to: {record_type: engineering.Tag, subtype: ManualValve}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-valve-a01, version: 1}
+  - id: itr-valve-control
+    version: 1
+    title: Control valve ITRs
+    applies_to: {record_type: engineering.Tag, subtype: ControlValve}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-valve-a01, version: 1}
+  - id: itr-valve-safety
+    version: 1
+    title: Safety valve ITRs
+    applies_to: {record_type: engineering.Tag, subtype: SafetyValve}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-valve-a01, version: 1}

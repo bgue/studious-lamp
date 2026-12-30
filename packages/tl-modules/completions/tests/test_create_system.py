@@ -244,7 +244,7 @@ def test_the_route_is_the_highest_version_of_the_one_package_that_has_it(
     provider = get_provider()
     [ref] = [r for r in provider.effective(SCOPE).packages if r.name == "co.acme.completions"]
     doc = provider.registry().get(ref.name, ref.version)  # type: ignore[attr-defined]
-    [route] = doc.routes
+    [route] = [r for r in doc.routes if r.id == "subsystem-turnover"]
     versions = [route.model_copy(update={"version": v}) for v in (1, 3, 2)]
 
     class Registry:
