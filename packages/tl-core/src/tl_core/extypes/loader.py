@@ -139,7 +139,11 @@ class TypeLoader:
             return gone(f"does not compile: {problems[0].detail if problems else 'unknown'}")
         if compiled.schema_hash() != registration.schema_hash:
             return gone("the compiled class differs from the registered schema hash")
-        return LoadedType(registration, compiled, to_package_doc(compiled))
+        try:
+            doc = to_package_doc(compiled)
+        except ValueError as exc:  # one package that cannot be used must not stop the others
+            return gone(f"does not compile: {str(exc)[:300]}")
+        return LoadedType(registration, compiled, doc)
 
 
 _default = TypeLoader()

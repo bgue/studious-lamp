@@ -19,6 +19,8 @@ import re
 from datetime import date
 from typing import Any, cast
 
+from tl_schema.patterns import NOT_CHECKED, found
+
 from tl_core.services.errors import (
     InvalidSettingValueError,
     SettingOutOfBoundsError,
@@ -94,10 +96,10 @@ def numeric_of(setting_type: str, value: Any) -> float | None:
 
 
 def _matches(pattern: str, text: str) -> bool:
-    try:
-        return re.fullmatch(pattern, text) is not None
-    except re.error as exc:
-        raise InvalidSettingValueError(f"the definition's pattern is not valid: {exc}") from exc
+    answer = found(pattern, text, full=True)
+    if answer is None:
+        raise InvalidSettingValueError(f"the value {NOT_CHECKED}")
+    return answer
 
 
 def same_json(left: Any, right: Any) -> bool:
