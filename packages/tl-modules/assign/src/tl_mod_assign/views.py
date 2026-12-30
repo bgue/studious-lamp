@@ -390,6 +390,23 @@ def acts_of(
     return found
 
 
+def open_step_keys(conn: Connection, scope: str, traveler_id: str) -> frozenset[str]:
+    """The step keys of ``traveler_id`` on a line of an open assignment of ``scope``. No viewer:
+    the caller has read the traveler, and such an assignment is hidden only with it."""
+    states = ", ".join(f"'{s}'" for s in OPEN_STATES)  # names of this module, never input
+    raws = conn.execute(
+        text(
+            f"SELECT l.step_key FROM {LINE_TABLE} l "
+            f"JOIN {ASSIGNMENT_TABLE} a ON a.id = l.assignment_id "
+            "JOIN cur_core_record r ON r.id = a.id "
+            "WHERE l.kind = 'step' AND l.traveler_id = :traveler AND r.scope = :scope "
+            f"AND r.voided = :no AND COALESCE(r.status, :offered) IN ({states})"
+        ),
+        {"traveler": traveler_id, "scope": scope, "no": False, "offered": OFFERED},
+    )
+    return frozenset(str(raw[0]) for raw in raws)
+
+
 __all__ = [
     "MAX_LIMIT",
     "AssignmentDetail",
@@ -400,4 +417,5 @@ __all__ = [
     "assignment_detail",
     "assignment_list",
     "my_work_today",
+    "open_step_keys",
 ]

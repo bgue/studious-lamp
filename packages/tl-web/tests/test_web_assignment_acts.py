@@ -233,10 +233,9 @@ def test_the_offer_page_lists_the_steps_that_can_be_offered_and_no_actor_id_as_t
     for actor in IDS.values():
         assert page.text.count(actor) == page.text.count(f'value="{actor}"')
 
-    # D39: the traveler read does not show steps on an open line, so all ready steps are listed;
-    # the command refuses the duplicate on POST.
+    # formwork and rebar are on the open assignment, so only embeds is listed
     open_page = web.get("uma", offer_path(world, world.open_traveler))
-    assert sorted(STEP_BOX.findall(open_page.text)) == ["embeds", "formwork", "rebar"]
+    assert STEP_BOX.findall(open_page.text) == ["embeds"]
     assert "user:rob" not in re.sub(r'value="[^"]*"', "", open_page.text)
     refused = web.post("uma", offer_path(world, world.open_traveler), offer_fields("formwork"))
     assert f"! {MSG_STEP_ON_ASSIGNMENT}" in refused.text
@@ -304,6 +303,93 @@ def test_a_forged_field_changes_nothing_and_a_bad_token_is_refused(
         sent = web.post("uma", path, offer_fields("embeds"), token=token)
         assert sent.status_code == 403 and "csrf_refused" in sent.text
     assert count(world, "Assignment.Offered") == before + 1
+
+
+# --- offer to a crew, and the steps already on open work (P2-RT2A T2) ----------------------
+
+
+def form_crew(world: WalkWorld, name: str, *members: str) -> str:
+    """A crew of ``members``; the first is its foreman."""
+    fields = {
+        "name": name,
+        "members": ",".join(f"user:{m}" for m in members),
+        "foreman": f"user:{members[0]}",
+    }
+    return str(world.run("dora", "FormCrew", fields).stream_id)
+
+
+def crew_options(page: str) -> list[tuple[str, str]]:
+    return re.findall(r'<option value="crew:([^"]*)">([^<]*)</option>', page)
+
+
+def test_the_form_lists_the_active_crews_by_key_and_name_and_no_record_id(
+    web: Web, world: WalkWorld
+) -> None:
+    live = form_crew(world, "Concrete A", "rob", "dora")
+    dead = form_crew(world, "Gone B", "ria")
+    world.call("dora", "DisbandCrew", crew=dead)
+
+    page = web.get("uma", offer_path(world, world.open_traveler)).text
+    key = world.key(live)
+    assert crew_options(page) == [(key, f"{key} Concrete A")]
+    assert '<optgroup label="People">' in page and '<optgroup label="Crews">' in page
+    assert "Gone B" not in page and world.key(dead) not in page
+    assert live not in page and dead not in page
+
+
+def test_posting_a_crew_key_makes_a_crew_assignment(web: Web, world: WalkWorld) -> None:
+    crew = form_crew(world, "Concrete A", "rob", "dora")
+    known = set(offered(world))
+    fields = offer_fields("embeds", assignee=f"crew:{world.key(crew)}")
+    sent = web.post("uma", offer_path(world, world.open_traveler), fields)
+    assert sent.text.strip().endswith("Work offered</div>"), sent.text
+    (assignment,) = set(offered(world)) - known
+    event = offered(world)[assignment]
+    assert (event["assignee_kind"], event["assignee_id"]) == ("crew", crew)
+    assert crew not in sent.text and crew not in sent.headers["HX-Redirect"]
+
+
+def test_an_unknown_a_disbanded_and_an_uncleared_crew_answer_one_text_and_write_nothing(
+    web: Web, world: WalkWorld
+) -> None:
+    uncleared = form_crew(world, "Concrete A", "rob")  # rob may not read the restricted line
+    dead = form_crew(world, "Gone B", "ria")
+    world.call("dora", "DisbandCrew", crew=dead)
+    path = offer_path(world, world.secret_traveler)
+    before = world.count("events")
+    replies = [
+        web.post("dora", path, offer_fields("embeds", assignee=f"crew:{key}"))
+        for key in ("P123-CRW-9999", world.key(dead), world.key(uncleared))
+    ]
+    assert f"! {MSG_UNKNOWN_ASSIGNEE}" in replies[0].text
+    assert len({(r.status_code, r.text) for r in replies}) == 1
+    assert world.count("events") == before
+
+
+def test_a_step_on_open_work_is_not_listed_until_the_work_is_declined_or_cancelled(
+    web: Web, world: WalkWorld
+) -> None:
+    path = offer_path(world, world.open_traveler)
+    assignment = world.open_assignment  # Offered: formwork and rebar, to rob
+    every = ["embeds", "formwork", "rebar"]
+
+    def listed() -> list[str]:
+        return sorted(STEP_BOX.findall(web.get("uma", path).text))
+
+    assert listed() == ["embeds"]
+    refused = web.post("uma", path, offer_fields("formwork"))  # the page is not trusted
+    assert f"! {MSG_STEP_ON_ASSIGNMENT}" in refused.text
+
+    counter = {"window_start": "2026-12-07", "window_end": "2026-12-08", "reason": "later"}
+    world.call("rob", "CounterAssignment", assignment_id=assignment, **counter)
+    assert listed() == ["embeds"]
+    world.call("rob", "DeclineAssignment", assignment_id=assignment, reason="no")
+    assert listed() == every
+
+    again = world.offer(world.open_traveler)
+    assert listed() == ["embeds"]
+    world.call("uma", "CancelAssignment", assignment_id=again, reason="withdrawn")
+    assert listed() == every
 
 
 # --- the walk: a restricted line answers as one that never existed (D29) -------------------

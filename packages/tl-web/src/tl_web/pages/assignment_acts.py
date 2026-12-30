@@ -38,6 +38,17 @@ def _client(request: Request, principal: Principal) -> WebReadClient:
     return WebReadClient(request.app.state.ctx, principal, path=request.url.path)
 
 
+def _active_crews(client: WebReadClient, project: str) -> list[dict[str, str]]:
+    """The Active crews of the project the caller reads: key, name and record id (for the
+    command only; no page holds the id)."""
+    page = client.list_register(project, "crews", limit=500)
+    return [
+        {"key": r["key"], "name": r["title"], "id": r["id"]}
+        for r in page.rows
+        if r["state"] == "Active"
+    ]
+
+
 def _act(request: Request, project: str, key: str, command: str, label: str) -> Response:
     """Run one assignment command on the assignment ``key`` as the reader. The reader's own
     refusal (not the assignee, the wrong state, a step not recorded) is raised, not caught."""
@@ -71,25 +82,36 @@ async def mark_done(request: Request, project: str, key: str, _actor: Reader) ->
 
 @router.get("/p/{project}/travelers/{key}/offer")
 def offer_page(request: Request, project: str, key: str, _actor: Reader) -> Response:
-    """The offer form for one traveler: the people of the project and the steps that can be
-    offered now. The traveler is read first, so a hidden one is the one 404 page."""
+    """The offer form for one traveler: the people and Active crews of the project and the steps
+    that can be offered now. The traveler is read first, so a hidden one is the one 404 page."""
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = _client(request, principal)
     detail = client.get_traveler(project, key)
     people = [{"actor": p.actor, "name": p.display_name} for p in client.project_people(project)]
+    busy = client.open_step_keys(project, detail.row.id)
     steps = [
         {"key": step.step_key, "name": step.name}
         for step in detail.steps
-        if step.state == "ready" and step.inspection_key is None
+        if step.state == "ready" and step.inspection_key is None and step.step_key not in busy
     ]
-    return render(request, "offer.html", project=project, key=key, people=people, steps=steps)
+    crews = [{"key": c["key"], "name": c["name"]} for c in _active_crews(client, project)]
+    return render(
+        request, "offer.html", project=project, key=key, people=people, crews=crews, steps=steps
+    )
 
 
 def _offer(request: Request, project: str, key: str, form: FormData) -> Response:
     principal: Principal = request.scope[PRINCIPAL_KEY]
-    detail = _client(request, principal).get_traveler(project, key)
+    client = _client(request, principal)
+    detail = client.get_traveler(project, key)
     known = {step.step_key for step in detail.steps}
     picked = [s for s in form.getlist("step") if isinstance(s, str) and s in known]
+    kind, assignee = "person", form.get("assignee", "")
+    if isinstance(assignee, str) and assignee.startswith("crew:"):
+        kind, wanted = "crew", assignee.removeprefix("crew:")
+        # no match: the key goes on as the id, and the command answers as for any unknown
+        crews = _active_crews(client, project)
+        assignee = next((c["id"] for c in crews if c["key"] == wanted), wanted)
     spec = command_spec("OfferAssignment")
     assert spec is not None  # the module's commands are in the table
     try:
@@ -98,7 +120,8 @@ def _offer(request: Request, project: str, key: str, form: FormData) -> Response
                 "actor": principal.actor,
                 "source": SOURCE,
                 "scope": f"project:{project}",
-                "assignee_id": form.get("assignee", ""),
+                "assignee_kind": kind,
+                "assignee_id": assignee,
                 "window_start": form.get("window_start", ""),
                 "window_end": form.get("window_end", ""),
                 "shift": form.get("shift", "") or None,
