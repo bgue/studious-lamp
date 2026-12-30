@@ -250,12 +250,12 @@ def search_linkable(
     # The first word as a prefix pattern: _like gives "%word%", so drop the leading "%".
     params["prefix"] = _like(words[0])[1:] if words else "%"
     sql = (
-        "SELECT r.id, r.key, r.type, r.title, r.status, r.scope, "
-        "COALESCE(c.active_out, 0) + COALESCE(c.active_in, 0) AS link_total "
-        "FROM cur_core_record r LEFT JOIN cur_link_counts c ON c.record_id = r.id "
+        "SELECT r.id, r.key, r.type, r.title, r.status, r.scope FROM cur_core_record r "
         f"WHERE {' AND '.join(clauses)} "
         "ORDER BY CASE WHEN LOWER(COALESCE(r.key, '')) LIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, "
         "r.key, r.id LIMIT :limit"
     )
     rows = uow.conn().execute(text(sql), params).mappings().all()
-    return [LinkTarget(**dict(row)) for row in rows]
+    # not the stored count, which includes links to records this reader may not read (ADR-0016)
+    counts = link_counts(uow, [row["id"] for row in rows])
+    return [LinkTarget(**dict(row), link_total=counts[row["id"]].active) for row in rows]

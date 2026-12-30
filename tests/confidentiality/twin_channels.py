@@ -631,13 +631,6 @@ LEAKS = {
             ("webhook", "delivery full"),
         ),
     ),
-    "link-total": Leak(
-        "LEAK: link_total of /links/search counts links to records the reader may not read "
-        "(owner ruling 2026-11-09: it must count only the visible links)",
-        "bob+bot",
-        mask=re.compile(r'("link_total": ?)\d+'),
-        mask_where=(("api", "GET /links/search "),),
-    ),
     "transmittal-line": Leak(
         "LEAK: a transmittal that lists a revision the reader may not read keeps its position "
         "(position 2 with no 1), and its Transmittal.Defined event is withheld from the reader",

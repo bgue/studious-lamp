@@ -323,7 +323,6 @@ def _probe(world: World, tw: Twinning | None, reader: str, kind: str) -> list[Ca
         return webhook_calls(world, reader, webhook_bodies(world))
     url = {
         "feed-card-group": "/feed",
-        "link-total": "/links/search",
         "transmittal-line": f"/projects/P123/transmittals/{world.hidden.numbers['transmittal']}",
     }[kind]
     client = world.h.client_for(None)
@@ -414,9 +413,8 @@ def test_a_leak_explains_only_its_own_unit_on_its_own_calls() -> None:
 
 
 def test_a_mask_applies_only_to_the_calls_that_name_it() -> None:
-    a, b = '{"link_total":3}', '{"link_total":2}'
-    assert explained_by(_failure("api", "GET /links/search {}", a, b)) == {"link-total"}
-    assert not explained_by(_failure("api", "GET /records {}", a, b))
+    a, b = '{"link_total":3}', '{"link_total":2}'  # fixed: no leak explains it any more
+    assert not explained_by(_failure("api", "GET /links/search {}", a, b))
     a, b = '{"deduplicated":true}', '{"deduplicated":false}'
     assert not explained_by(_failure("api", "GET /records/x {}", a, b))
     assert explained_by(_failure("api", "GET /events {}", a, b)) == {"dedup-flag"}

@@ -40,3 +40,10 @@ recommended default, and what changes for users. (The web evidence piece, U5, do
 14. **Crew screens come free.** You cut web pages for crews (default 11) to save work. The module kit now makes a
     crew list, page and forms on the web and in the terminal by itself, and has no switch to leave them out.
     Default: keep them; we build no page of our own. (Built in piece S2.)
+
+15. **Work is offered, then declined or taken back before anyone accepts it. May those people still sign it off?** For
+    example, a foreman says no, another crew does the work, and the first foreman could be the second pair of eyes.
+    Default (in force): no, being offered the work is enough to bar them. Saying yes is a one-line change.
+16. **Should an open start blocker also stop "on site"?** The blocker stops "on the way". A crew that skips that step
+    can still report "on site" or "done". Default: stop "on the way" only, as the decision record says; the blocker
+    still shows on the assignment.
