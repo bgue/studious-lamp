@@ -50,6 +50,7 @@ def spec() -> ModuleSpec:
         COMMANDS,
         commands="tl_mod_completions.module:COMMANDS",
         hooks=HOOKS,
+        tools=("tl_mcp.completions_tools:register_completions_tools",),
         traveler_subjects=("tl_mod_completions.traveler_subject:SYSTEM_SUBJECT",),
         actions={SYSTEM: system_actions},
         detail_sections={SYSTEM: "tl_mod_completions.sections:system_sections"},
