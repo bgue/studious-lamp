@@ -1,0 +1,54 @@
+  - id: itr-pump
+    version: 1
+    title: Pump ITRs
+    applies_to: {record_type: engineering.Tag, subtype: Pump}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-pump-a01, version: 1}
+      - key: a-align
+        name: Alignment check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-pump-a02, version: 1}
+  - id: itr-motor
+    version: 1
+    title: Motor ITRs
+    applies_to: {record_type: engineering.Tag, subtype: Motor}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-motor-a01, version: 1}
+  - id: itr-valve-manual
+    version: 1
+    title: Manual valve ITRs
+    applies_to: {record_type: engineering.Tag, subtype: ManualValve}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-valve-a01, version: 1}
+  - id: itr-valve-control
+    version: 1
+    title: Control valve ITRs
+    applies_to: {record_type: engineering.Tag, subtype: ControlValve}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-valve-a01, version: 1}
+  - id: itr-valve-safety
+    version: 1
+    title: Safety valve ITRs
+    applies_to: {record_type: engineering.Tag, subtype: SafetyValve}
+    dial: controlled
+    steps:
+      - key: a-install
+        name: Installation check
+        instruction: 'Do the check and record it with its check sheet. A second person verifies.'
+        evidence: {form: itr-valve-a01, version: 1}

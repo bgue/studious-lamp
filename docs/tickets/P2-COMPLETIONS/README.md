@@ -76,13 +76,13 @@ lives in quality `views.py`, joins the member links (no id list) and takes a vie
 by, signed by, date, open now). Note: a restricted member could be dropped by the filter and not hold; slice 1 cannot
 have one (tags only). Register items as members must revisit this before they are accepted. The Certificate table also says `changed since
 signing`, with the tags added or removed after the signature (Q7), as slice 1 keeps no frozen count: the signature must never seem to
-cover a tag it did not. A waiver of `mc` meets the same holds and needs the sign word; a test proves it.
+cover a tag it did not. A waiver of `mc` meets the same holds and needs the sign word; a test proves it. S2 made the walkdown
+name its own subsystem or traveler. S4 also holds the confirm while the recorded walkdown has a failed answer (Q31).
 ### Later
 **1b, before first site use:** the attestation of ADR-0090 d6, built inside completions plus one route field: preview with
 counts and hash, refusal when it moved, stored counts, and a refusal of a bare confirm of a System sign step. And
 `tl report completions` (one row per ITR step). **Slice 2:** package section and phases, B and C steps, RFC, RFSU,
-handover, client acceptance, edit, void, dossier and export, burn-down, refusal of direct route create and void on a
-system, register items as members. B and C steps on travelers already made need `ReconfigureTraveler`, which is not built.
+handover, client acceptance, edit, void, dossier and export, burn-down, register items as members. B and C steps on travelers already made need `ReconfigureTraveler`, which is not built.
 ### ADR-0090 amendment lines, proposed, not applied
 ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains them.
 - d2: "`engineering.Tag` is declared as a traveler subject by engineering, its owner; a module declares only its own
@@ -96,7 +96,10 @@ ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains
   case code. A replaced or deleted tag takes no traveler."
 - d8: "Completions reads open category-A punch items and deficiencies through `open_category_a`; `open_issues` is not
   needed for it."
-- d10: "Direct route create and void of a system's traveler are refused from slice 2."
+- d10: no change; S2 enforces it (`tl_mod_route.errors.OWNED_TRAVELER`). `VoidSystem` itself is slice 2.
+- d11: "`CreateSystem` and `AssignMembers` are `delegation: eligible`, because the kit offers a proposal tool only for such a
+  command. No delegation policy acts on it today; it is settled again before one can accept a proposal." (Q28)
+- d5: "In slice 1 a Complete turnover traveler is final: no act reopens or voids it." (Q32)
 ### Owner gates (all PENDING; no agent approves one)
 | Gate | Item | At |
 |---|---|---|
