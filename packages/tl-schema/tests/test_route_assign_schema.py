@@ -275,7 +275,7 @@ def test_step_state_enum_keeps_all_eight_words() -> None:
 
 def test_assignee_and_line_kind_enums() -> None:
     view = _view("assign", "assignment.yaml")
-    assert list(view.get_enum("AssigneeKind").permissible_values) == ["person"]
+    assert list(view.get_enum("AssigneeKind").permissible_values) == ["person", "crew"]
     assert list(view.get_enum("LineKind").permissible_values) == ["step", "work"]
 
 

@@ -204,7 +204,7 @@
       "payload_class": "AssignmentAcceptedPayload",
       "sample": "samples/Assignment.Accepted.v1.json",
       "schema": "schemas/Assignment.Accepted.v1.json",
-      "title": "The assignee accepted the assignment.",
+      "title": "The assignee, or the crew's foreman, accepted the assignment.",
       "version": 1
     },
     {
@@ -213,7 +213,7 @@
       "payload_class": "AssignmentCancelledPayload",
       "sample": "samples/Assignment.Cancelled.v1.json",
       "schema": "schemas/Assignment.Cancelled.v1.json",
-      "title": "An offered or accepted assignment was cancelled.",
+      "title": "An offered, accepted or done assignment was cancelled.",
       "version": 1
     },
     {
@@ -231,7 +231,7 @@
       "payload_class": "AssignmentDonePayload",
       "sample": "samples/Assignment.Done.v1.json",
       "schema": "schemas/Assignment.Done.v1.json",
-      "title": "The assignee marked the assignment done.",
+      "title": "The assignee, or a member of the crew, marked the assignment done.",
       "version": 1
     },
     {

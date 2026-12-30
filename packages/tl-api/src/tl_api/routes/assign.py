@@ -77,6 +77,13 @@ def view_reader(
 Reader = Annotated[str, Depends(view_reader)]
 
 
+def acts_of(ctx: ApiContext, project: str, rows: list[AssignmentRow], actor: str) -> dict[str, str]:
+    """Not a route (the web pages call it): by key, ``accept`` or ``done`` when ``actor`` may do
+    it now. ``rows`` came from a read above, so they are the caller's to see."""
+    with ctx.backend(True) as uow:
+        return assign_views.acts_of(uow.conn(), f"project:{project}", rows, actor)
+
+
 @router.get("/projects/{project}/assignments", operation_id="list_assignments")
 def list_assignments(
     ctx: Ctx,

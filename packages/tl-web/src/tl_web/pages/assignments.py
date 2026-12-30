@@ -63,21 +63,20 @@ def _line(line: Any, project: str) -> dict[str, Any]:
     }
 
 
-def _acts(detail: AssignmentDetail, project: str, principal: Principal) -> list[dict[str, Any]]:
-    """The acts this reader may use now: the assignee's forms, and the confirm link once done."""
-    row = detail.row
-    base = f"/web/p/{project}/assignments/{row.key}"
-    mine = principal.actor == row.assignee_id
-    if row.state == "Offered" and mine:
+def _acts(detail: AssignmentDetail, project: str, mine: str | None) -> list[dict[str, Any]]:
+    """The acts this reader may use now: ``mine`` is accept or done as the view allows, and the
+    confirm link once done."""
+    base = f"/web/p/{project}/assignments/{detail.row.key}"
+    if mine == "accept":
         return [{"form": True, "action": f"{base}/accept", "label": "Accept"}]
-    if row.state == "Accepted" and mine:
+    if mine == "done":
         return [{"form": True, "action": f"{base}/done", "label": "Mark done"}]
-    if row.state == "Done":
+    if detail.row.state == "Done":
         return [{"form": False, "action": f"{base}/confirm", "label": "Confirm"}]
     return []
 
 
-def _card(detail: AssignmentDetail, project: str, principal: Principal) -> dict[str, Any]:
+def _card(detail: AssignmentDetail, project: str, mine: str | None) -> dict[str, Any]:
     """The block both pages show for one assignment: key, window, shift, place, state, lines."""
     row = detail.row
     return {
@@ -88,13 +87,13 @@ def _card(detail: AssignmentDetail, project: str, principal: Principal) -> dict[
         "place": row.place or "",
         "state": row.state,
         "lines": [_line(line, project) for line in detail.lines],
-        "acts": _acts(detail, project, principal),
+        "acts": _acts(detail, project, mine),
     }
 
 
-def _client(request: Request) -> tuple[WebReadClient, Principal]:
+def _client(request: Request) -> WebReadClient:
     principal: Principal = request.scope[PRINCIPAL_KEY]
-    return WebReadClient(request.app.state.ctx, principal, path=request.url.path), principal
+    return WebReadClient(request.app.state.ctx, principal, path=request.url.path)
 
 
 @router.get("/p/{project}/my-work")
@@ -102,12 +101,13 @@ def my_work_page(request: Request, project: str, today: str = "") -> Response:
     """The caller's open assignments whose window holds ``today`` (the server date when absent)."""
     if not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
-    client, principal = _client(request)
+    client = _client(request)
     found = client.my_work_today(project, today=_day(today))
+    mine = client.assignment_acts(project, [detail.row for detail in found])
     return render(
         request,
         "my_work.html",
-        cards=[_card(detail, project, principal) for detail in found],
+        cards=[_card(detail, project, mine.get(detail.row.key)) for detail in found],
     )
 
 
@@ -116,7 +116,7 @@ def assignment_page(request: Request, project: str, key: str) -> Response:
     """One assignment with its lines and history; a hidden or missing key is the one 404."""
     if not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
-    client, principal = _client(request)
+    client = _client(request)
     detail = client.get_assignment(project, key)
     names = {p.actor: p.display_name for p in client.project_people(project)}
     history: list[tuple[str, str]] = [("Offered by", names.get(detail.offered_by, STRANGER))]
@@ -133,6 +133,6 @@ def assignment_page(request: Request, project: str, key: str) -> Response:
     return render(
         request,
         "assignment.html",
-        card=_card(detail, project, principal),
+        card=_card(detail, project, client.assignment_acts(project, [detail.row]).get(key)),
         history=history,
     )

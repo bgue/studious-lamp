@@ -28,10 +28,10 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Agent.Stopped`](#agentstopped) | `tl.core.Agent.Stopped.v1` | An admin stopped an agent. |
 | [`AgentToken.Issued`](#agenttokenissued) | `tl.core.AgentToken.Issued.v1` | An agent token was issued. |
 | [`AgentToken.Revoked`](#agenttokenrevoked) | `tl.core.AgentToken.Revoked.v1` | An agent token was revoked and no longer authenticates. |
-| [`Assignment.Accepted`](#assignmentaccepted) | `tl.core.Assignment.Accepted.v1` | The assignee accepted the assignment. |
-| [`Assignment.Cancelled`](#assignmentcancelled) | `tl.core.Assignment.Cancelled.v1` | An offered or accepted assignment was cancelled. |
+| [`Assignment.Accepted`](#assignmentaccepted) | `tl.core.Assignment.Accepted.v1` | The assignee, or the crew's foreman, accepted the assignment. |
+| [`Assignment.Cancelled`](#assignmentcancelled) | `tl.core.Assignment.Cancelled.v1` | An offered, accepted or done assignment was cancelled. |
 | [`Assignment.Confirmed`](#assignmentconfirmed) | `tl.core.Assignment.Confirmed.v1` | A controller confirmed the assignment. |
-| [`Assignment.Done`](#assignmentdone) | `tl.core.Assignment.Done.v1` | The assignee marked the assignment done. |
+| [`Assignment.Done`](#assignmentdone) | `tl.core.Assignment.Done.v1` | The assignee, or a member of the crew, marked the assignment done. |
 | [`Assignment.Offered`](#assignmentoffered) | `tl.core.Assignment.Offered.v1` | An assignment was offered. |
 | [`Binding.Activated`](#bindingactivated) | `tl.core.Binding.Activated.v1` | The person proved the address; the binding is active. |
 | [`Binding.Created`](#bindingcreated) | `tl.core.Binding.Created.v1` | A binding was created, pending proof of its address. |
@@ -1655,7 +1655,7 @@ An agent token was revoked and no longer authenticates. Internal: never delivere
 
 ## Assignment.Accepted
 
-The assignee accepted the assignment. Stream type `assign.Assignment`.
+The assignee, or the crew's foreman, accepted the assignment. Stream type `assign.Assignment`.
 
 - CloudEvents type: `tl.core.Assignment.Accepted.v1`
 - Ledger payload class: `AssignmentAcceptedPayload`
@@ -1665,7 +1665,7 @@ The assignee accepted the assignment. Stream type `assign.Assignment`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `accepted_by` | string | yes | The account id of the assignee. |
+| `accepted_by` | string | yes | The account id of who accepted. |
 | `at` | string | yes | When it happened. |
 | `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
 | `record_id` | string | yes | The assignment. |
@@ -1709,7 +1709,7 @@ The assignee accepted the assignment. Stream type `assign.Assignment`.
 
 ## Assignment.Cancelled
 
-An offered or accepted assignment was cancelled. Stream type `assign.Assignment`.
+An offered, accepted or done assignment was cancelled. Stream type `assign.Assignment`.
 
 - CloudEvents type: `tl.core.Assignment.Cancelled.v1`
 - Ledger payload class: `AssignmentCancelledPayload`
@@ -1826,7 +1826,7 @@ A controller confirmed the assignment. Stream type `assign.Assignment`.
 
 ## Assignment.Done
 
-The assignee marked the assignment done. Stream type `assign.Assignment`.
+The assignee, or a member of the crew, marked the assignment done. Stream type `assign.Assignment`.
 
 - CloudEvents type: `tl.core.Assignment.Done.v1`
 - Ledger payload class: `AssignmentDonePayload`
@@ -1837,7 +1837,7 @@ The assignee marked the assignment done. Stream type `assign.Assignment`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `at` | string | yes | When it happened. |
-| `done_by` | string | yes | The account id of the assignee. |
+| `done_by` | string | yes | The account id of who reported it done. |
 | `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
 | `record_id` | string | yes | The assignment. |
 
@@ -1890,8 +1890,8 @@ An assignment was offered. Stream type `assign.Assignment`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `assignee_id` | string | yes | The account id of the assignee. |
-| `assignee_kind` | string | yes | `person` in RT-1. |
+| `assignee_id` | string | yes | The account id of the assignee, or the record id of the crew. |
+| `assignee_kind` | string | yes | `person` or `crew`. |
 | `at` | string or null | no | When it happened in the field; absent means the recorded time. |
 | `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
 | `lines` | any | yes |  |

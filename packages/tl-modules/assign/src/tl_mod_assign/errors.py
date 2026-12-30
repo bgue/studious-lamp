@@ -46,6 +46,7 @@ MSG_LINES_NOT_RECORDED: Final = "every step line needs a recorded fact before th
 
 # --- who (core's ``ForbiddenError``) -----------------------------------------------------------
 MSG_NOT_ASSIGNEE: Final = "only the person the work was offered to may do that"
+MSG_NOT_FOREMAN: Final = "only the crew's foreman may accept it"
 MSG_NOT_OFFERER: Final = "only the person who offered the work or a controller may cancel it"
 MSG_BOTH_WORDS: Final = "that confirmation needs both words"
 MSG_DOER: Final = "the person who did the work may not confirm it"

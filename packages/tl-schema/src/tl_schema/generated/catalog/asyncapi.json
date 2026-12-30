@@ -206,7 +206,7 @@
           "$ref": "#/components/messages/Assignment.Accepted"
         }
       },
-      "title": "The assignee accepted the assignment."
+      "title": "The assignee, or the crew's foreman, accepted the assignment."
     },
     "Assignment.Cancelled": {
       "address": "Assignment.Cancelled",
@@ -215,7 +215,7 @@
           "$ref": "#/components/messages/Assignment.Cancelled"
         }
       },
-      "title": "An offered or accepted assignment was cancelled."
+      "title": "An offered, accepted or done assignment was cancelled."
     },
     "Assignment.Confirmed": {
       "address": "Assignment.Confirmed",
@@ -233,7 +233,7 @@
           "$ref": "#/components/messages/Assignment.Done"
         }
       },
-      "title": "The assignee marked the assignment done."
+      "title": "The assignee, or a member of the crew, marked the assignment done."
     },
     "Assignment.Offered": {
       "address": "Assignment.Offered",
@@ -9476,7 +9476,7 @@
       },
       "Assignment.Accepted": {
         "contentType": "application/json",
-        "description": "The assignee accepted the assignment. Stream type `assign.Assignment`.",
+        "description": "The assignee, or the crew's foreman, accepted the assignment. Stream type `assign.Assignment`.",
         "examples": [
           {
             "headers": {
@@ -9539,7 +9539,7 @@
                   "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
                   "properties": {
                     "accepted_by": {
-                      "description": "The account id of the assignee.",
+                      "description": "The account id of who accepted.",
                       "type": "string"
                     },
                     "at": {
@@ -9738,12 +9738,12 @@
           "title": "CloudEvent",
           "type": "object"
         },
-        "summary": "The assignee accepted the assignment.",
-        "title": "The assignee accepted the assignment."
+        "summary": "The assignee, or the crew's foreman, accepted the assignment.",
+        "title": "The assignee, or the crew's foreman, accepted the assignment."
       },
       "Assignment.Cancelled": {
         "contentType": "application/json",
-        "description": "An offered or accepted assignment was cancelled. Stream type `assign.Assignment`.",
+        "description": "An offered, accepted or done assignment was cancelled. Stream type `assign.Assignment`.",
         "examples": [
           {
             "headers": {
@@ -10012,8 +10012,8 @@
           "title": "CloudEvent",
           "type": "object"
         },
-        "summary": "An offered or accepted assignment was cancelled.",
-        "title": "An offered or accepted assignment was cancelled."
+        "summary": "An offered, accepted or done assignment was cancelled.",
+        "title": "An offered, accepted or done assignment was cancelled."
       },
       "Assignment.Confirmed": {
         "contentType": "application/json",
@@ -10294,7 +10294,7 @@
       },
       "Assignment.Done": {
         "contentType": "application/json",
-        "description": "The assignee marked the assignment done. Stream type `assign.Assignment`.",
+        "description": "The assignee, or a member of the crew, marked the assignment done. Stream type `assign.Assignment`.",
         "examples": [
           {
             "headers": {
@@ -10362,7 +10362,7 @@
                       "type": "string"
                     },
                     "done_by": {
-                      "description": "The account id of the assignee.",
+                      "description": "The account id of who reported it done.",
                       "type": "string"
                     },
                     "feed_policy": {
@@ -10556,8 +10556,8 @@
           "title": "CloudEvent",
           "type": "object"
         },
-        "summary": "The assignee marked the assignment done.",
-        "title": "The assignee marked the assignment done."
+        "summary": "The assignee, or a member of the crew, marked the assignment done.",
+        "title": "The assignee, or a member of the crew, marked the assignment done."
       },
       "Assignment.Offered": {
         "contentType": "application/json",
@@ -10644,13 +10644,14 @@
                   "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
                   "properties": {
                     "assignee_id": {
-                      "description": "The account id of the assignee.",
+                      "description": "The account id of the assignee, or the record id of the crew.",
                       "type": "string"
                     },
                     "assignee_kind": {
-                      "description": "`person` in RT-1.",
+                      "description": "`person` or `crew`.",
                       "enum": [
-                        "person"
+                        "person",
+                        "crew"
                       ],
                       "title": "AssigneeKind",
                       "type": "string"
@@ -111902,7 +111903,7 @@
           "$ref": "#/channels/Assignment.Accepted/messages/Assignment.Accepted"
         }
       ],
-      "summary": "The assignee accepted the assignment."
+      "summary": "The assignee, or the crew's foreman, accepted the assignment."
     },
     "receiveAssignmentCancelled": {
       "action": "receive",
@@ -111914,7 +111915,7 @@
           "$ref": "#/channels/Assignment.Cancelled/messages/Assignment.Cancelled"
         }
       ],
-      "summary": "An offered or accepted assignment was cancelled."
+      "summary": "An offered, accepted or done assignment was cancelled."
     },
     "receiveAssignmentConfirmed": {
       "action": "receive",
@@ -111938,7 +111939,7 @@
           "$ref": "#/channels/Assignment.Done/messages/Assignment.Done"
         }
       ],
-      "summary": "The assignee marked the assignment done."
+      "summary": "The assignee, or a member of the crew, marked the assignment done."
     },
     "receiveAssignmentOffered": {
       "action": "receive",

@@ -4304,6 +4304,16 @@
             "title": "Assignee Id",
             "type": "string"
           },
+          "assignee_kind": {
+            "default": "person",
+            "title": "Assignee Kind",
+            "type": "string"
+          },
+          "assignee_name": {
+            "default": "",
+            "title": "Assignee Name",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -29717,6 +29727,15 @@
             "maxLength": 40,
             "minLength": 1,
             "title": "Assignee Id",
+            "type": "string"
+          },
+          "assignee_kind": {
+            "default": "person",
+            "enum": [
+              "person",
+              "crew"
+            ],
+            "title": "Assignee Kind",
             "type": "string"
           },
           "causation_id": {
@@ -67112,7 +67131,7 @@
     },
     "/commands/AcceptAssignment": {
       "post": {
-        "description": "The assignee accepts an offered assignment.",
+        "description": "The assignee, or the foreman of an assigned crew, accepts an offered assignment.",
         "operationId": "command_AcceptAssignment",
         "parameters": [
           {
@@ -71737,7 +71756,7 @@
     },
     "/commands/CancelAssignment": {
       "post": {
-        "description": "The person who offered it, or a controller, cancels an offered or accepted assignment.",
+        "description": "The person who offered it, or a controller, cancels an offered, accepted or done one.",
         "operationId": "command_CancelAssignment",
         "parameters": [
           {
@@ -85487,7 +85506,7 @@
     },
     "/commands/MarkAssignmentDone": {
       "post": {
-        "description": "The assignee says the work is done; each step line needs a fact recorded under it.",
+        "description": "The assignee, or a member of an assigned crew, says the work is done; each step line needs a\nfact of its current attempt recorded under it.",
         "operationId": "command_MarkAssignmentDone",
         "parameters": [
           {
@@ -86112,7 +86131,7 @@
     },
     "/commands/OfferAssignment": {
       "post": {
-        "description": "Offer lines of work to a person for a window of days. ``assignee_id`` is the person's actor\n(``user:<name>``); the step lines of one offer belong to one traveler.",
+        "description": "Offer lines of work to a person or a crew for a window of days. ``assignee_id`` is the\nperson's actor (``user:<name>``), or the crew's record id when ``assignee_kind`` is ``crew``;\nthe step lines of one offer belong to one traveler.",
         "operationId": "command_OfferAssignment",
         "parameters": [
           {
