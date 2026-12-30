@@ -118,25 +118,27 @@ def _capped(names: Sequence[str], joint: str) -> str:
 def _certificate(
     conn: Connection, scope: str, system: str, open_a: holds.Check | None
 ) -> KitSection:
-    """Per signed step of the live traveler the reader reads."""
+    """Per signed step of the live traveler the reader reads. A signature counts only while the step
+    stands on it: an earlier attempt's is superseded (ADR-0090 d5) and is not shown."""
     traveler = live_step_states(conn, [system]).get(system)
     rows: list[tuple[str, str, str]] = []
     if traveler is not None:
         newest = _signatures(conn, traveler.traveler_id)
+        stands = {s.key: s.attempt for s in traveler.steps if s.state in (CONFIRMED, WAIVED)}
         recorded = facts_of(conn, traveler.traveler_id)
         open_now = NO_NUMBER if open_a is None else _count(open_a)
         for key in holds.signed_steps(traveler):
             step = None if traveler.route is None else step_def(traveler.route, key)
             by, label, signer, on, changed = "", "Signed by", "", "", ""
-            if key in newest:
-                event, body = newest[key]
+            event, body = newest.get(key, (None, {}))
+            if event is not None and stands.get(key) == int(body["attempt"]):
                 facts = attempt_facts(recorded, key, int(body["attempt"]))
                 by = ", ".join(
-                    name_of(conn, a) for a in dict.fromkeys(f.recorded_by for f in facts)
+                    plain(name_of(conn, a)) for a in dict.fromkeys(f.recorded_by for f in facts)
                 )
                 waived = event.event_type == STEP_WAIVED
                 label = "Waived by" if waived else label
-                signer = name_of(conn, str(body["waived_by" if waived else "confirmed_by"]))
+                signer = plain(name_of(conn, str(body["waived_by" if waived else "confirmed_by"])))
                 at = datetime.fromisoformat(str(event.recorded_at))
                 on = sitetime.site_day(conn, scope, at).isoformat()
                 changed = _changed(conn, system, int(event.seq))

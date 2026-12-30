@@ -141,6 +141,10 @@ class Plant:
 
 @pytest.fixture
 def plant(world: CompletionsWorld) -> Plant:
+    return planted(world)
+
+
+def planted(world: CompletionsWorld) -> Plant:
     world.editions()
     world.grant("con", "quality", "superuser")
     world.grant("con2", "quality", "superuser")
