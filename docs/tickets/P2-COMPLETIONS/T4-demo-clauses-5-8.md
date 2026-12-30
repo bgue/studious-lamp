@@ -1,6 +1,6 @@
 # P2-COMPLETIONS-T4 — demo script and driver, clauses 5 to 8
 
-Status: ready after S4b merges and the orchestrator has confirmed the lines marked [S4b]
+Status: ready
 Tier: implementer | kind: ticket | review: full
 Labels: tests
 Depends on: S4a, S5, T2 merged; S4b merged. Branch: `p2/register-comp-t4`
@@ -121,3 +121,5 @@ None: the demo is the test.
 ## Blocked
 
 ## Decision
+Orchestrator, 2026-12-30: the lines marked [S4b] are confirmed against `sections.py` at `ee7b1eed8`. A table with no row is
+left out of `sections`. Work starts on the S4b branch while it is in review; the merge waits for S4b.
