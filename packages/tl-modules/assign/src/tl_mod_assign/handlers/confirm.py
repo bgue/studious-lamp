@@ -2,7 +2,7 @@
 
 The actor holds ``assign.confirm`` (the command's word) and ``route.step.confirm`` (checked here,
 the fixed text names no word): neither implies the other. The actor is not in the refused set
-(``crew_set.refused_set``) and not a doer of any line. Each step line goes through the checks of
+(``crew_set.refused_chain``) and not a doer of any line. Each step line goes through the checks of
 ``ConfirmStep`` (``tl_mod_route.handlers.confirm.check_step``); every line is checked before
 anything is written, and a refusal anywhere rolls the whole unit back.
 ``Step.Confirmed`` is written per line and
@@ -70,7 +70,7 @@ def handle_confirm_assignment(uow: UnitOfWork, cmd: ConfirmAssignment) -> Comman
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
     if item.state != DONE:
         raise AssignStateError(MSG_STATE)
-    if cmd.actor in crew_set.refused_set(conn, item.id):
+    if cmd.actor in crew_set.refused_chain(conn, item.id):
         raise ForbiddenError(MSG_DOER)
     wanted = {(line.traveler_id, line.step_key) for line in item.step_lines}
     given = {(s.traveler_id, s.step_key): s for s in cmd.seen}

@@ -137,6 +137,13 @@ def test_an_offered_a_cancelled_and_a_done_assignment_show_nothing(setup: Setup)
     assert second != traveler
 
 
+def test_work_on_the_way_and_on_site_still_shows_its_form(setup: Setup) -> None:
+    _, assignment = setup.assigned()
+    for command in ("MarkOnTheWay", "MarkOnSite"):
+        setup.world.call("rob", command, assignment_id=assignment)
+        assert len(setup.rows("rob")) == 1
+
+
 def test_a_step_without_evidence_shows_nothing(setup: Setup) -> None:
     setup.assigned(step="formwork")
     assert setup.rows("rob") == []

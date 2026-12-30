@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS cur_assign_assignment (
   counter_end TEXT COLLATE "C",
   counter_shift TEXT COLLATE "C",
   counter_reason TEXT COLLATE "C",
+  on_the_way_at TEXT COLLATE "C",
+  on_site_at TEXT COLLATE "C",
+  missed_reason TEXT COLLATE "C",
+  reassigned_from TEXT COLLATE "C",
   last_seq BIGINT NOT NULL
 );
 

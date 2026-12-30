@@ -3,9 +3,10 @@
 ``Record.Created`` makes the envelope row (``RecordProjector``); ``Assignment.Offered`` follows in
 the same append and makes this module's row plus one ``cur_assign_assignment_line`` row for each
 line of the offer (line numbers from 1, in order). The workflow state is the envelope ``status``.
-``Accepted``, ``Done`` and ``Confirmed`` store who and when; ``Cancelled`` and ``Declined`` store
-the reason. ``Countered`` stores the proposed window; ``CounterAnswered`` clears it and, when
-accepted, makes it the window and stamps the accept.
+``Accepted``, ``Done`` and ``Confirmed`` store who and when, ``OnTheWay`` and ``OnSite`` when;
+``Cancelled``, ``Declined`` and ``Missed`` store the reason. ``Countered`` stores the proposed
+window; ``CounterAnswered`` clears it and, when accepted, makes it the window and stamps the
+accept.
 """
 
 from __future__ import annotations
@@ -26,7 +27,10 @@ from tl_mod_assign.names import (
     ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
     ASSIGNMENT_EVENTS,
+    ASSIGNMENT_MISSED,
     ASSIGNMENT_OFFERED,
+    ASSIGNMENT_ON_SITE,
+    ASSIGNMENT_ON_THE_WAY,
     ASSIGNMENT_TABLE,
     ASSIGNMENT_VIEW,
     LINE_TABLE,
@@ -39,9 +43,10 @@ _TOUCH_SQL = text(
 )
 _INSERT = text(
     f"INSERT INTO {ASSIGNMENT_TABLE} (id, scope, traveler_id, assignee_kind, assignee_id, "
-    "window_start, window_end, shift, place, location_ref, offered_by, last_seq) VALUES (:id, "
+    "window_start, window_end, shift, place, location_ref, offered_by, reassigned_from, "
+    "last_seq) VALUES (:id, "
     ":scope, :traveler_id, :assignee_kind, :assignee_id, :window_start, :window_end, :shift, "
-    ":place, :location_ref, :offered_by, :last_seq)"
+    ":place, :location_ref, :offered_by, :reassigned_from, :last_seq)"
 )
 _INSERT_LINE = text(
     f"INSERT INTO {LINE_TABLE} (assignment_id, line_no, kind, traveler_id, step_key, text, qty, "
@@ -51,6 +56,15 @@ _ACCEPT = text(
     f"UPDATE {ASSIGNMENT_TABLE} SET accepted_at = :at, last_seq = :last_seq WHERE id = :id"
 )
 _DONE = text(f"UPDATE {ASSIGNMENT_TABLE} SET done_at = :at, last_seq = :last_seq WHERE id = :id")
+_ON_THE_WAY = text(
+    f"UPDATE {ASSIGNMENT_TABLE} SET on_the_way_at = :at, last_seq = :last_seq WHERE id = :id"
+)
+_ON_SITE = text(
+    f"UPDATE {ASSIGNMENT_TABLE} SET on_site_at = :at, last_seq = :last_seq WHERE id = :id"
+)
+_MISSED = text(
+    f"UPDATE {ASSIGNMENT_TABLE} SET missed_reason = :reason, last_seq = :last_seq WHERE id = :id"
+)
 _CONFIRM = text(
     f"UPDATE {ASSIGNMENT_TABLE} SET confirmed_by = :by, confirmed_at = :at, "
     "last_seq = :last_seq WHERE id = :id"
@@ -126,6 +140,12 @@ class AssignmentProjector:
             self._offered(conn, event, payload)
         elif kind == ASSIGNMENT_ACCEPTED:
             done = conn.execute(_ACCEPT, {**base, "at": stamp}).rowcount
+        elif kind == ASSIGNMENT_ON_THE_WAY:
+            done = conn.execute(_ON_THE_WAY, {**base, "at": stamp}).rowcount
+        elif kind == ASSIGNMENT_ON_SITE:
+            done = conn.execute(_ON_SITE, {**base, "at": stamp}).rowcount
+        elif kind == ASSIGNMENT_MISSED:
+            done = conn.execute(_MISSED, {**base, "reason": payload["reason"]}).rowcount
         elif kind == ASSIGNMENT_DONE:
             done = conn.execute(_DONE, {**base, "at": stamp}).rowcount
         elif kind == ASSIGNMENT_CONFIRMED:
@@ -177,6 +197,7 @@ class AssignmentProjector:
                 "place": payload.get("place"),
                 "location_ref": payload.get("location_ref"),
                 "offered_by": payload["offered_by"],
+                "reassigned_from": payload.get("reassigned_from"),
                 "last_seq": event.seq,
             },
         )

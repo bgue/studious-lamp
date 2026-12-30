@@ -179,6 +179,14 @@ def assignment_lines(found: views.AssignmentDetail) -> list[str]:
         if found.counter_shift:
             head.append(f"counter shift  {cell(found.counter_shift, 120)}")
         head.append(f"counter reason  {cell(found.counter_reason, 300)}")
+    if found.reassigned_from_key:
+        head.append(f"reassigned from  {found.reassigned_from_key}")
+    if found.on_the_way_at:
+        head.append(f"on the way  {cell(found.on_the_way_at)}")
+    if found.on_site_at:
+        head.append(f"on site  {cell(found.on_site_at)}")
+    if found.missed_reason:
+        head.append(f"missed  {cell(found.missed_reason, 300)}")
     return head + line_lines(found.lines)
 
 

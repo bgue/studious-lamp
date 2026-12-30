@@ -60,6 +60,13 @@
                 "null"
               ]
             },
+            "reassigned_from": {
+              "description": "The assignment this one replaces, or absent.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "record_id": {
               "description": "The assignment.",
               "type": "string"

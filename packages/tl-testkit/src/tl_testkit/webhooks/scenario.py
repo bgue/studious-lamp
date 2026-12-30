@@ -452,6 +452,11 @@ MODULE_STREAMS = (
         "Assignment.Offered",
         ("Assignment.Countered", "Assignment.CounterAnswered"),
     ),
+    (
+        "assign.Assignment",
+        "Assignment.Offered",
+        ("Assignment.OnTheWay", "Assignment.OnSite", "Assignment.Missed"),
+    ),
     # forms (P2-FORMS): templates, submissions, intake codes and intake items
     (
         "forms.Template",

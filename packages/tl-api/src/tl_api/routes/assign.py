@@ -48,7 +48,18 @@ ACCESS_MODULE: Final = "assign"
 #: One text for a missing and a hidden assignment: the key is not echoed.
 MSG_NOT_FOUND: Final = "no assignment"
 
-State = Literal["Offered", "Countered", "Declined", "Accepted", "Done", "Confirmed", "Cancelled"]
+State = Literal[
+    "Offered",
+    "Countered",
+    "Declined",
+    "Accepted",
+    "On the way",
+    "On site",
+    "Missed",
+    "Done",
+    "Confirmed",
+    "Cancelled",
+]
 Limit = Annotated[
     int, Query(ge=1, le=assign_views.MAX_LIMIT, description="At most this many rows.")
 ]

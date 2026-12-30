@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS cur_assign_assignment (
   counter_end TEXT,
   counter_shift TEXT,
   counter_reason TEXT,
+  on_the_way_at TEXT,
+  on_site_at TEXT,
+  missed_reason TEXT,
+  reassigned_from TEXT,
   last_seq INTEGER NOT NULL
 );
 

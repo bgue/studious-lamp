@@ -24,6 +24,7 @@ from tl_mod_assign.names import (
     ASSIGNMENT_COUNTERED,
     ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
+    ASSIGNMENT_MISSED,
     ASSIGNMENT_OFFERED,
     CREW_DISBANDED_EVENT,
     CREW_FOREMAN_SET,
@@ -48,6 +49,7 @@ _ACTOR_FIELDS: Final = {
     ASSIGNMENT_DONE: "done_by",
     ASSIGNMENT_CANCELLED: "cancelled_by",
     ASSIGNMENT_DECLINED: "declined_by",
+    ASSIGNMENT_MISSED: "missed_by",
 }
 
 
@@ -152,7 +154,7 @@ def refused_set(
     prove it done. A person assignee: that person. A crew: everyone who was a member or the
     foreman on any site day from the earliest of the window's start, the day it was accepted and
     the days its recorded work was done, to the later of the window's end and the day it was
-    reported done or cancelled (today while neither), and whoever accepted it or reported it
+    reported done, missed or cancelled (today while none), and whoever accepted it or reported it
     done. An accepted counter adds its window to the offered one (who left before the new days
     may have worked on the old ones), the day it was answered is the day it was accepted, and
     who countered counts as who accepted. A day it was declined ends the window like a day it
@@ -204,11 +206,36 @@ def refused_set(
     accepted = days.get(ASSIGNMENT_ACCEPTED)
     starts = [str(offered["window_start"]), *_work_days(conn, assignment_id, scope, offered)]
     first = min([*starts, accepted] if accepted else starts)
-    closing = (ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED, ASSIGNMENT_DECLINED)
+    closing = (ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED, ASSIGNMENT_DECLINED, ASSIGNMENT_MISSED)
     ends = [days[k] for k in closing if k in days]
     last = max(str(offered["window_end"]), max(ends) if ends else today(conn, scope))
     took = {acted[k] for k in (ASSIGNMENT_ACCEPTED, ASSIGNMENT_DONE) if k in acted}
     return known[assignee].anyone_within(first, last) | took
+
+
+def _reassigned_from(conn: Connection, assignment_id: str) -> str | None:
+    """The assignment its offer says it replaces."""
+    for kind, _, payload in _events(conn, assignment_id):
+        if kind == ASSIGNMENT_OFFERED:
+            found = payload.get("reassigned_from")
+            return None if found is None else str(found)
+    return None
+
+
+def refused_chain(
+    conn: Connection, assignment_id: str, *, crews: dict[str, CrewSpans] | None = None
+) -> frozenset[str]:
+    """``refused_set`` of the assignment and of each one it replaced, so the old assignee is barred
+    from its work as the new one is."""
+    known = {} if crews is None else crews
+    barred: frozenset[str] = frozenset()
+    seen: set[str] = set()
+    link: str | None = assignment_id
+    while link is not None and link not in seen:  # an offer names an earlier one; no loop anyway
+        seen.add(link)
+        barred |= refused_set(conn, link, crews=known)
+        link = _reassigned_from(conn, link)
+    return barred
 
 
 __all__ = [
@@ -216,6 +243,7 @@ __all__ = [
     "Span",
     "foreman_on",
     "members_on",
+    "refused_chain",
     "refused_set",
     "spans_of",
     "today",
