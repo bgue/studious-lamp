@@ -8,8 +8,8 @@ S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
 T1 t mrg l 73196124e ITR routes and sheets
 S3 p mrg f 7ad10cb9b membership and ITRs
 S4a p disp f - holds and open category A; after S3
-S4b p stg f - tables, offers, evidence list; after S4a
-S5 p disp f - two agent proposal tools; after S3
+S4b p disp f - tables, offers, evidence list; after S4a
+S5 p mrg f 69deb20f3 two agent proposal tools
 T2 t mrg f 0ee9d4680 demo clauses 1-4
 T4 t todo f - demo clauses 5-8; after S4b, S5, T2
 T3 t todo l - docs, AGENTS row, DEFERRED rows; last

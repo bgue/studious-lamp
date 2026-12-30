@@ -152,6 +152,7 @@ TOOLS = (
     | {"propose_form_submission"}  # V3-F2: form submission proposal
     | {"propose_inspection"}  # P2-INSP-T07: planning proposal
     | {"propose_issue"}  # P2-QUAL-Q3a: the issue proposal
+    | {"propose_system", "propose_members"}  # P2-COMPLETIONS-S5
     | {"post_feed", "post_thread_message", "propose_dispatch"}
 )
 

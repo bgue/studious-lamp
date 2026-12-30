@@ -293,6 +293,7 @@ _REF = re.compile(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*:[A-Za-z][A-Za-z0-9_]*"
 IN_TREE_SURFACES = frozenset(
     {
         "awp",
+        "completions",
         "correspondence",
         "cost",
         "documents",
