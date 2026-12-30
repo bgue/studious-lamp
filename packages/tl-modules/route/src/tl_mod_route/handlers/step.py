@@ -251,14 +251,18 @@ def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) ->
 
 
 def _check_cited(uow: UnitOfWork, cmd: RecordStep) -> None:
-    """A cited assignment the actor cannot read is one that was never made; the step guards say
-    whether a readable one gives the actor this step. They are asked without one too."""
+    """The step guards say whether a cited assignment gives the actor this step; they are asked
+    without one too. One the actor cannot read, or that no module could have made, is refused as
+    one that was never made. The guards are asked first: a broken one answers both alike."""
     cited: list[StepAsk] = []
     if cmd.assignment_id is not None:
-        if confidentiality.is_hidden(uow.conn(), cmd.assignment_id):
-            raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
         cited.append(StepAsk(cmd.scope, cmd.traveler_id, cmd.step_key, cmd.assignment_id))
     step_guards.ask(uow.conn(), cmd.actor, step_guards.RECORD, cited)
+    if cmd.assignment_id is not None and (
+        not step_guards.has_assignments()
+        or confidentiality.is_hidden(uow.conn(), cmd.assignment_id)
+    ):
+        raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
 
 
 def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:

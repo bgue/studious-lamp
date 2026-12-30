@@ -5,6 +5,7 @@ The entry points of the group are replaced, so the loader itself is what runs.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
@@ -12,7 +13,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import Connection, text
-from tl_adapters.db import open_uow
+from tl_adapters.db import make_uow_factory, open_uow
 from tl_core.auth.errors import ForbiddenError
 from tl_core.modules import load_modules, use_modules
 from tl_mod_assign.testing import RtWorld
@@ -22,6 +23,7 @@ from tl_mod_route.step_guards import StepAsk, StepRefusal
 
 UNCHECKED = "the assignment rules could not be checked; nothing was changed"
 ITEM = StepAsk("project:P1", "traveler", "formwork", None)
+NEVER_MADE = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
 
 
 @dataclass
@@ -76,6 +78,26 @@ def _writing(
     return {}
 
 
+def _writable(conn: Connection) -> None:
+    off = "SET LOCAL transaction_read_only = off" if _pg(conn) else "PRAGMA query_only=OFF"
+    conn.exec_driver_sql(off)
+
+
+def _pg(conn: Connection) -> bool:
+    return conn.dialect.name == "postgresql"
+
+
+def _unlocking(conn: Connection, *_: Any) -> Mapping[Any, Any]:
+    _writable(conn)
+    conn.execute(text("UPDATE cur_core_record SET status = 'Gone'"))
+    return {}
+
+
+def _committing(conn: Connection, *_: Any) -> Mapping[Any, Any]:
+    conn.exec_driver_sql("COMMIT")
+    return {}
+
+
 def _returns(value: Any) -> Any:
     def guard(*_: Any) -> Any:
         return value
@@ -90,6 +112,7 @@ BROKEN: dict[str, dict[str, Any]] = {
     "another guard does not load": {"assign": _silent, "other": ImportError("gone")},
     "raising": {"assign": _raising},
     "writing": {"assign": _writing},
+    "ending the transaction": {"assign": _committing},
     "returns nothing": {"assign": _returns(None)},
     "returns a list": {"assign": _returns([])},
     "refuses what was not asked": {"assign": _returns({ITEM: StepRefusal("state", "no")})},
@@ -157,6 +180,65 @@ def test_the_group_is_loaded_once(world: RtWorld, install: Install) -> None:
         sg.ask(uow.conn(), "user:rob", sg.WAIVE, [ITEM])
         sg.ask(uow.conn(), "user:rob", sg.WAIVE, [ITEM])
     assert calls == ["throughline.route.step_guards"]
+
+
+def test_a_guard_that_unlocks_the_connection_changes_nothing(
+    world: RtWorld, install: Install
+) -> None:
+    traveler = world.traveler()
+    install(assign=_unlocking)
+    with contextlib.suppress(e.RouteStateError):  # Postgres refuses the unlocking itself
+        world.step("rob", traveler, "formwork")
+    assert world.rows("SELECT id FROM cur_core_record WHERE status = 'Gone'") == []
+
+
+def test_after_a_guard_that_commits_the_same_pool_still_writes(
+    world: RtWorld, install: Install
+) -> None:
+    def commits(conn: Connection, *_: Any) -> Mapping[Any, Any]:
+        conn.commit()
+        return {}
+
+    install(assign=commits)
+    factory = make_uow_factory(world.db)
+    try:
+        for _ in range(2):
+            with contextlib.suppress(Exception), factory() as uow:
+                sg.ask(uow.conn(), "user:rob", sg.CONFIRM, [ITEM])
+        with factory() as uow:
+            uow.conn().execute(text("UPDATE cur_core_record SET title = title"))
+    finally:
+        factory.dispose()
+
+
+def test_with_a_broken_guard_a_hidden_assignment_answers_as_a_missing_one(
+    world: RtWorld, install: Install
+) -> None:
+    traveler, hidden = world.traveler(), world.hidden_record()
+    install(assign=_raising)
+    for cited in (hidden, NEVER_MADE):
+        with pytest.raises(e.RouteStateError) as caught:
+            world.step("rob", traveler, "formwork", assignment_id=cited)
+        assert str(caught.value) == UNCHECKED
+
+
+def test_a_silent_guard_does_not_open_a_hidden_assignment(world: RtWorld, install: Install) -> None:
+    traveler, hidden = world.traveler(), world.hidden_record()
+    install(assign=_silent)
+    with pytest.raises(e.RouteRuleError) as caught:
+        world.step("rob", traveler, "formwork", assignment_id=hidden)
+    assert str(caught.value) == e.MSG_ASSIGNMENT_MISMATCH
+
+
+def test_without_the_assign_module_no_assignment_can_be_cited(
+    world: RtWorld, install: Install
+) -> None:
+    traveler = world.traveler()
+    install()
+    with use_modules([spec for spec in load_modules() if spec.name != "assign"]):
+        with pytest.raises(e.RouteRuleError) as caught:
+            world.step("rob", traveler, "formwork", assignment_id=NEVER_MADE)
+    assert str(caught.value) == e.MSG_ASSIGNMENT_MISMATCH
 
 
 def test_without_the_assign_module_its_guard_is_neither_needed_nor_run(

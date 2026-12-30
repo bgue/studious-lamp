@@ -171,8 +171,10 @@ def read_only(conn: Connection) -> Generator[None]:
     """A block of the open transaction of ``conn`` in which every write raises.
 
     For code that may only read, inside a write unit of work or a read one. The outer transaction
-    stays usable, after a refused write too. SQLite: ``query_only``, put back to what it was.
-    Postgres: a savepoint made read-only, then rolled back.
+    stays usable, after a refused write too. A savepoint, made read-only, then rolled back: what a
+    block wrote after it turned the setting off is undone, and one that ended the transaction makes
+    the way out raise. SQLite: ``query_only``, put back first and on the driver's connection, so a
+    pooled connection is never left read-only.
     """
     if conn.dialect.name == "postgresql":
         conn.exec_driver_sql("SAVEPOINT tl_read_only")
@@ -183,12 +185,16 @@ def read_only(conn: Connection) -> Generator[None]:
             conn.exec_driver_sql("ROLLBACK TO SAVEPOINT tl_read_only")
             conn.exec_driver_sql("RELEASE SAVEPOINT tl_read_only")
     else:
-        former = int(conn.exec_driver_sql("PRAGMA query_only").scalar_one())
-        conn.exec_driver_sql("PRAGMA query_only=ON")
+        raw: Any = conn.connection.driver_connection
+        former = int(raw.execute("PRAGMA query_only").fetchone()[0])
+        raw.execute("SAVEPOINT tl_read_only")
         try:
+            raw.execute("PRAGMA query_only=ON")
             yield
         finally:
-            conn.exec_driver_sql(f"PRAGMA query_only={former}")
+            raw.execute(f"PRAGMA query_only={former}")
+            raw.execute("ROLLBACK TO SAVEPOINT tl_read_only")
+            raw.execute("RELEASE SAVEPOINT tl_read_only")
 
 
 def make_ledger(

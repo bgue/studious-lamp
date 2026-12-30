@@ -72,6 +72,11 @@ def _group() -> tuple[tuple[str, StepGuard], ...]:
     return _loaded
 
 
+def has_assignments() -> bool:
+    """Whether the module that makes assignments is in use."""
+    return any(spec.name == _REQUIRED for spec in load_modules())
+
+
 def _refusals(
     conn: Connection, actor: str, phase: str, items: tuple[StepAsk, ...]
 ) -> dict[StepAsk, StepRefusal]:

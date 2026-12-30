@@ -11,7 +11,7 @@ from tl_mod_assign import errors as ae
 from tl_mod_assign.step_guard import guard
 from tl_mod_assign.testing import RtWorld
 from tl_mod_route import errors as e
-from tl_mod_route.step_guards import RECORD, StepAsk
+from tl_mod_route.step_guards import CONFIRM, RECORD, StepAsk
 
 CONFIRM_THE_ASSIGNMENT = "this step is on an assignment; confirm the assignment"
 ASSIGNEE = "the person a step was assigned to may not confirm it"
@@ -78,6 +78,16 @@ def test_a_step_on_an_open_assignment_is_confirmed_with_the_assignment(world: Rt
     _refused(world, traveler, e.RouteStateError, CONFIRM_THE_ASSIGNMENT, "con")  # Done
     world.call("con", "ConfirmAssignment", assignment_id=assignment, seen=_seen(world, traveler))
     assert world.step_state(traveler, "formwork") == "confirmed"
+
+
+def test_only_the_assignment_being_confirmed_is_passed_over(world: RtWorld) -> None:
+    traveler = world.traveler()
+    own = _offer(world, traveler)
+    with open_uow(world.db, readonly=True) as uow:
+        for confirming, stopped in ((own, False), ("another", True), (None, True)):
+            item = StepAsk("project:P1", traveler, "formwork", confirming)
+            found = guard(uow.conn(), "user:con", CONFIRM, [item])
+            assert [r.text for r in found.values()] == [CONFIRM_THE_ASSIGNMENT] * stopped
 
 
 def test_after_a_cancel_an_outsider_confirms_the_step(world: RtWorld) -> None:
