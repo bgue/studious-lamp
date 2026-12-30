@@ -5,8 +5,8 @@ U5 p mrg f 8398d728a web records with form and photo
 S1 p mrg f f551c5657 step guards
 S2 p mrg f d88340533 crew record
 S3 p mrg f 68a4cfd10 crew as assignee, with P2-REGISTER wavefix
-T1 t todo f - demo 1-3, implementer
-T7 t todo f - crew my forms, implementer
+T1 t disp f - demo 1-3, implementer
+T7 t mrg f 56ab2ffaf crew my forms
 S4 p gr f 8821065aa decline, counter; review answered, gates running
 S9 p mrg f 996dd7015 7-day window with own photo
 S5 p todo f - way, site, missed; after S4, T7

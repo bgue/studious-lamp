@@ -95,6 +95,8 @@ FEED_NONE: Final = "none"
 
 # --- tables and states of other modules this module only reads (no import of them) -------------
 ASSIGNMENT_TABLE: Final = "cur_assign_assignment"
+#: The members of a crew: each span's first day, and its last day (NULL while open).
+CREW_MEMBER_TABLE: Final = "cur_assign_crew_member"
 ASSIGNMENT_LINE_TABLE: Final = "cur_assign_assignment_line"
 INSPECTION_TABLE: Final = "cur_quality_inspection"
 SCOPE_ITEM: Final = "awp.ScopeItem"
@@ -116,7 +118,8 @@ INSPECTION_CANCELLED: Final = "Cancelled"
 PASSING_RESULT: Final = "accept"
 #: States of an assignment (`tl_mod_assign.names`): those that still wait for someone, and one more.
 ASSIGNMENT_OPEN_STATES: Final = ("Offered", "Accepted", "Done")
-ASSIGNMENT_ACCEPTED_STATE: Final = "Accepted"
+#: The states of an assignment whose lines are being worked (their forms may be submitted).
+ASSIGNMENT_WORKING_STATES: Final = ("Accepted",)
 
 #: The phase of the constraint guard that holds the first step (ADR-0024).
 START_PHASE: Final = "start"
