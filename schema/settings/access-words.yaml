@@ -174,3 +174,8 @@ words:
   techreg.import: controller
   techreg.sample.select: controller
   techreg.export: controller
+  # completions: systems, subsystems and the turnover certificate (ADR-0090 decision 11)
+  completions.view: read
+  completions.system.edit: user
+  # the sign word of the turnover steps: a route step names it, no command does
+  completions.cert.sign: controller

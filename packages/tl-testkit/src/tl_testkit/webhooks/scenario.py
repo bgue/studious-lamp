@@ -515,6 +515,8 @@ MODULE_STREAMS = (
             "Instrument.Retired",
         ),
     ),
+    # completions (P2-COMPLETIONS S2): a system. Last, so no earlier stream id moves
+    ("completions.System", "System.Created", ()),
 )
 
 

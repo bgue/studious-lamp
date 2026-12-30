@@ -200,6 +200,12 @@ TECHREG = {
     "techreg.sample.select": "controller",
     "techreg.export": "controller",
 }
+#: The slice 1 words of completions (P2-COMPLETIONS S2, ADR-0090 decision 11).
+COMPLETIONS = {
+    "completions.view": "read",
+    "completions.system.edit": "user",
+    "completions.cert.sign": "controller",
+}
 CHANNEL = {
     "channel.view": "controller",
     "channel.bind": "user",
@@ -230,6 +236,7 @@ def test_the_shipped_table_loads_every_listed_word() -> None:
         + len(ASSIGN)
         + len(CHANNEL)
         + len(TECHREG)
+        + len(COMPLETIONS)
     )
     assert len(words) == expected
     assert words["correspondence.view"] == "read"
@@ -258,6 +265,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **ASSIGN,
         **CHANNEL,
         **TECHREG,
+        **COMPLETIONS,
     }.items():
         assert words.get(word) == table, word
 

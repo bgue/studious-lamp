@@ -378,9 +378,11 @@ def test_the_template_takes_no_connection_and_keeps_none(conf: ModuleType, targe
             targets.url,
             f"SELECT datallowconn FROM pg_database WHERE datname = '{template}'",
         ) == [(False,)]
+        # an autovacuum worker may visit a closed database; it does not stop a copy
         assert _query(
             targets.url,
-            f"SELECT count(*) FROM pg_stat_activity WHERE datname = '{template}'",
+            "SELECT count(*) FROM pg_stat_activity "
+            f"WHERE datname = '{template}' AND backend_type = 'client backend'",
         ) == [(0,)]
     finally:
         for engine, connection in held:

@@ -1,0 +1,52 @@
+id: https://example.org/throughline/modules/completions/events
+name: tl_mod_completions_events
+title: The events of the completions module
+description: >-
+  The ledger events of the module (brief 18.3). Each payload names the stream's `record_id`; an
+  optional `at` is the world time of the fact (ADR-0026).
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - ../../core/events
+  - system
+default_range: string
+annotations:
+  tl:module: completions
+
+classes:
+  SystemCreatedPayload:
+    is_a: EventPayload
+    description: >-
+      A system or subsystem was created. Stream type `completions.System`.
+    annotations:
+      tl:event_type: System.Created
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The record."
+        required: true
+      kind:
+        range: SystemKind
+        description: "system or subsystem."
+        required: true
+      key:
+        description: "The client's number."
+        required: true
+      parent_id:
+        range: Ulid
+        description: "The system of a subsystem, or null."
+      title:
+        description: "The title."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"key\": \"200\", \"kind\": \"system\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"title\": \"Cooling water\"}"

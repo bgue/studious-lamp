@@ -1,0 +1,49 @@
+# The behaviour of the completions module, as data (ADR-0046, ADR-0090; the grammar is
+# docs/build-spec/module-kit.md). CreateSystem is custom: a subsystem's turnover traveler is made in
+# the same unit of work, so its handler is in handlers/create.py.
+kit: 1
+module: completions
+delegation: excluded:reserved  # no command is an agent's until someone decides otherwise
+
+records:
+  System:
+    noun: system
+    plural: systems
+    slug: systems
+    view_word: completions.view
+    agent_read: true
+    hidden: {open: "a system names no subject and is at the lowest class (ADR-0090 d9)"}
+    columns:
+      key: {label: Key}
+      title: {label: Title}
+      kind: {label: Kind}
+      parent: {label: Parent, ref_key: parent_id}
+    filters:
+      kind: choice
+      parent: choice  # a typed key: no list of systems is shown
+    lists:
+      all:
+        label: Systems
+        columns: [key, title, kind, parent]
+        drop: [title, parent]
+        order: [key]
+    detail: [kind, parent]
+
+events:
+  System.Created: {insert: System, unused: [key, title]}
+
+commands:
+  CreateSystem:
+    custom: System
+    word: completions.system.edit
+    label: Create a system
+    doc: |-
+      Create a system, or a subsystem of one with its turnover traveler.
+    inputs:
+      kind: {label: Kind, choices: [system, subsystem], required: true}
+      key: {label: Key, max: 64, required: true}
+      title: {label: Title, max: 200, required: true}
+      parent_id: {label: Parent, record: completions.System}
+    event: System.Created
+    delegation: eligible
+    propose_tool: propose_system

@@ -25,6 +25,8 @@ INTERNAL: Final = "internal"
 #: A subject whose traveler only its own command makes and voids (ADR-0051 d10), and whose step
 #: evidence names it (d7). A string only: route imports no subject module.
 ISSUE: Final = "quality.Issue"
+#: Another subject whose traveler only its own command makes and voids (ADR-0090 d10).
+SYSTEM: Final = "completions.System"
 
 TRAVELER_WORKFLOW: Final = "route.traveler"
 

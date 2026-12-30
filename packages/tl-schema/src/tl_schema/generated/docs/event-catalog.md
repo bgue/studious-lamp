@@ -338,6 +338,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Submission.Returned`](#submissionreturned) | `tl.core.Submission.Returned.v1` | A submitted form was returned to its author by a controller. |
 | [`Submission.Submitted`](#submissionsubmitted) | `tl.core.Submission.Submitted.v1` | A submission was submitted. |
 | [`Submission.Voided`](#submissionvoided) | `tl.core.Submission.Voided.v1` | A submitted, accepted or returned form was voided by a controller. |
+| [`System.Created`](#systemcreated) | `tl.core.System.Created.v1` | A system or subsystem was created. |
 | [`Tag.Defined`](#tagdefined) | `tl.core.Tag.Defined.v1` | A tag was created, with its number parsed into segments and its class. |
 | [`Tag.Reclassified`](#tagreclassified) | `tl.core.Tag.Reclassified.v1` | A tag moved to another class; the new class may bind other property sets. |
 | [`Tag.Superseded`](#tagsuperseded) | `tl.core.Tag.Superseded.v1` | A tag was replaced by one or more others (a rename, a split or a merge); it stays in the ledger as history. |
@@ -19348,6 +19349,62 @@ A submitted, accepted or returned form was voided by a controller. Stream type `
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Submission.Voided.v1"
+}
+```
+
+## System.Created
+
+A system or subsystem was created. Stream type `completions.System`.
+
+- CloudEvents type: `tl.core.System.Created.v1`
+- Ledger payload class: `SystemCreatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `key` | string | yes | The client's number. |
+| `kind` | string | yes | system or subsystem. |
+| `parent_id` | string or null | no | The system of a subsystem, or null. |
+| `record_id` | string | yes | The record. |
+| `title` | string | yes | The title. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "key": "200",
+      "kind": "system",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "title": "Cooling water"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/System.Created/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.System.Created.v1"
 }
 ```
 

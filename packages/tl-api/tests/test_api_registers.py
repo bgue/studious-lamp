@@ -267,13 +267,14 @@ def test_an_agent_is_refused_a_register_that_is_not_open_to_it(rig: Rig) -> None
             "error": "forbidden",
             "message": "this register is not open to agents",
         }
-    assert rig.ok("bot", ROOT) == []
+    # the system register of completions says agent_read (P2-COMPLETIONS S2); no scaffold one
+    assert [r["slug"] for r in rig.ok("bot", ROOT)] == ["systems"]
     assert rig.get("bot", record_path(MISSING)).status_code == 403
 
 
 def test_an_agent_reads_a_register_that_is_open_and_still_nothing_hidden(rig: Rig) -> None:
     with scaffold_register(agent_read=True):
-        assert [r["slug"] for r in rig.ok("bot", ROOT)] == ["scaffolds"]
+        assert [r["slug"] for r in rig.ok("bot", ROOT)] == ["systems", "scaffolds"]
         assert rig.ok("bot", LIST)["total"] == 6
         assert rig.get("bot", EXPORT).status_code == 200
         assert rig.get("bot", record_path(rig.s.keys["inspected"])).status_code == 200

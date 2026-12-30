@@ -19,6 +19,7 @@ OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "awp.WBSNode": "none",
     "awp.WeeklyPlan": "none",
     "channel.Binding": "none",
+    "completions.System": "none",
     "core.Constraint": "draft_only",
     "core.Record": "full",
     "correspondence.CommercialItem": "none",

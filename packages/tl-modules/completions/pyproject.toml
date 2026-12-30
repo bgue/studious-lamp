@@ -1,0 +1,22 @@
+[project]
+name = "tl-mod-completions"
+version = "0.0.1"
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic>=2",
+  "sqlalchemy>=2",
+  "tl-core",
+  "tl-schema",
+  "tl-adapters",
+  "tl-mod-route",
+]
+
+[project.entry-points."throughline.modules"]
+completions = "tl_mod_completions.module:spec"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tl_mod_completions"]

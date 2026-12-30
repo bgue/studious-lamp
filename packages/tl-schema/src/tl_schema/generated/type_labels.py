@@ -17,6 +17,7 @@ TYPE_LABELS: Final[dict[str, str]] = {
     "awp.WBSNode": "WBS node",
     "awp.WeeklyPlan": "Weekly plan",
     "channel.Binding": "Channel binding",
+    "completions.System": "System",
     "core.Constraint": "Constraint",
     "core.Record": "Record",
     "correspondence.CommercialItem": "Commercial item",

@@ -558,7 +558,7 @@ def test_the_void_of_its_traveler_voids_the_issue(
     """No command voids an issue's traveler yet (that guard is lifted here); the projector is
     ready for the one that will."""
     issue = raise_issue(world)
-    monkeypatch.setattr(acts, "ISSUE", "")
+    monkeypatch.setattr(acts, "OWNED_TRAVELER", {})
     world.call("con", "VoidTraveler", traveler_id=traveler_of(world, issue), reason="dup")
     made = row(world, issue)
     assert (made["issue_status"], made["stage"], made["closed_on"]) == ("Void", None, None)
