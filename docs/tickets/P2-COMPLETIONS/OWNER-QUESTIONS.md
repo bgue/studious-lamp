@@ -14,7 +14,7 @@ completion certificate of a subsystem.
 | Q33 | **Yes:** if something the lowest reader may not read holds the certificate, the page says it is blocked and shows no numbers, so a reader learns that something hidden exists; such a subsystem can then be signed by nobody. No: the hold or the message must change. Cannot happen today. |
 | Q34 | **Yes:** everyone who may view systems sees tag numbers, ITR step counts, keys of open category A items and the names of who recorded and who signed, without quality or engineering rights; no titles or texts. No: parts of the page are hidden from readers without those rights. |
 | Q39 | **Yes:** a person who waived a tag's ITR step may also sign the certificate, as long as someone else did the walkdown. A certificate step is never waived before a walkdown is recorded. No: whoever waived a member's ITR may not sign. |
-| Q40 | **Yes:** only a controller may take a punch item or deficiency out of category A, because that ends its hold on the certificate; the raiser and the assignee cannot. No: anyone who may edit the item can, as before. |
+| Q40 | **Yes:** only a controller may take a punch item or deficiency out of category A, because that ends its hold on the certificate; the raiser and the assignee cannot. A route controller can still end a deficiency's hold by waiving its steps. No: anyone who may edit the item can, as before. |
 
 ## Decide before first site use
 | # | Default, and what "no" changes |

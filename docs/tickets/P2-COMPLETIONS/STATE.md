@@ -15,7 +15,7 @@ T4 t mrg f 8a30e0a06 demo clauses 5-8
 T3 t mrg l 5b69869c6 docs from provided texts
 W4 - done f a9dfb2ebb wave security review: 4 MD, 4 LO
 S6 p disp f - W4 F1 F2 F4 F5 F7 F8
-S7 p disp f - W4 F3 category A
+S7 p pass f efa49842d W4 F3 category A
 W4 - stg f - security review brief written
 ## DEC
 D1 2026-12-29 Slice 1 = 4 pieces, 3 tickets; kit and detail sections replace views, surfaces, MCP (README)
