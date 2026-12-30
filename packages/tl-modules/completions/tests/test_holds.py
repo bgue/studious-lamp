@@ -31,7 +31,12 @@ from tl_mod_completions._kit import AssignMembers
 from tl_mod_completions.members import travelers_of
 from tl_mod_completions.sections import system_sections
 from tl_mod_completions.testing import REPO
-from tl_mod_route.errors import MSG_LINKED, MSG_WAIVE_UNDONE, RouteStateError
+from tl_mod_route.errors import (
+    MSG_LINKED,
+    MSG_SHEET_ENDED,
+    MSG_WAIVE_UNDONE,
+    RouteStateError,
+)
 from tl_mod_route.handlers.common import facts_of
 from tl_mod_route.subject_reads import StepNow
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
@@ -593,6 +598,37 @@ def test_a_refused_walkdown_is_recorded_again_before_the_step_is_waived(plant: P
     plant.record("yes")
     plant.waive("con2", 2)
     assert plant.world.state_of(plant.mc, "Open") == "Complete"
+
+
+def test_an_issue_step_is_not_confirmed_on_the_route_with_a_voided_sheet(plant: Plant) -> None:
+    """Quality's sign says a changed form itself; the route's own confirm asks the sheet."""
+    world = plant.world
+    issue = _deficiency(plant, plant.pump)
+    template = world.scalar("SELECT id FROM cur_forms_template WHERE form_code = 'deficiency-fix'")
+    sheet = Forms(world.db).call(
+        "rob",
+        "SubmitForm",
+        template_id=str(template),
+        subject_id=issue,
+        answers=[answer("done", "tightened")],
+    )
+    world.call("rob", "RecordIssueStep", issue=issue, step="fix")
+    traveler = str(world.scalar("SELECT traveler_id FROM cur_quality_issue WHERE id = :i", i=issue))
+    Forms(world.db).call(
+        "ada", "VoidFormSubmission", submission_id=str(sheet.stream_id), reason="wrong"
+    )
+    events = world.count("events")
+    with pytest.raises(RouteStateError) as caught:
+        world.call(
+            "con",
+            "ConfirmStep",
+            traveler_id=traveler,
+            step_key="fix",
+            attempt=1,
+            seen_fact_event_ids=world.fact_ids(traveler, "fix"),
+        )
+    assert str(caught.value) == MSG_SHEET_ENDED
+    assert world.count("events") == events
 
 
 # --- what another subsystem's members are -------------------------------------------------------

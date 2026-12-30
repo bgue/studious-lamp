@@ -66,6 +66,7 @@ from tl_mod_route.names import (
     DONE,
     HELD,
     IN_PROGRESS,
+    ISSUE,
     OPEN,
     SHEET_STANDS,
     START_PHASE,
@@ -236,7 +237,9 @@ def check_step(
     sheets = attempt_facts(facts, step_key, attempt)
     if actor in sheet_authors(conn, sheets, must_read=seen is not None):
         raise ForbiddenError(MSG_DOER)
-    if seen is not None:  # after the reader check above, so it tells nothing new
+    # after the reader check above, so it tells nothing new. An issue's traveler is asked by
+    # ``handle_confirm_step``: quality's sign asks these checks first and says a changed form itself
+    if seen is not None and traveler.subject_type != ISSUE:
         require_sheet_stands(conn, sheets)
     if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)
@@ -385,6 +388,9 @@ def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:
         attempt=cmd.attempt,
         seen=cmd.seen_fact_event_ids,
     )
+    if traveler.subject_type == ISSUE:  # no assignment of one, so this is its only confirm
+        facts = facts_of(uow.conn(), traveler.id)
+        require_sheet_stands(uow.conn(), attempt_facts(facts, cmd.step_key, cmd.attempt))
     written = append(
         uow,
         cmd,
