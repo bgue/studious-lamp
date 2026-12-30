@@ -240,6 +240,19 @@ def test_many_values_share_one_budget() -> None:
     assert found(slow, "a" * 100) is False  # nothing is left behind
 
 
+@pytest.mark.parametrize(
+    ("pattern", "value"),
+    [
+        (r"^\S+ +\S+$", "Robin van-der-Something"),
+        (r"^[^@\s]+@[^@\s]+\.[^@\s]+$", "someone.somewhere@example.com"),
+        (r"^\w+ \w+ \w+$", "Alexandra Maria Example"),
+    ],
+)
+def test_a_long_list_of_ordinary_values_is_not_refused(pattern: str, value: str) -> None:
+    with one_budget():
+        assert all(found(pattern, value) for _ in range(10_000))
+
+
 # --- the doors -----------------------------------------------------------------------------------
 
 

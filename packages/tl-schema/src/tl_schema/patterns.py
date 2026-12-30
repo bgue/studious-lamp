@@ -26,10 +26,11 @@ _parser: Any = import_module("re._parser")
 _compiler: Any = import_module("re._compiler")
 
 MAX_PATTERN: Final = 200
-#: Steps ``re`` may need at worst for one value (about 50 million a second), below which it is
-#: asked first, and steps of the second matcher (about 10 million a second).
+#: Steps ``re`` may need at worst for one value (about 50 million a second); below ``RE_FIRST`` it
+#: is asked first (low, because it is charged the worst case and the second matcher only what it
+#: took); steps of the second matcher (about 10 million a second).
 RE_STEPS: Final = 4_000_000
-RE_FIRST: Final = 100_000
+RE_FIRST: Final = 5_000
 STATE_STEPS: Final = 200_000
 #: What all values checked under one ``one_budget`` may take together, in steps of ``re``: about a
 #: second. A step of the second matcher counts as five.
