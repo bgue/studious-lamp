@@ -164,9 +164,12 @@ class CounterAssignment(_OnAssignment):
 
 class AnswerCounter(_OnAssignment):
     """The person who offered it, or a controller, accepts or rejects a proposed window; nobody the
-    work was offered to may."""
+    work was offered to may. ``window_start`` and ``window_end`` name the proposal the answer is
+    about; when another one stands by then the answer is refused."""
 
     accept: bool
+    window_start: str | None = Field(default=None, pattern=DATE_PATTERN)
+    window_end: str | None = Field(default=None, pattern=DATE_PATTERN)
 
 
 class SeenLine(_Body):

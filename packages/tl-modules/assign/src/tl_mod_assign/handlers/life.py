@@ -187,8 +187,9 @@ def handle_counter_assignment(uow: UnitOfWork, cmd: CounterAssignment) -> Comman
 
 
 def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None:
-    """The offerer or a controller, and nobody the assignment bars from signing its work, on the
-    offered window or on the proposed one."""
+    """The offerer or a controller, and nobody the assignment bars from signing its work or would
+    bar once the proposal is accepted: of a crew, who is in it on any day from the earliest to the
+    latest of today, the offered window and the proposed one."""
     conn = uow.conn()
     if item.offered_by != cmd.actor and not holds_word(
         conn,
@@ -199,9 +200,11 @@ def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None
     ):
         raise ForbiddenError(MSG_NOT_DECIDER)
     barred = crew_set.refused_set(conn, item.id)
-    if item.assignee_kind == CREW_KIND and item.counter_start and item.counter_end:
-        spans = crew_set.spans_of(conn, item.assignee_id)
-        barred |= spans.anyone_within(item.counter_start, item.counter_end)
+    if item.assignee_kind == CREW_KIND:
+        day = crew_set.today(conn, cmd.scope)
+        first = min(day, item.window_start, item.counter_start or day)
+        last = max(day, item.window_end, item.counter_end or day)
+        barred |= crew_set.spans_of(conn, item.assignee_id).anyone_within(first, last)
     if cmd.actor in barred:
         raise ForbiddenError(MSG_OWN_WORK)
 
@@ -213,6 +216,9 @@ def handle_answer_counter(uow: UnitOfWork, cmd: AnswerCounter) -> CommandResult:
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
     _require_may_decide(uow, item, cmd)
     _require_state(item, COUNTERED)
+    seen = (cmd.window_start or item.counter_start, cmd.window_end or item.counter_end)
+    if seen != (item.counter_start, item.counter_end):
+        raise AssignStateError(MSG_STATE)  # another proposal than the one the answer is about
     start, end, shift = item.window_start, item.window_end, item.shift
     if cmd.accept:
         assert item.counter_start is not None and item.counter_end is not None

@@ -136,12 +136,13 @@ def refused_set(
     prove it done. A person assignee: that person. A crew: everyone who was a member or the foreman
     on any site day from the earlier of the window's start and the day it was accepted, to the
     later of the window's end and the day it was reported done or cancelled (today while neither),
-    and whoever accepted it or reported it done. An accepted counter replaces the window, the day
-    it was answered is the day it was accepted, and who countered counts as who accepted. A day it
-    was declined ends the window like a day it was cancelled; an offer declined before anyone
-    accepted it follows ``WITHDRAWN_OFFER_BARS``. The day of an act is the one its event
-    names, so no later change or lock of the project's time zone moves anybody out; an event that
-    names none is read in the zone that was in force then. ``crews`` keeps the crews already
+    and whoever accepted it or reported it done. An accepted counter adds its window to the offered
+    one (who left before the new days may have worked on the old ones), the day it was answered is
+    the day it was accepted, and who countered counts as who accepted. A day it was declined ends
+    the window like a day it was cancelled; an offer declined before anyone accepted it follows
+    ``WITHDRAWN_OFFER_BARS``. The day of an act is the one its event names, so no later change or
+    lock of the project's time zone moves anybody out; an event that names none is read in the
+    zone that was in force then. ``crews`` keeps the crews already
     folded."""
     offered: dict[str, Any] = {}
     scope = ""
@@ -158,7 +159,11 @@ def refused_set(
         if kind == ASSIGNMENT_COUNTER_ANSWERED:
             if not payload["accept"]:
                 continue
-            offered = {**offered, **{k: payload[k] for k in ("window_start", "window_end")}}
+            offered = {
+                **offered,
+                "window_start": min(str(offered["window_start"]), str(payload["window_start"])),
+                "window_end": max(str(offered["window_end"]), str(payload["window_end"])),
+            }
             kind, who = ASSIGNMENT_ACCEPTED, countered_by
         elif kind in _ACTOR_FIELDS:
             who = str(payload.get(_ACTOR_FIELDS[kind]))

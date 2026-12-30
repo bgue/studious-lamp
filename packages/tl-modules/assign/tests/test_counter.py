@@ -18,6 +18,8 @@ from test_crew_assignee import (  # pyright: ignore[reportMissingImports]
     START,
     TODAY,
     Clock,
+    _barred,
+    _confirm,
     _crew,
     _member,
     _offer,
@@ -261,6 +263,37 @@ def test_a_member_on_the_proposed_days_only_does_not_answer(
     _answer(world, "uma", offered, accept)
 
 
+@pytest.mark.parametrize("accept", [True, False])
+@pytest.mark.parametrize(("first", "last"), [(None, TODAY), ("2026-03-16", "2026-03-18")])
+def test_a_member_today_or_between_the_windows_does_not_answer(
+    world: RtWorld, at: Clock, first: str | None, last: str, accept: bool
+) -> None:
+    """Accepting would bar them: the set then starts on the day of the answer."""
+    crew = _crew(world, "rob") if first else _crew(world, "rob", "con")
+    if first:
+        _member(world, "AddCrewMember", crew, "con", from_day=first)
+    _member(world, "EndCrewMember", crew, "con", to_day=last)
+    offered = _offer(world, crew, world.traveler())
+    _counter(world, "rob", offered)
+    _says(world, ForbiddenError, ae.MSG_OWN_WORK, lambda: _answer(world, "con", offered, accept))
+
+
+def test_an_answer_to_another_proposal_than_the_one_that_stands_is_refused(
+    world: RtWorld, at: Clock
+) -> None:
+    offered = _person(world, world.traveler())
+    _counter(world, "rob", offered)
+    old = {"accept": True, "window_start": NEW_START, "window_end": NEW_END}
+    _answer(world, "con", offered, accept=False)
+    _counter(world, "rob", offered, "2026-06-01", "2026-06-30")
+    _says(
+        world, ae.AssignStateError, ae.MSG_STATE,
+        lambda: world.call("uma", ANSWER, assignment_id=offered, **old),
+    )  # fmt: skip
+    world.call("uma", ANSWER, assignment_id=offered, accept=True, window_start="2026-06-01")
+    assert _state(world, offered) == "Accepted"
+
+
 def test_an_offerer_who_is_the_assignee_does_not_answer(world: RtWorld, at: Clock) -> None:
     mine = _offer(world, "user:uma", world.traveler(), kind="person")
     _counter(world, "uma", mine)
@@ -310,21 +343,45 @@ def test_accept_reads_the_assignee_again_on_the_countered_window(
 # --- the refused set ------------------------------------------------------------------------------
 
 
-def test_after_an_accepted_counter_the_window_is_the_countered_one(
-    world: RtWorld, at: Clock
-) -> None:
+def test_after_an_accepted_counter_both_windows_count(world: RtWorld, at: Clock) -> None:
     crew = _crew(world, "rob", "ria", "con2", "con")
-    _member(world, "EndCrewMember", crew, "con2", to_day="2026-03-13")  # old window only
+    _member(world, "EndCrewMember", crew, "con2", to_day="2026-03-13")  # old window
     _member(world, "EndCrewMember", crew, "con", to_day=TODAY)
-    _member(world, "AddCrewMember", crew, "ian", from_day="2026-03-21")  # new window only
+    _member(world, "AddCrewMember", crew, "ian", from_day="2026-03-21")  # new window
     offered = _offer(world, crew, world.traveler())
     _counter(world, "rob", offered)
     at(LATE)  # the accept day: after con2 left
     _answer(world, "uma", offered)
-    assert _set(world, offered) == {"user:rob", "user:ria", "user:ian"}
+    assert _set(world, offered) == {"user:rob", "user:ria", "user:con2", "user:ian"}
 
 
-def test_a_countered_window_earlier_than_the_offered_one_ends_the_set_early(
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_who_was_in_the_crew_on_the_offered_days_never_signs_after_a_counter(
+    world: RtWorld, at: Clock, cancelled: bool
+) -> None:
+    """``con2`` may have worked under the offer before the other window was agreed."""
+    traveler = world.traveler()
+    crew = _crew(world, "rob", "ria", "con2")
+    offered = _offer(world, crew, traveler, "formwork")
+    at(START)
+    _member(world, "EndCrewMember", crew, "con2")
+    at(LATE)
+    _counter(world, "rob", offered, LATE, NEW_END)
+    _answer(world, "uma", offered)
+    world.step("ria", traveler, "formwork", assignment_id=offered)
+    world.call("ria", "MarkAssignmentDone", assignment_id=offered)
+    if cancelled:
+        world.call("uma", "CancelAssignment", assignment_id=offered, reason="other crew")
+        _says(world, ForbiddenError, ASSIGNEE, lambda: _fact_and_confirm(world, "con2", traveler))
+    else:
+        _barred(world, "con2", offered, traveler)
+        _says(
+            world, ForbiddenError, ae.MSG_DOER,
+            lambda: _confirm(world, "con2", offered, traveler),
+        )  # fmt: skip
+
+
+def test_a_countered_window_earlier_than_the_offered_one_keeps_the_offered_days(
     world: RtWorld, at: Clock
 ) -> None:
     crew = _crew(world)
@@ -332,7 +389,7 @@ def test_a_countered_window_earlier_than_the_offered_one_ends_the_set_early(
     _counter(world, "rob", offered, START, END)
     _answer(world, "uma", offered)
     _member(world, "AddCrewMember", crew, "ian", from_day=NEW_START)
-    assert _set(world, offered) == {"user:rob", "user:ria"}
+    assert _set(world, offered) == {"user:rob", "user:ria", "user:ian"}
 
 
 def test_who_countered_counts_as_who_accepted_and_the_answer_day_holds(

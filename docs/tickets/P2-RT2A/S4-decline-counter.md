@@ -51,7 +51,8 @@ shift, else the old one) and `accepted_at`, and clears the counter columns; reje
 - A counter needs `window_end >= window_start` (`MSG_WINDOW`). It changes no line and no window until accepted.
 - `AnswerCounter(accept=True)` checks the assignee again on the countered window, as an offer does: factor the person, crew and
   readability checks of `offer.py` into one function used by both. Failure: `AssignRuleError(MSG_UNKNOWN_ASSIGNEE)`, nothing written.
-- **Refused set** (`refused_set`): after an accepted counter the window is the countered one, the accept day is the answer day, and
+- **Refused set** (`refused_set`): after an accepted counter both windows count, from the earlier start to the later end (amended 2026-12-30 after the
+  security review: who left before the new days may have worked on the old ones), the accept day is the answer day, and
   `countered_by` counts as who accepted. A Declined day ends the window like a Done or Cancelled day (else the set grows for ever).
   The decliner and the answerer are not added.
 - **Whether a declined offer bars anyone follows `WITHDRAWN_OFFER_BARS`** (owner question Q15, do not decide it, no second switch):
@@ -95,7 +96,7 @@ rows; `tl-api/tests/{test_commands,test_api_proposals,test_module_hooks_api}.py`
 | reject returns to Offered with the old window; accept gives Accepted with the new one | the wrong window is stored |
 | answer by a third user, by the assignee holding controller, by a crew member holding controller | any passes |
 | accept of a counter with an uncleared or new member on the new window: `no such account`, same bytes as unknown | stale readers |
-| refused set after accepted counter: a member of only the new window is barred; `countered_by` barred | old window used |
+| refused set after accepted counter: a member of only the new window is barred; `countered_by` barred | new window ignored |
 | declined: barred at confirm with the switch True, not with it monkeypatched False; set stops growing after the decline day | second rule |
 | countered step: offer again refused, `ConfirmStep` refused; declined step: both pass | open states wrong |
 | a countered assignment cannot be recorded under, nor marked done | `_CITED_SQL` widened |
