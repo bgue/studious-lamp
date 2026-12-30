@@ -46,7 +46,11 @@ def actions_hook(kit: KitModule, record: str, hooks: KitHooks | None = None) -> 
         found: list[ActionOffer] = []
         for command in acts:
             level = _level(command.word)
-            if state in command.states and level is not None and holds(cast(Level, level)):
+            if (
+                state in (command.states or ("",))
+                and level is not None
+                and holds(cast(Level, level))
+            ):
                 found.append(ActionOffer(command=command.name, label=command.label))
         return found
 

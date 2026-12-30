@@ -24,6 +24,7 @@ from tl_mod_assign.walk_world import count_statements
 from tl_mod_completions import holds
 from tl_mod_completions import members as completions_members
 from tl_mod_completions.members import travelers_of
+from tl_mod_completions.sections import system_sections
 from tl_mod_completions.testing import REPO
 from tl_mod_route.errors import MSG_LINKED, RouteStateError
 from tl_mod_route.handlers.common import facts_of
@@ -140,6 +141,10 @@ class Plant:
 
 @pytest.fixture
 def plant(world: CompletionsWorld) -> Plant:
+    return planted(world)
+
+
+def planted(world: CompletionsWorld) -> Plant:
     world.editions()
     world.grant("con", "quality", "superuser")
     world.grant("con2", "quality", "superuser")
@@ -199,7 +204,7 @@ def _close(plant: Plant, issue: str) -> None:
 
 
 @contextmanager
-def _packages(monkeypatch: pytest.MonkeyPatch, change: str) -> Iterator[None]:
+def changed_packages(monkeypatch: pytest.MonkeyPatch, change: str) -> Iterator[None]:
     """The packages in force as the member reads find them: with a second Motor route
     (``two_routes``), or with one more package that cannot be read (``unreadable``)."""
     real = get_provider()
@@ -400,7 +405,7 @@ def test_the_signature_is_held_and_nothing_is_written(
         plant.record()
     make(plant)
     change = {"ambiguous": "two_routes", "unreadable package": "unreadable"}.get(case, "")
-    with _packages(monkeypatch, change):
+    with changed_packages(monkeypatch, change):
         assert plant.failing() == failing
         assert plant.blockers() == {plant.sub: {"mc"}}
         acts = {"confirm": plant.confirm, "waive": plant.waive}
@@ -740,3 +745,19 @@ def test_a_walkdown_recorded_without_a_sheet_holds(
     )
     assert plant.failing() == {"walkdown"}
     plant.held(plant.confirm)
+
+
+@pytest.mark.parametrize("case", [*CASES, None])
+def test_the_page_says_blocked_exactly_when_the_signature_is_held(
+    plant: Plant, monkeypatch: pytest.MonkeyPatch, case: str | None
+) -> None:
+    """``case`` ``None``: nothing holds, and no row says ``blocked``."""
+    if case is not None:
+        CASES[case][0](plant)
+    change = {"ambiguous": "two_routes", "unreadable package": "unreadable"}.get(case or "", "")
+    with changed_packages(monkeypatch, change):
+        with open_uow(plant.world.db, readonly=True) as uow:
+            found = system_sections(uow.conn(), SCOPE, {"id": plant.sub, "kind": "subsystem"})
+        (before,) = [s for s in found if s.name == "before-mc"]
+        blocked = [row[0] for row in before.rows if row[1] == "blocked"]
+        assert bool(plant.blockers()) == bool(blocked) == (case is not None)

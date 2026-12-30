@@ -31,6 +31,7 @@ from tl_testkit.api.harness import Harness
 from tl_testkit.forms.forms_world import World as FormsWorld
 from tl_testkit.forms.forms_world import two_fields
 from tl_web.pages import steps
+from tl_web.reads import WebReadClient
 
 OWN = "http://127.0.0.1"
 PROJECT = "P123"
@@ -230,6 +231,35 @@ def test_the_picker_offers_at_most_fifty(site: Site, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(travelers, "MAX_OPTIONS", 2)
     page = site.page("rob")
     assert len(options(page)) == 2
+
+
+def test_on_a_subsystem_only_the_sheets_about_it_are_listed_and_taken(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The traveler's subject is told to be a ``completions.System``: the list and the post then
+    leave out every sheet about another record."""
+    template = site.template()
+    subject = str(
+        site.w.scalar("SELECT subject_id FROM cur_route_traveler WHERE id = :i", i=site.traveler)
+    )
+    _, other = site.submission(template)
+    _, about = site.submission(template, subject_id=subject)
+    assert {v for v, _ in options(site.page("rob"))} == {about, other}
+    read = WebReadClient.get_record_by_id
+
+    def as_system(client: WebReadClient, record_id: str) -> dict[str, Any] | None:
+        found = read(client, record_id)
+        if found is None or record_id != subject:
+            return found
+        return {**found, "type": "completions.System"}
+
+    monkeypatch.setattr(WebReadClient, "get_record_by_id", as_system)
+    assert [v for v, _ in options(site.page("rob"))] == [about]
+    upload_id = site.upload(jpeg(30))
+    before, held = site.ledger(), site.held()
+    sent = site.post(submission=other, uploads=[upload_id])
+    assert_nothing_written(site, sent, before, held, MSG_EVIDENCE)
+    assert "Step recorded" in site.post(submission=about, uploads=[upload_id]).text
 
 
 # --- the record ------------------------------------------------------------------------------
