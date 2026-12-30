@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import bindparam, text
+from sqlalchemy import Connection, bindparam, text
 
 from tl_core import confidentiality
 from tl_core.links.provider import get_vocabulary
@@ -192,9 +192,9 @@ def link_counts(uow: UnitOfWork, record_ids: Sequence[str]) -> dict[str, LinkCou
     rows = conn.execute(sql, {"ids": list(found)}).mappings().all()
     # A link counts only when both ends are readable: the hidden ones among the ends of the
     # links read (a few) are looked up, not every hidden record of the ledger listed.
-    hidden = confidentiality.hidden_among(
-        conn, [e for row in rows for e in (row["from_id"], row["to_id"])]
-    )
+    ends = [e for row in rows for e in (row["from_id"], row["to_id"])]
+    hidden = confidentiality.hidden_among(conn, ends)
+    hidden |= _hidden_posts(conn, ends)
     totals: dict[str, dict[str, int]] = {}
     for row in rows:
         if row["from_id"] in hidden or row["to_id"] in hidden:
@@ -209,6 +209,24 @@ def link_counts(uow: UnitOfWork, record_ids: Sequence[str]) -> dict[str, LinkCou
     for rid, count in totals.items():
         found[rid] = LinkCounts(record_id=rid, **count)
     return found
+
+
+def _hidden_posts(conn: Connection, ids: Sequence[str]) -> set[str]:
+    """The ids among ``ids`` of posts that tag a record the viewer must not read, as ``links_of``
+    leaves them out."""
+    clause, params = confidentiality.not_hidden_item("i.item_id")
+    if clause == "1 = 1" or not ids:
+        return set()
+    sql = text(
+        "SELECT i.item_id FROM cur_feed_items i "
+        f"WHERE i.item_type = 'post' AND i.item_id IN :post_ids AND NOT ({clause})"
+    ).bindparams(bindparam("post_ids", expanding=True))
+    asked = sorted(set(ids))
+    hidden: set[str] = set()
+    for start in range(0, len(asked), 500):  # a database takes only so many parameters
+        chunk = {**params, "post_ids": asked[start : start + 500]}
+        hidden.update(conn.execute(sql, chunk).scalars())
+    return hidden
 
 
 def search_linkable(
@@ -250,12 +268,12 @@ def search_linkable(
     # The first word as a prefix pattern: _like gives "%word%", so drop the leading "%".
     params["prefix"] = _like(words[0])[1:] if words else "%"
     sql = (
-        "SELECT r.id, r.key, r.type, r.title, r.status, r.scope, "
-        "COALESCE(c.active_out, 0) + COALESCE(c.active_in, 0) AS link_total "
-        "FROM cur_core_record r LEFT JOIN cur_link_counts c ON c.record_id = r.id "
+        "SELECT r.id, r.key, r.type, r.title, r.status, r.scope FROM cur_core_record r "
         f"WHERE {' AND '.join(clauses)} "
         "ORDER BY CASE WHEN LOWER(COALESCE(r.key, '')) LIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, "
         "r.key, r.id LIMIT :limit"
     )
     rows = uow.conn().execute(text(sql), params).mappings().all()
-    return [LinkTarget(**dict(row)) for row in rows]
+    # not the stored count, which includes links to records this reader may not read (ADR-0016)
+    counts = link_counts(uow, [row["id"] for row in rows])
+    return [LinkTarget(**dict(row), link_total=counts[row["id"]].active) for row in rows]

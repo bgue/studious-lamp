@@ -4,7 +4,7 @@
 U5 p mrg f 8398d728a web records with form and photo
 S1 p mrg f f551c5657 step guards
 S2 p mrg f d88340533 crew record
-S3 p stg f 2123c2fe7 built, in security review, not merged
+S3 p mrg f 68a4cfd10 crew as assignee, with P2-REGISTER wavefix
 T1 t todo f - demo 1-3, implementer
 T7 t todo f - crew my forms, implementer
 S4 p todo f - decline, counter; workflow v2

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -129,3 +129,17 @@ def test_a_notice_env_reads_the_setting_unless_a_zone_is_injected(db: DbTarget) 
         assert plain.zone(uow.conn(), VAN) == "America/Vancouver"
         assert plain.zone(uow.conn(), TOR) == "America/Toronto"
         assert injected.zone(uow.conn(), VAN) == "UTC"
+
+
+def test_a_day_that_is_over_stays_the_day_it_was(db: DbTarget) -> None:
+    """``site_day_then``: the zone in force at the moment, not the one of now."""
+    moment = datetime(2020, 3, 10, 12, tzinfo=UTC)
+    put(db, TOR, "Pacific/Auckland")
+    with open_uow(db, readonly=True) as uow:
+        conn = uow.conn()
+        assert sitetime.site_day(conn, TOR, moment) == date(2020, 3, 11)
+        assert sitetime.site_day_then(conn, TOR, moment) == date(2020, 3, 10)
+        later = datetime.now(UTC) + timedelta(days=1)
+        assert sitetime.site_day_then(conn, TOR, later) == sitetime.site_day(conn, TOR, later)
+        with pytest.raises(ValueError, match="aware"):
+            sitetime.site_day_then(conn, TOR, datetime(2020, 3, 10))

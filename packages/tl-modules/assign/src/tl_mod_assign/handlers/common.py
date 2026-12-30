@@ -27,7 +27,8 @@ from tl_mod_assign.names import (
 )
 
 _ROW_SQL = text(
-    f"SELECT a.id, a.scope, a.traveler_id, a.assignee_id, a.offered_by, r.voided AS voided "
+    "SELECT a.id, a.scope, a.traveler_id, a.assignee_kind, a.assignee_id, a.offered_by, "
+    "r.voided AS voided "
     f"FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id WHERE a.id = :id"
 )
 _LINES_SQL = text(
@@ -59,6 +60,7 @@ class Assignment:
     id: str
     scope: str
     traveler_id: str | None
+    assignee_kind: str
     assignee_id: str
     offered_by: str
     state: str
@@ -86,6 +88,7 @@ def load_assignment(uow: UnitOfWork, scope: str, assignment_id: str) -> Assignme
         id=str(row["id"]),
         scope=str(row["scope"]),
         traveler_id=None if row["traveler_id"] is None else str(row["traveler_id"]),
+        assignee_kind=str(row["assignee_kind"]),
         assignee_id=str(row["assignee_id"]),
         offered_by=str(row["offered_by"]),
         state=record_state(conn, assignment_id, OFFERED),

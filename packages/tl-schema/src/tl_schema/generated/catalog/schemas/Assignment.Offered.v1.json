@@ -16,13 +16,14 @@
           "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
           "properties": {
             "assignee_id": {
-              "description": "The account id of the assignee.",
+              "description": "The account id of the assignee, or the record id of the crew.",
               "type": "string"
             },
             "assignee_kind": {
-              "description": "`person` in RT-1.",
+              "description": "`person` or `crew`.",
               "enum": [
-                "person"
+                "person",
+                "crew"
               ],
               "title": "AssigneeKind",
               "type": "string"

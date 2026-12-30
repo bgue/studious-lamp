@@ -403,15 +403,18 @@ def old_links(conn: Connection, record_id: str) -> list[tuple[str, str]]:
 
 
 def old_counts(conn: Connection, record_id: str) -> dict[str, int]:
+    """The old statement, and the rule it lacked (P2-REGISTER closing review): a post that tags a
+    hidden record is not counted either; a post is only ever the ``from`` end."""
+    item_ok, item_params = cf.not_hidden_item("l.from_id")
     from_ok, params = cf.not_hidden("l.from_id")
     to_ok, to_params = cf.not_hidden("l.to_id")
     rows = conn.execute(
         text(
             "SELECT status, 1 AS out FROM cur_links l WHERE l.from_id = :id AND "
-            f"{from_ok} AND {to_ok} UNION ALL SELECT status, 0 AS out FROM cur_links l "
-            f"WHERE l.to_id = :id AND {from_ok} AND {to_ok}"
+            f"{from_ok} AND {to_ok} AND {item_ok} UNION ALL SELECT status, 0 AS out "
+            f"FROM cur_links l WHERE l.to_id = :id AND {from_ok} AND {to_ok} AND {item_ok}"
         ),
-        {"id": record_id, **params, **to_params},
+        {"id": record_id, **params, **to_params, **item_params},
     )
     counts = {"active_out": 0, "active_in": 0, "stale": 0, "broken": 0, "suggested": 0}
     for status, out in rows:

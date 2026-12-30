@@ -1,7 +1,9 @@
-"""OfferAssignment: offer lines of work to a person for a window of days.
+"""OfferAssignment: offer lines of work to a person or a crew for a window of days.
 
-The assignee is an account (``user:<name>``, active, a person) that may read the traveler of each
-step line; any other answer is the one text an unknown account gets (L-P1-I7A-15). The step lines
+A person assignee is an account (``user:<name>``, active, a person) that may read the traveler of
+each step line; a crew is one of the project, Active, with a foreman today, whose members of today
+and of the window may all read it. Any other answer is the one text an unknown account gets
+(L-P1-I7A-15). The step lines
 of one offer belong to one traveler that is Open or In progress, each names an included step that
 is ``ready`` or ``not_ready``, and a step is on at most one open assignment. The record is made
 first and ``Assignment.Offered`` is a second append of the same unit (the event names the
@@ -18,11 +20,12 @@ from tl_core.auth.names import actor_for
 from tl_core.auth.queries import find_account
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import CommandResult
+from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.records import create_module_record
 from tl_core.subject_chain import is_issue_traveler, is_long_traveler
 from tl_core.uow import UnitOfWork
 from tl_mod_route.errors import MSG_TRAVELER_STATE
-from tl_mod_route.handlers.common import load_traveler
+from tl_mod_route.handlers.common import load_record, load_traveler, record_state
 from tl_mod_route.handlers.step import views_for
 from tl_mod_route.names import (
     ASSIGNMENT_LINE_TABLE,
@@ -35,6 +38,7 @@ from tl_mod_route.names import (
 )
 from tl_mod_route.route_source import route_of, step_def
 
+from tl_mod_assign import crew_set
 from tl_mod_assign.commands import OfferAssignment
 from tl_mod_assign.errors import (
     MSG_LINES,
@@ -51,9 +55,11 @@ from tl_mod_assign.handlers.common import append, correlated, require_project, s
 from tl_mod_assign.names import (
     ASSIGNMENT,
     ASSIGNMENT_OFFERED,
+    CREW,
+    CREW_ACTIVE,
+    CREW_KIND,
     LINE_STEP,
     LINE_WORK,
-    PERSON,
 )
 
 _OPEN_LINE_SQL = text(
@@ -76,12 +82,35 @@ def _assignee(conn: Any, assignee_id: str) -> str:
     return assignee_id
 
 
+def _crew(uow: UnitOfWork, cmd: OfferAssignment) -> tuple[str, frozenset[str]]:
+    """What an offer to a crew names it, and who of it must read the work: every account that is
+    a member or the foreman today or on a day of the window. A crew that is absent, hidden, of
+    another project, disbanded or without a foreman today is an unknown account."""
+    conn = uow.conn()
+    try:
+        crew = load_record(uow, cmd.scope, cmd.assignee_id, (CREW,))
+    except RecordNotFoundError:
+        raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE) from None
+    day = crew_set.today(conn, cmd.scope)
+    spans = crew_set.spans_of(conn, crew.id)
+    if record_state(conn, crew.id, CREW_ACTIVE) != CREW_ACTIVE or not spans.foreman_on(day):
+        raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
+    readers = spans.anyone_within(day, day)
+    readers |= spans.anyone_within(cmd.window_start, cmd.window_end)
+    return f"{crew.key} {crew.title}", readers
+
+
 def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandResult:
     """Offer an assignment (state Offered), numbered per project."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
-    assignee = _assignee(conn, cmd.assignee_id)
+    if cmd.assignee_kind == CREW_KIND:
+        named, readers = _crew(uow, cmd)
+        assignee = cmd.assignee_id
+    else:
+        assignee = _assignee(conn, cmd.assignee_id)
+        named, readers = assignee.removeprefix("user:"), frozenset({assignee})
     if cmd.window_end < cmd.window_start:
         raise AssignRuleError(MSG_WINDOW)
     step_lines = [line for line in cmd.lines if line.kind == LINE_STEP]
@@ -100,8 +129,11 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
         if is_long_traveler(conn, traveler.id) or is_issue_traveler(conn, traveler.id):
             raise AssignRuleError(MSG_LONG_TRAVELER)
         # an account that cannot read the traveler is an unknown account (L-P1-I7A-15)
-        if confidentiality.is_hidden(
-            conn, traveler.id, confidentiality.viewer_for_actor(conn, assignee)
+        if any(
+            confidentiality.is_hidden(
+                conn, traveler.id, confidentiality.viewer_for_actor(conn, reader)
+            )
+            for reader in sorted(readers)
         ):
             raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
         if traveler.status not in (OPEN, IN_PROGRESS):
@@ -141,7 +173,7 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
         uow,
         cmd,
         record_type=ASSIGNMENT,
-        title=f"Work for {assignee.removeprefix('user:')}"[:MAX_TITLE],
+        title=f"Work for {named}"[:MAX_TITLE],
         key=None,
     )
     offered = append(
@@ -156,7 +188,7 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
                     {
                         "record_id": made.stream_id,
                         "traveler_id": traveler_id,
-                        "assignee_kind": PERSON,
+                        "assignee_kind": cmd.assignee_kind,
                         "assignee_id": assignee,
                         "window_start": cmd.window_start,
                         "window_end": cmd.window_end,

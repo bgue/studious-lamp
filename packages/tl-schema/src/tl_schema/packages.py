@@ -28,6 +28,8 @@ from pydantic import (
     model_validator,
 )
 
+from tl_schema.patterns import NOT_A_PATTERN
+
 Enforcement = Literal["advisory", "required", "locked"]
 ValueListPolicy = Literal["closed", "extensible", "project_defined"]
 Adoption = Literal["mandatory", "default", "optional"]
@@ -128,8 +130,13 @@ class PropertyDef(StrictModel):
     @field_validator("pattern")
     @classmethod
     def _pattern_compiles(cls, value: str | None) -> str | None:
+        # no more than this: a stored package must stay readable. What a new pattern may cost is
+        # judged where packages are written (lint L009); ``patterns.found`` is bounded.
         if value is not None:
-            re.compile(value)
+            try:
+                re.compile(value)
+            except NOT_A_PATTERN as exc:
+                raise ValueError(f"the pattern is not a regular expression: {exc}") from None
         return value
 
 

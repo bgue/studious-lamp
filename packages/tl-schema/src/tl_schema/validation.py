@@ -13,6 +13,7 @@ from typing import Any
 
 from tl_schema.compose import EffectiveCache
 from tl_schema.effective import EffectiveProperty, EffectivePset, EffectiveSchema
+from tl_schema.patterns import checked_validator, one_budget
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$"
@@ -157,9 +158,10 @@ def validate_psets(
     validator: Any = _CACHE.get_or_build(
         schema,
         _cache_key("validator", record_type, bound),
-        lambda: _validator(document),
+        lambda: checked_validator(document),
     )
-    errors: list[Any] = list(validator.iter_errors(dict(psets)))
+    with one_budget():
+        errors: list[Any] = list(validator.iter_errors(dict(psets)))
     found: set[ValueIssue] = set()
     for error in errors:
         base = ".".join(["psets", *(str(part) for part in error.absolute_path)])
@@ -178,10 +180,3 @@ def validate_psets(
         else:
             found.add(ValueIssue(path=base, keyword=keyword, message=str(error.message)))
     return sorted(found, key=lambda issue: (issue.path, issue.keyword))
-
-
-def _validator(document: Any) -> Any:
-    # imported here for start time: jsonschema's format extras are slow to import
-    from jsonschema import Draft202012Validator
-
-    return Draft202012Validator(document)

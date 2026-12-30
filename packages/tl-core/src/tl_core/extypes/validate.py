@@ -16,9 +16,9 @@ from typing import Any, cast
 import yaml
 from pydantic import ValidationError
 from tl_schema.compile import SchemaCompileError, compile_psets
+from tl_schema.patterns import pattern_problem
 
 from tl_core.extypes.compile import (
-    MAX_PATTERN,
     TYPE_FILE,
     body_issues,
     compile_type,
@@ -130,12 +130,6 @@ def read_settings(
             issues.append(issue(f"{where}: key {definition.key!r} {key_problem}"))
         elif definition.owner != coords.type_name:
             issues.append(issue(f"{where}: owner must be {coords.type_name}"))
-        elif (
-            definition.validation is not None
-            and definition.validation.pattern is not None
-            and len(definition.validation.pattern) > MAX_PATTERN
-        ):
-            issues.append(issue(f"{where}: validation.pattern is longer than {MAX_PATTERN}"))
         elif definition.sensitivity == "secret":
             issues.append(
                 issue(f"{where}: secret settings are not available (a vault is a human gate)")
@@ -183,6 +177,29 @@ def _check_examples(package: Path, compiled: CompiledType) -> list[TypeIssue]:
             continue
         for problem in body_issues(compiled, body):
             issues.append(TypeIssue(kind="example", path=relative, detail=problem))
+    return issues
+
+
+def _pattern_issues(compiled: CompiledType) -> list[TypeIssue]:
+    """A new package's patterns must be ones that can be matched fast. Only here, not when a
+    registered package is loaded: that one stays usable (``tl_schema.patterns.found``)."""
+    found = [(slot.name, pattern_problem(slot.pattern)) for slot in compiled.slots if slot.pattern]
+    return [
+        TypeIssue(kind="compile", path=TYPE_FILE, detail=f"slot {name}: {problem}")
+        for name, problem in found
+        if problem is not None
+    ]
+
+
+def _setting_pattern_issues(definitions: list[SettingDefinition]) -> list[TypeIssue]:
+    """The same for the patterns of a new package's settings: ``read_settings`` also reads those
+    of a registered one, whose keys must stay."""
+    issues: list[TypeIssue] = []
+    for definition in definitions:
+        pattern = definition.validation.pattern if definition.validation is not None else None
+        problem = None if pattern is None else pattern_problem(pattern)
+        if problem is not None:
+            issues.append(_settings_issue(f"{definition.key}: validation.pattern: {problem}"))
     return issues
 
 
@@ -243,10 +260,12 @@ def _validate(
             compile_psets([to_package_doc(compiled)])
         except (SchemaCompileError, ValidationError, ValueError) as exc:
             issues.append(TypeIssue(kind="compile", path=TYPE_FILE, detail=str(exc)[:500]))
+        issues.extend(_pattern_issues(compiled))
         issues.extend(_collision(compiled, provider))
         issues.extend(_check_workflow(path, described.coords))
-        _, settings_issues = read_settings(path, described.coords)
+        definitions, settings_issues = read_settings(path, described.coords)
         issues.extend(settings_issues)
+        issues.extend(_setting_pattern_issues(definitions))
         issues.extend(_check_examples(path, compiled))
     if issues or compiled is None or described.coords is None:
         return None, _unique(issues)

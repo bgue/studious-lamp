@@ -84,7 +84,7 @@ def day_option(value: str | None, param: str) -> str | None:
 def assignment_line(r: views.AssignmentRow) -> str:
     """The one line of a list: key, state, assignee, window, line count, traveler key."""
     return (
-        f"{r.key}  {r.state}  {cell(r.assignee_id, 120)}  {r.window_start} to {r.window_end}  "
+        f"{r.key}  {r.state}  {cell(r.assignee_name, 200)}  {r.window_start} to {r.window_end}  "
         f"{r.lines_total} lines  {cell(r.traveler_key)}"
     )
 
@@ -162,7 +162,7 @@ def assignment_lines(found: views.AssignmentDetail) -> list[str]:
     head = [
         f"assignment {r.key}",
         f"state  {r.state}",
-        f"assignee  {cell(r.assignee_id, 120)}",
+        f"assignee  {cell(r.assignee_name, 200)}",
         f"window  {r.window_start} to {r.window_end}",
         f"shift  {cell(r.shift, 120)}",
         f"place  {cell(r.place, 200)}",

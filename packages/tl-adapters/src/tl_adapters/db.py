@@ -185,8 +185,9 @@ def read_only(conn: Connection) -> Generator[None]:
             conn.exec_driver_sql("ROLLBACK TO SAVEPOINT tl_read_only")
             conn.exec_driver_sql("RELEASE SAVEPOINT tl_read_only")
     else:
+        # read through SQLAlchemy, so it has begun its transaction before the raw SAVEPOINT
+        former = int(conn.exec_driver_sql("PRAGMA query_only").scalar_one())
         raw: Any = conn.connection.driver_connection
-        former = int(raw.execute("PRAGMA query_only").fetchone()[0])
         raw.execute("SAVEPOINT tl_read_only")
         try:
             raw.execute("PRAGMA query_only=ON")

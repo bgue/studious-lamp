@@ -52,6 +52,7 @@ CANCELLED: Final = "Cancelled"
 
 #: Assignee kinds and line kinds.
 PERSON: Final = "person"
+CREW_KIND: Final = "crew"
 LINE_STEP: Final = "step"
 LINE_WORK: Final = "work"
 

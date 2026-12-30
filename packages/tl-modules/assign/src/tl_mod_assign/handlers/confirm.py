@@ -1,10 +1,11 @@
 """ConfirmAssignment: confirm a done assignment and each step fact under it, all or nothing.
 
 The actor holds ``assign.confirm`` (the command's word) and ``route.step.confirm`` (checked here,
-the fixed text names no word): neither implies the other. The actor is not the assignee and not a
-doer of any line. Each step line goes through the checks of ``ConfirmStep``
-(``tl_mod_route.handlers.confirm.check_step``); every line is checked before anything is written,
-and a refusal anywhere rolls the whole unit back. ``Step.Confirmed`` is written per line and
+the fixed text names no word): neither implies the other. The actor is not in the refused set
+(``crew_set.refused_set``) and not a doer of any line. Each step line goes through the checks of
+``ConfirmStep`` (``tl_mod_route.handlers.confirm.check_step``); every line is checked before
+anything is written, and a refusal anywhere rolls the whole unit back.
+``Step.Confirmed`` is written per line and
 ``Assignment.Confirmed`` carries ``step_confirmations``.
 """
 
@@ -24,6 +25,7 @@ from tl_mod_route.handlers.confirm import check_step, complete_if_finished, conf
 from tl_mod_route.handlers.step import live_traveler, views_for
 from tl_mod_route.names import STEP_CONFIRM, TRAVELER
 
+from tl_mod_assign import crew_set
 from tl_mod_assign.commands import ConfirmAssignment
 from tl_mod_assign.errors import (
     MSG_BOTH_WORDS,
@@ -68,7 +70,7 @@ def handle_confirm_assignment(uow: UnitOfWork, cmd: ConfirmAssignment) -> Comman
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
     if item.state != DONE:
         raise AssignStateError(MSG_STATE)
-    if item.assignee_id == cmd.actor:
+    if cmd.actor in crew_set.refused_set(conn, item.id):
         raise ForbiddenError(MSG_DOER)
     wanted = {(line.traveler_id, line.step_key) for line in item.step_lines}
     given = {(s.traveler_id, s.step_key): s for s in cmd.seen}

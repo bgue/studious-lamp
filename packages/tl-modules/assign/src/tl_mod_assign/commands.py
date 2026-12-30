@@ -80,9 +80,11 @@ class Line(_Body):
 
 
 class OfferAssignment(_Strict):
-    """Offer lines of work to a person for a window of days. ``assignee_id`` is the person's actor
-    (``user:<name>``); the step lines of one offer belong to one traveler."""
+    """Offer lines of work to a person or a crew for a window of days. ``assignee_id`` is the
+    person's actor (``user:<name>``), or the crew's record id when ``assignee_kind`` is ``crew``;
+    the step lines of one offer belong to one traveler."""
 
+    assignee_kind: Literal["person", "crew"] = "person"
     assignee_id: str = Field(min_length=1, max_length=MAX_ID)
     window_start: str = Field(pattern=DATE_PATTERN)
     window_end: str = Field(pattern=DATE_PATTERN)
@@ -107,15 +109,16 @@ class _OnAssignment(_Strict):
 
 
 class AcceptAssignment(_OnAssignment):
-    """The assignee accepts an offered assignment."""
+    """The assignee, or the foreman of an assigned crew, accepts an offered assignment."""
 
 
 class MarkAssignmentDone(_OnAssignment):
-    """The assignee says the work is done; each step line needs a fact recorded under it."""
+    """The assignee, or a member of an assigned crew, says the work is done; each step line needs a
+    fact of its current attempt recorded under it."""
 
 
 class CancelAssignment(_OnAssignment):
-    """The person who offered it, or a controller, cancels an offered or accepted assignment."""
+    """The person who offered it, or a controller, cancels an offered, accepted or done one."""
 
     reason: str = Field(min_length=1, max_length=MAX_REASON)
 

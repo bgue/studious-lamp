@@ -3,9 +3,10 @@
 Every read takes keyword-only ``viewer=`` (default ``confidentiality.LOWEST``) and joins the hidden
 filter before ``LIMIT`` and before counting. An assignment is hidden with its traveler (hop one) and
 so with the traveler's scope item (hop two); one with no traveler is its own subject. A hidden
-assignment is absent from lists, not counted, and ``None`` in a detail. Nothing here reads the
-clock (``my_work_today`` takes ``today``) and no call asks a question for each row: at most five
-statements a call (the assignments, their lines, and the three reads of the step states).
+assignment is absent from lists, not counted, and ``None`` in a detail. No read of
+rows reads the clock (``my_work_today`` takes ``today``) or asks a question for each row: at most
+five statements a call (the assignments, their lines, and the three reads of the step states).
+``acts_of`` alone reads the site's day of now, and the ledger once for each crew among its rows.
 """
 
 from __future__ import annotations
@@ -20,14 +21,18 @@ from sqlalchemy.engine import RowMapping
 from tl_core import confidentiality
 from tl_mod_route import views as route_views
 
+from tl_mod_assign import crew_set
 from tl_mod_assign.names import (
     ACCEPTED,
     ASSIGNMENT_TABLE,
     CANCELLED,
     CONFIRMED,
+    CREW_KIND,
+    CREW_MEMBER_TABLE,
     DONE,
     LINE_TABLE,
     OFFERED,
+    PERSON,
 )
 
 #: The most rows one list returns.
@@ -44,13 +49,16 @@ class AssignmentRow:
     id: str  # the record id, for commands; no screen or line prints it
     key: str
     state: str
-    assignee_id: str
+    assignee_id: str  # an account, or the record id of a crew: no screen or line prints that
     window_start: str
     window_end: str
     shift: str | None
     place: str | None
     traveler_key: str | None
     lines_total: int
+    # with defaults, so the API's response schema gains them as additions
+    assignee_kind: str = PERSON
+    assignee_name: str = ""  # the account id text of a person; key and name of a crew
 
 
 @dataclass(frozen=True)
@@ -89,9 +97,11 @@ _FROM = (
     f"FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
     "LEFT JOIN cur_core_record tr ON tr.id = a.traveler_id AND {traveler_visible} "
     "LEFT JOIN cur_route_traveler t ON t.id = tr.id "
+    "LEFT JOIN cur_core_record cr ON cr.id = a.assignee_id AND {crew_visible} "
 )
 _COLUMNS = (
     "r.id, r.key, r.version, COALESCE(r.status, :offered) AS state, a.assignee_id, "
+    "a.assignee_kind, cr.key AS crew_key, cr.title AS crew_name, "
     "a.window_start, a.window_end, a.shift, a.place, tr.key AS traveler_key, a.offered_by, "
     "a.accepted_at, a.done_at, a.confirmed_by, a.confirmed_at, a.cancel_reason, "
     f"(SELECT COUNT(*) FROM {LINE_TABLE} n WHERE n.assignment_id = a.id) AS lines_total, "
@@ -109,12 +119,20 @@ def _text(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
+def _name(raw: RowMapping) -> str:
+    if str(raw["assignee_kind"]) != CREW_KIND:
+        return str(raw["assignee_id"])
+    return f"{raw['crew_key'] or ''} {raw['crew_name'] or ''}".strip()
+
+
 def _row(raw: RowMapping) -> AssignmentRow:
     return AssignmentRow(
         id=str(raw["id"]),
         key=str(raw["key"]),
         state=str(raw["state"]),
         assignee_id=str(raw["assignee_id"]),
+        assignee_kind=str(raw["assignee_kind"]),
+        assignee_name=_name(raw),
         window_start=str(raw["window_start"]),
         window_end=str(raw["window_end"]),
         shift=_text(raw["shift"]),
@@ -137,7 +155,9 @@ def _filtered(
     """The join text of ``_FROM`` with the viewer's filter on the traveler key, and its parameters
     (an assignment shows the key of its traveler only when the viewer may read it)."""
     visible, found = confidentiality.not_hidden_each("tr.id", viewer)
-    return _FROM.format(traveler_visible=visible), {**found, **extra}
+    crew_visible, more = confidentiality.not_hidden_each("cr.id", viewer)
+    source = _FROM.format(traveler_visible=visible, crew_visible=crew_visible)
+    return source, {**found, **more, **extra}
 
 
 def _details(
@@ -294,7 +314,8 @@ def my_work_today(
 ) -> list[AssignmentDetail]:
     """The open assignments (``Offered``, ``Accepted``, ``Done``) of ``assignee_id`` whose window
     holds ``today`` (``YYYY-MM-DD``, a parameter: nothing here reads the clock), by window start
-    then key; at most ``MAX_LIMIT`` of them, at most five statements."""
+    then key; at most ``MAX_LIMIT`` of them, at most five statements. Those of a crew the account
+    is in on that day are theirs too."""
     day = _day(today)
     visible, extra = confidentiality.not_hidden("r.id", viewer)
     source, found = _filtered(
@@ -314,7 +335,11 @@ def my_work_today(
         conn.execute(
             text(
                 f"SELECT {_COLUMNS} {source} WHERE r.scope = :scope AND r.voided = :no "
-                f"AND a.assignee_id = :assignee AND COALESCE(r.status, :offered) IN ({states}) "
+                f"AND (a.assignee_id = :assignee OR (a.assignee_kind = '{CREW_KIND}' AND EXISTS ("
+                f"SELECT 1 FROM {CREW_MEMBER_TABLE} m WHERE m.crew_id = a.assignee_id "
+                "AND m.account = :assignee AND m.from_day <= :day "
+                "AND (m.to_day IS NULL OR m.to_day >= :day)))) "
+                f"AND COALESCE(r.status, :offered) IN ({states}) "
                 f"AND a.window_start <= :day AND a.window_end >= :day AND {visible} "
                 "ORDER BY a.window_start, r.key, r.id LIMIT :limit"
             ),
@@ -326,12 +351,38 @@ def my_work_today(
     return _details(conn, raws, viewer=viewer)
 
 
+def acts_of(
+    conn: Connection, scope: str, rows: Sequence[AssignmentRow], actor: str
+) -> dict[str, str]:
+    """By key, what ``actor`` may do now with each of ``rows`` (already read as them): ``accept``
+    or ``done``, as the commands decide it (the person; the crew's foreman, a member today)."""
+    day = crew_set.today(conn, scope)
+    found: dict[str, str] = {}
+    crews: dict[str, crew_set.CrewSpans] = {}  # each crew is folded once
+    for row in rows:
+        act = {OFFERED: "accept", ACCEPTED: "done"}.get(row.state)
+        if act is None:
+            continue
+        if row.assignee_kind == PERSON:
+            may = row.assignee_id == actor
+        else:
+            if row.assignee_id not in crews:
+                crews[row.assignee_id] = crew_set.spans_of(conn, row.assignee_id)
+            spans = crews[row.assignee_id]
+            who = spans.foreman_on(day) if act == "accept" else spans.members_on(day)
+            may = actor in who
+        if may:
+            found[row.key] = act
+    return found
+
+
 __all__ = [
     "MAX_LIMIT",
     "AssignmentDetail",
     "AssignmentPage",
     "AssignmentRow",
     "LineRow",
+    "acts_of",
     "assignment_detail",
     "assignment_list",
     "my_work_today",

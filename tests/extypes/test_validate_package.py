@@ -10,13 +10,16 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
+from tl_core.extypes.compile import body_issues, compile_type, to_package_doc
 from tl_core.extypes.lock import write_lock
 from tl_core.extypes.types import TypeIssue, TypeRegistration
 from tl_core.extypes.validate import describe_package, read_settings, validate_package
 from tl_core.schema_provider import DirectorySchemaProvider
+from tl_schema.patterns import NOT_CHECKED
 
 FIXTURES = Path(__file__).resolve().parents[2] / "schema" / "fixtures" / "types"
 
@@ -304,6 +307,34 @@ def test_a_long_slot_pattern_is_refused(lift: Pkg) -> None:
         '        pattern: "' + "a" * 201 + '"',
     )
     assert "longer than 200" in lift.details()
+
+
+SLOT_PATTERN = '        pattern: "^[A-Z]{2}-[0-9]{1,4}$"'
+
+
+def test_a_costly_slot_pattern_is_refused_for_a_new_package_and_never_run(lift: Pkg) -> None:
+    lift.edit("type.yaml", SLOT_PATTERN, "        pattern: '(a*)*\\1b'")
+    assert "takes too long to match" in lift.details()
+    # a package that is registered already still compiles (the loader calls this)
+    coords = describe_package(lift.path, lift.root).coords
+    assert coords is not None
+    compiled, issues = compile_type(lift.path, coords, lint=False)
+    assert issues == [] and compiled is not None and to_package_doc(compiled) is not None
+    name = next(slot.name for slot in compiled.slots if slot.pattern)
+    assert f"{name}: {NOT_CHECKED}" in body_issues(compiled, {name: "a" * 100})
+
+
+def test_a_hostile_slot_pattern_is_answered_at_once(lift: Pkg) -> None:
+    lift.edit("type.yaml", SLOT_PATTERN, "        pattern: '^(Lift .*|(a+)+)$'")
+    coords = describe_package(lift.path, lift.root).coords
+    assert coords is not None
+    compiled, _ = compile_type(lift.path, coords, lint=False)
+    assert compiled is not None
+    name = next(slot.name for slot in compiled.slots if slot.pattern)
+    started = time.monotonic()
+    problems = body_issues(compiled, {name: "a" * 300 + "!"})
+    assert time.monotonic() - started < 1
+    assert any(p.startswith(f"{name}: ") and "does not match" in p for p in problems)
 
 
 def test_a_long_setting_pattern_is_refused(lift: Pkg) -> None:

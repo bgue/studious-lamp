@@ -61,7 +61,7 @@ from tl_mod_models import routes as models_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
-    from tl_api.routes.assign import AssignmentDetail, AssignmentPage
+    from tl_api.routes.assign import AssignmentDetail, AssignmentPage, AssignmentRow
     from tl_api.routes.locations import LocationsBody, ReferrersBody
     from tl_api.routes.requisitions import (
         RequisitionDetailBody,
@@ -815,6 +815,11 @@ class WebReadClient:
             key=key,
         )
         return found
+
+    def assignment_acts(self, project: str, rows: Sequence[AssignmentRow]) -> dict[str, str]:
+        """By key, ``accept`` or ``done`` when the caller may do it now; ``rows`` came from a
+        read above, so they are the caller's to see."""
+        return assign_routes.acts_of(self._ctx, project, list(rows), self._principal.actor)
 
     def my_work_today(self, project: str, *, today: date | None = None) -> list[AssignmentDetail]:
         """The caller's open work whose window holds ``today`` (the server date when absent)."""

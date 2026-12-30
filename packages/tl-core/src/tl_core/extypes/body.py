@@ -126,15 +126,15 @@ def _store(
 
         raise ConcurrencyError(f"expected version {expected_version}, record is at {row.version}")
     compiled = resolved.compiled
-    issues = body_issues(compiled, body)
-    if issues:
-        raise BodyValidationError(f"the body is not a valid {compiled.type_name}", issues)
     data = canonical_body(body)
-    if len(data) > MAX_BODY_BYTES:
+    if len(data) > MAX_BODY_BYTES:  # before the body is checked: the check takes time
         raise BodyValidationError(
             f"the body is {len(data)} bytes; the limit is {MAX_BODY_BYTES}",
             [f"(body): larger than {MAX_BODY_BYTES} bytes"],
         )
+    issues = body_issues(compiled, body)
+    if issues:
+        raise BodyValidationError(f"the body is not a valid {compiled.type_name}", issues)
     digest = hashlib.sha256(data).hexdigest()
     key = body_key(compiled.type_name, stream_id, digest)
     store.put(key, io.BytesIO(data), size=len(data), sha256=digest, content_type="application/json")

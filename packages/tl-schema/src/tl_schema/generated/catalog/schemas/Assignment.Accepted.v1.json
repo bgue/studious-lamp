@@ -16,7 +16,7 @@
           "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
           "properties": {
             "accepted_by": {
-              "description": "The account id of the assignee.",
+              "description": "The account id of who accepted.",
               "type": "string"
             },
             "at": {

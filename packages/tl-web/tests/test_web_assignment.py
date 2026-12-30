@@ -261,3 +261,34 @@ def test_no_cookie_is_the_sign_in_redirect(world: WalkWorld, web: Web) -> None:
         response = web.get(None, path)
         assert response.status_code in (302, 303, 307)
         assert response.headers["location"].startswith(SIGN_IN)
+
+
+def test_a_crew_assignment_offers_its_foreman_accept_its_members_done_and_prints_no_id(
+    world: WalkWorld, web: Web
+) -> None:
+    fields = {"name": "Concrete A", "members": "user:rob,user:dora", "foreman": "user:rob"}
+    made = world.run("dora", "FormCrew", fields)
+    crew = str(made.stream_id)
+    offered = world.call(
+        "uma",
+        "OfferAssignment",
+        assignee_kind="crew",
+        assignee_id=crew,
+        window_start="2026-01-01",
+        window_end="2099-12-31",
+        lines=[{"kind": "step", "traveler_id": world.open_traveler, "step_key": "embeds"}],
+    )
+    key = world.key(str(offered.stream_id))
+    my_work = f"/web/p/{PROJECT}/my-work"
+    done_form = f'action="/web/p/{PROJECT}/assignments/{key}/done"'
+    for path in (my_work, page_for(world, key)):
+        rob, dora, ada = (web.get(who, path).text for who in ("rob", "dora", "ada"))
+        assert accept_form(key) in rob and accept_form(key) not in dora
+        assert accept_form(key) not in ada
+        assert all(crew not in text for text in (rob, dora, ada))
+
+    world.call("rob", "AcceptAssignment", assignment_id=str(offered.stream_id))
+    for path in (my_work, page_for(world, key)):
+        assert done_form in web.get("rob", path).text
+        assert done_form in web.get("dora", path).text
+    assert done_form not in web.get("ada", page_for(world, key)).text

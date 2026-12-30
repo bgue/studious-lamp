@@ -21,7 +21,7 @@
               "type": "string"
             },
             "done_by": {
-              "description": "The account id of the assignee.",
+              "description": "The account id of who reported it done.",
               "type": "string"
             },
             "feed_policy": {

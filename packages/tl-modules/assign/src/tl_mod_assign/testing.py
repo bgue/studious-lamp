@@ -159,7 +159,11 @@ class RtWorld(World):
     # --- commands ----------------------------------------------------------------------------
 
     def call(self, who: str, name: str, **fields: Any) -> Any:
-        spec = SPEC[name]
+        return self.run(who, name, fields)
+
+    def run(self, who: str, command: str, fields: dict[str, Any]) -> Any:
+        """``call`` for a command that has a field named ``name`` (``FormCrew``)."""
+        spec = SPEC[command]
         cmd = spec.model(actor=f"user:{who}", source="test", scope=SCOPE, **fields)
         with open_uow(self.db) as uow:
             conn = uow.conn()

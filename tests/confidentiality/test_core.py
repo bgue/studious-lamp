@@ -585,6 +585,49 @@ def test_a_link_to_a_hidden_record_is_not_listed_counted_traced_or_searched(
         assert counts[vault.ids["open"]].active_out == 2
 
 
+def test_a_link_from_a_post_about_a_hidden_record_is_not_counted(
+    db: DbTarget, vault: Vault
+) -> None:
+    """``links_of`` leaves such a post out, so the counts and the picker's total do too."""
+    from tl_core.services.feed import PostToFeed, handle_post
+    from tl_core.services.links import SuggestLink, handle_suggest_link
+
+    here = vault.ids["open"]
+    with cf.system_view(), open_uow(db) as uow:
+        for tagged in ("restricted", "note-open"):
+            post = handle_post(
+                uow, PostToFeed(actor="user:ctl", source="test", scope=SCOPE, body="hello")
+            ).stream_id
+            suggested = SuggestLink(
+                actor="user:ctl", source="key_detected", scope=SCOPE, from_id=post, to_id=here,
+                relation="references", confidence=1.0,
+            )  # fmt: skip
+            handle_suggest_link(uow, suggested)
+            uow.conn().execute(
+                text(
+                    "INSERT INTO cur_feed_tags (tag_row_id, item_id, scope, kind, tag_text, "
+                    "tag_key, record_id, start_pos, end_pos, seq) "
+                    "VALUES (:item, :item, 'project:P123', 'record', 'x', 'x', :record, 0, 1, 1)"
+                ),
+                {"item": post, "record": vault.ids[tagged]},
+            )
+        uow.conn().execute(text("UPDATE cur_links SET status = 'active'"))
+    for viewer, count in ((USER, 1), (CONTROLLER, 2)):
+        with cf.use_viewer(viewer), open_uow(db, readonly=True) as uow:
+            assert len(link_queries.links_of(uow, here)) == count
+            assert link_queries.link_counts(uow, [here])[here].active == count
+            (target,) = [
+                t for t in link_queries.search_linkable(uow, SCOPE, "open") if t.id == here
+            ]
+            assert target.link_total == count
+
+
+def test_the_post_rule_takes_more_ids_than_a_statement_has_parameters(db: DbTarget) -> None:
+    with cf.use_viewer(USER), open_uow(db, readonly=True) as uow:
+        many = [f"made-up-{n}" for n in range(70_000)]
+        assert link_queries._hidden_posts(uow.conn(), many) == set()  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_command_on_a_link_with_a_hidden_end_answers_as_for_a_link_that_was_never_made(
     db: DbTarget, vault: Vault
 ) -> None:
