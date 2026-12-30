@@ -3,11 +3,11 @@ Branch `p2/register-s7-credit`, worktree `/home/user/wt/register-s7`. Depends: *
 
 ## Split (2026-12-30)
 The owner answered Q23 for the **stored figure**: it counts restricted members and shows only the total. The refusal of a second
-credit path also reads without the viewer filter and tells a person that something they may not read is there; that is Q33, open.
+credit path also reads without the viewer filter and tells a person that something they may not read is there: Q33, answered yes on 2026-12-30; the text names nothing.
 - **S7a, dispatched:** section 2 without `takes`; `holders` and section 4; must-hold 1, 2, 3, 5, 6, 7. Of section 1 only `holders`.
   Until S7b two sources can claim one scope item: `claim` lets the first registered one win, so nothing is credited twice.
   A test pins that: an item with a traveler of its own and members earns by the traveler.
-- **S7b, waits for Q33:** `MSG_TAKEN`, `taken_by_other`, `takes`, section 3, must-hold 4, mutants 3 and 4.
+- **S7b, dispatched after S7a on the same branch, own commits:** `MSG_TAKEN`, `taken_by_other`, `takes`, section 3, must-hold 4, mutants 3 and 4.
 The unfiltered read of S7a returns fractions and the scope items to recompute, to the engine only. It never reaches a page, an
 answer, an event other than `IWP.ProgressRecorded`, or an error text.
 

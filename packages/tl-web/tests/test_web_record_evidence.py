@@ -233,11 +233,12 @@ def test_the_picker_offers_at_most_fifty(site: Site, monkeypatch: pytest.MonkeyP
     assert len(options(page)) == 2
 
 
-def test_on_a_subsystem_only_the_sheets_about_it_are_listed_and_taken(
-    site: Site, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("record_type", ["completions.System", "engineering.Tag"])
+def test_on_a_subsystem_or_a_tag_only_the_sheets_about_it_are_listed_and_taken(
+    site: Site, monkeypatch: pytest.MonkeyPatch, record_type: str
 ) -> None:
-    """The traveler's subject is told to be a ``completions.System``: the list and the post then
-    leave out every sheet about another record."""
+    """The traveler's subject is told to be of that type: the list and the post then leave out
+    every sheet about another record."""
     template = site.template()
     subject = str(
         site.w.scalar("SELECT subject_id FROM cur_route_traveler WHERE id = :i", i=site.traveler)
@@ -247,13 +248,13 @@ def test_on_a_subsystem_only_the_sheets_about_it_are_listed_and_taken(
     assert {v for v, _ in options(site.page("rob"))} == {about, other}
     read = WebReadClient.get_record_by_id
 
-    def as_system(client: WebReadClient, record_id: str) -> dict[str, Any] | None:
+    def as_type(client: WebReadClient, record_id: str) -> dict[str, Any] | None:
         found = read(client, record_id)
         if found is None or record_id != subject:
             return found
-        return {**found, "type": "completions.System"}
+        return {**found, "type": record_type}
 
-    monkeypatch.setattr(WebReadClient, "get_record_by_id", as_system)
+    monkeypatch.setattr(WebReadClient, "get_record_by_id", as_type)
     assert [v for v, _ in options(site.page("rob"))] == [about]
     upload_id = site.upload(jpeg(30))
     before, held = site.ledger(), site.held()

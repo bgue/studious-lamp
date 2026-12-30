@@ -1,4 +1,4 @@
-# P2-COMPLETIONS STATE  r=4 base=8722c84ce C=C2 ck=0 gate=n/a wt=/home/user/wt/comp-plan
+# P2-COMPLETIONS STATE  r=4 base=8722c84ce C=C4 ck=0 gate=n/a wt=/home/user/wt/comp-plan
 r4 (2026-12-30): plan only; no suite and no `just check` run. README "Re-plan r1" wins over its rest.
 This branch is at `p2/register` 8722c84ce (S1, S2, S3, S4a, S5, T1, T2 merged) plus this plan commit.
 Pieces are `p2/register-comp-*`, merged one by one into `p2/register`; no own integration branch.
@@ -14,9 +14,8 @@ T2 t mrg f fcd5e81e7 demo clauses 1-4
 T4 t mrg f 8a30e0a06 demo clauses 5-8
 T3 t mrg l 5b69869c6 docs from provided texts
 W4 - done f a9dfb2ebb wave security review: 4 MD, 4 LO
-S6 p disp f - W4 F1 F2 F4 F5 F7 F8
+S6 p mrg f 8baaa2aec W4 F1 F2 F4 F5 F7 F8
 S7 p mrg f efa49842d W4 F3 category A
-W4 - stg f - security review brief written
 ## DEC
 D1 2026-12-29 Slice 1 = 4 pieces, 3 tickets; kit and detail sections replace views, surfaces, MCP (README)
 D2 2026-12-29 engineering declares `engineering.Tag`: the registry refuses a type the module does not own

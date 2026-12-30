@@ -236,10 +236,11 @@ def test_a_punch_after_the_signature_is_open_now_and_leaves_the_signature(plant:
 
 
 def test_a_waived_step_says_who_waived_it(plant: Plant) -> None:
+    plant.record()
     plant.waive()
     found = certificate(plant)
     assert found["Waived by"] == "Con" and "Signed by" not in found
-    assert found["Recorded by"] == "" and found["Signed on"]
+    assert found["Recorded by"] == "Rob" and found["Signed on"]
 
 
 def test_a_step_opened_again_after_its_signature_shows_none(

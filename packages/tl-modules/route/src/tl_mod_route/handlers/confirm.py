@@ -37,6 +37,7 @@ from tl_mod_route.errors import (
     MSG_LINKED,
     MSG_NOT_DONE,
     MSG_REDONE,
+    MSG_SHEET_ENDED,
     MSG_SIGN,
     RouteRuleError,
     RouteStateError,
@@ -50,6 +51,7 @@ from tl_mod_route.handlers.common import (
     facts_of,
     load_traveler,
     move,
+    record_state,
     require_project,
     sheet_authors,
     silent,
@@ -64,7 +66,9 @@ from tl_mod_route.names import (
     DONE,
     HELD,
     IN_PROGRESS,
+    ISSUE,
     OPEN,
+    SHEET_STANDS,
     START_PHASE,
     STEP_CONFIRM_REFUSED,
     STEP_CONFIRMED,
@@ -84,6 +88,12 @@ _ASSIGNEE_SQL = text(
     f"JOIN {ASSIGNMENT_LINE_TABLE} l ON l.assignment_id = a.id "
     "WHERE l.kind = 'step' AND l.traveler_id = :traveler AND l.step_key = :step "
     "AND a.assignee_id = :actor AND COALESCE(r.status, 'Offered') <> :cancelled"
+)
+#: A check sheet that was sent, returned or voided after a fact named it.
+_SHEET_CHANGED_SQL = text(
+    "SELECT 1 FROM events WHERE stream_id = :sheet AND event_type IN "
+    "('Submission.Submitted', 'Submission.Returned', 'Submission.Voided') "
+    "AND seq > (SELECT seq FROM events WHERE event_id = :fact) LIMIT 1"
 )
 #: The traveler that has an inspection as a gate: it stores the first id of the chain.
 _GATE_SQL = text(
@@ -233,6 +243,10 @@ def check_step(
     sheets = attempt_facts(facts, step_key, attempt)
     if actor in sheet_authors(conn, sheets, must_read=seen is not None):
         raise ForbiddenError(MSG_DOER)
+    # after the reader check above, so it tells nothing new. An issue's traveler is asked by
+    # ``handle_confirm_step``: quality's sign asks these checks first and says a changed form itself
+    if seen is not None and traveler.subject_type != ISSUE:
+        require_sheet_stands(conn, sheets)
     if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)
     if seen is not None:
@@ -243,6 +257,19 @@ def check_step(
                 require_not_redone(route, facts, step, attempt)
         check_seen(facts, step_key, attempt, seen)
     return view
+
+
+def require_sheet_stands(conn: Connection, facts: Sequence[Fact]) -> None:
+    """``MSG_SHEET_ENDED`` when the newest fact of the attempt names a check sheet that is no longer
+    Submitted or Accepted, or that was sent, returned or voided after the fact: one sent again may
+    be about another record and have other answers than the one that was recorded."""
+    if not facts or facts[-1].submission_id is None:
+        return
+    newest = facts[-1]
+    sheet = str(newest.submission_id)
+    changed = conn.execute(_SHEET_CHANGED_SQL, {"sheet": sheet, "fact": newest.event_id}).first()
+    if changed is not None or record_state(conn, sheet, "") not in SHEET_STANDS:
+        raise RouteStateError(MSG_SHEET_ENDED)
 
 
 def confirmed_event(
@@ -370,6 +397,9 @@ def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:
         attempt=cmd.attempt,
         seen=cmd.seen_fact_event_ids,
     )
+    if traveler.subject_type == ISSUE:  # no assignment of one, so this is its only confirm
+        facts = facts_of(uow.conn(), traveler.id)
+        require_sheet_stands(uow.conn(), attempt_facts(facts, cmd.step_key, cmd.attempt))
     written = append(
         uow,
         cmd,

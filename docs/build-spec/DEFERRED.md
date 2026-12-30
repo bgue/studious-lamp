@@ -458,6 +458,7 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | The web evidence list of a turnover step reads 500 sheets of a form in the project and then picks the subsystem's, so a sheet past the cut cannot be cited there (S4b) | No project is near 500 walkdowns | With the next web piece |
 | An ITR whose check sheet is voided or returned after the confirm still counts for the certificate (wave review F4, owner question Q41) | A finished ITR cannot be redone yet, so a hold would last for good | Before first site use, with the way to redo ITRs |
 | After a tag is restricted, its number is still in pending and past proposals (`/proposals`, a proposal's history, the subsystem's activity) and in engineering's own reads (`/projects/{p}/tags` lists it; `/tags/{number}` and `get_tag` tell a hidden tag from a missing one) (wave review, item 1) | No tag has a class today | Before a tag can be restricted |
+| An assignment marked Done whose step was then refused and waived stays Done for good: it can be neither cancelled nor confirmed (wave review, N3; older than completions) | The traveler goes on without it; only the assignment list shows it | With the next assignment piece |
 
 ## P2-REGISTER S7 follow-ups (2026-12-30)
 | Item | Why deferred | Phase |

@@ -18,8 +18,8 @@ S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
 S4a p mrg f a2538f808 travelers on items, required values, pack 1.1.0
 S4b p mrg f a043ee364 roll-up, ITP, flag, void
 S4c p mrg f 15c753334 `CreateTravelers`, cap 30 since PG4
-S7a p disp f - credit figure and recompute; Q23 answered
-S7b p blk f - one-path refusal; waits Q33
+S7a p blk f - built, reviewed; waits Q34
+S7b p blk f - built, reviewed; waits Q34
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
@@ -119,7 +119,8 @@ Q21 Demo clause 10 says the ITP view shows the RT step; the pack's `nde` step ha
 Q22 The refusal `scope item takes credit another way` tells a reader that something takes credit, even a member they may not read. Default: accepted (design F6); for the wave security review. needs owner raised r5
 Q23 S7 reads members with no viewer for the stored credit figure and for the one-path refusal; AGENTS.md allows no read without the class filter. Precedent: `TravelerSource` (RT-1). Allow it for these two, or count only what the acting user may see? needs owner raised r5
 Q23 answered 2026-12-30: yes for the stored figure, only the total is shown. The refusal half is Q33.
-Q33 PERMISSION: may the refusal of a second credit path (`scope item takes credit another way`) count an item the person may not read? It tells them that something hidden is there. Default: yes, the text names nothing. S7b waits.
+Q33 answered 2026-12-30: yes. It was: may the refusal of a second credit path (`scope item takes credit another way`) count an item the person may not read? It tells them that something hidden is there. The text names nothing.
+Q34 PERMISSION (S7 review F1, F2; the merge of S7 waits): may a reader of a package see two more things about a restricted item behind its total? (a) `IWP.ProgressRecorded` carries who acted on it and when; (b) the refusal of an item of another type tells which type the hidden one is. Recommended: yes to both. If no to (a): a system actor and a fresh correlation id.
 Q24 Until sampling exists the `nde` step is never in a traveler and its 15 leaves the denominator: a weld can show 100 % with no radiography. Default: kept, stated as a limit; alternative: every weld gets the `nde` step until sampling decides. needs owner raised S4a review
 Q25 `RetireSchemaPackage` looks only at the project's adoption: after a project moved to a newer version the old one can be retired while travelers run on it; `route_of` then refuses every step of them (by reading: `source.py` `_PACKAGES_SQL`, `handlers/step.py`). Older than the register. Default: refuse retiring while a live traveler uses the version (a module hook in schemareg, own piece). needs owner raised S4b review
 Q26 ANSWERED 2026-12-26 by the owner: yes. Table, switch, missing hides, one rebuild: `docs/tickets/P2-HSQL/`. More than two hops: a later, separate question.
@@ -134,7 +135,7 @@ Q32 An agent token reads unrestricted records of every module, closed ones too, 
 ## NEXT
 1. Dispatch T05 and T03 side by side (builder), beside QUAL U0b. T11 may take the next slot (needs nothing open).
 2. `openapi.json`: T05 and U0b both regenerate it; the later merge runs `just gen`.
-3. S7a now; S7b and T12b clause 4 leg wait for Q33.
+3. S7a, then S7b, then T12b.
 4. T13 last.
 5. Wave security review after S7 (SR1, SR3, SR4, SR5; add T03, T05), range from the p2/kit merge (D20).
 6. P2-QUAL U0b owns the route module: no register ticket edits `tl_mod_route` beside it.
