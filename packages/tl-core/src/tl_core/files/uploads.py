@@ -134,6 +134,10 @@ _BY_BYTES = text(
     f"SELECT {_COLUMNS} FROM pending_upload "
     "WHERE account_id = :account AND project_id = :project AND content_sha256 = :sha"
 )
+_HOLDS = text(
+    "SELECT 1 FROM pending_upload WHERE account_id = :account AND project_id = :project "
+    "AND content_sha256 = :sha AND kind = :kind AND received_at > :cutoff"
+)
 _BY_ID = text(
     f"SELECT {_COLUMNS} FROM pending_upload "
     "WHERE id = :id AND account_id = :account AND project_id = :project AND received_at > :cutoff"
@@ -185,6 +189,21 @@ def _row(r: Row[Any]) -> PendingRow:
         kind=str(r.kind),
         received_at=_parse(str(r.received_at)),
     )
+
+
+def holds_unclaimed(
+    conn: Connection, *, actor: str, project: str, sha256: str, now: datetime
+) -> bool:
+    """``actor`` holds an unclaimed photo of these bytes in ``project``, received within
+    ``HELD_FOR`` of ``now`` (a snapshot is not a photo)."""
+    params = {
+        "account": actor,
+        "project": project,
+        "sha": sha256,
+        "kind": KIND_PHOTO,
+        "cutoff": stamp(now - HELD_FOR),
+    }
+    return conn.execute(_HOLDS, params).first() is not None
 
 
 class PendingUploads:

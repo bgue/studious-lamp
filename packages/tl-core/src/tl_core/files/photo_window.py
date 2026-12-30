@@ -1,4 +1,5 @@
-"""The late window of a create that carries photos (P2-VP2 S9; ADR-0033 decision 7a(b)).
+"""The late window of a command that carries photos (P2-VP2 S9; ADR-0033 decision 7a(b); ADR-0070
+decision 8).
 
 A queued create that is delivered with at least one upload may be older than the 72 hours every
 other queued item keeps: ``forms.late_accept_hours_with_photo`` (default 168) for the three
@@ -8,6 +9,10 @@ from the instant the person pressed Submit (``captured_at``) to receipt. With no
 ``captured_at``, nothing here refuses: the 72 hour rule of a create without photos is ADR-0031's.
 
 ``captured_at`` is used for this check only; it is not stored (no event field carries it).
+
+``RecordStep`` is in ``WINDOWED`` too (P2-RT2A S9) but never calls ``check_window``: its handler
+asks ``late_window_hours`` itself, and gives the longer window to a ``done_at`` only when the fact
+cites a photo whose bytes the actor still holds unclaimed (``uploads.holds_unclaimed``).
 """
 
 from __future__ import annotations
@@ -24,7 +29,7 @@ BASE_HOURS = 72
 SETTING_WINDOW = "forms.late_accept_hours_with_photo"
 SETTING_RETENTION = "idempotency.retention_days"
 #: The commands that may carry a longer window when they carry an upload.
-WINDOWED = frozenset({"RaisePunchItem", "RaiseTechnical", "RaiseRequisition"})
+WINDOWED = frozenset({"RaisePunchItem", "RaiseTechnical", "RaiseRequisition", "RecordStep"})
 TOO_LATE = "This was raised too long ago to be accepted. Raise it again."
 
 #: The one clock of this module; a test replaces it with ``monkeypatch.setattr``.
@@ -46,7 +51,7 @@ def now() -> datetime:
 
 
 def late_window_hours(conn: Connection, command_name: str) -> int:
-    """Hours a create of ``command_name`` that carries an upload may be old."""
+    """Hours a ``command_name`` that carries an upload may be old."""
     if command_name not in WINDOWED:
         return BASE_HOURS
     hours = int(value_of(conn, SETTING_WINDOW))

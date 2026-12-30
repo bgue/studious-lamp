@@ -7,8 +7,9 @@ the list the page offered this reader) and ``upload_ids`` (photos already upload
 built by name from the command table, as ``pages/forms.py`` does, and run by ``run_command``: every
 refusal reaches the page as the status line ``! <text>`` (``WebRoute``). The photos are attached to
 the traveler in the command's own unit of work (``photo_attach.evidence_hooks``); when a photo is
-no longer available the answer also swaps a fresh, empty photo field into the step. ``done_at`` is
-not posted and ``recorded_by`` is stamped from the actor; no form value reaches either.
+no longer available the answer also swaps a fresh, empty photo field into the step. ``done_on`` (a
+step that takes photos) is the site's wall clock and is posted as ``done_at``; left empty, none is.
+``recorded_by`` is stamped from the actor; no form value reaches it.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import PRINCIPAL_KEY, guard
 from tl_api.commands import command_spec, run_command
+from tl_api.routes.route import site_instant
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import viewer_for
 from tl_core.files.photo_attach import UploadMissing, evidence_hooks
@@ -43,6 +45,7 @@ BAD_QUANTITY = "the quantity must be a number such as 12.5"
 #: the two equal).
 MSG_EVIDENCE = "the evidence is missing or does not fit the step"
 BAD_PHOTOS = "add the photos again"
+BAD_DONE_ON = "that is not a date and time"
 
 
 def _add_fresh_photo_field(request: Request, answer: Response, project: str, number: int) -> None:
@@ -69,6 +72,7 @@ def _record(
     submission: str,
     uploads: list[str],
     idempotency_key: str,
+    done_on: str,
 ) -> Response:
     if not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
@@ -100,6 +104,9 @@ def _record(
     ctx = request.app.state.ctx
     if uploads and (ctx.files is None or ctx.objects is None):
         return status_fragment(request, UNAVAILABLE, 503)
+    done_at = site_instant(ctx, project, done_on) if done_on else None
+    if done_on and done_at is None:
+        return status_fragment(request, BAD_DONE_ON, 422)  # the value is never echoed
     assignment_id = client.get_assignment(project, assignment).row.id if assignment else None
     spec = command_spec("RecordStep")
     assert spec is not None  # the module's commands are in the table
@@ -114,6 +121,7 @@ def _record(
                 "quantity": quantity or None,
                 "assignment_id": assignment_id,
                 "evidence": evidence,
+                "done_at": done_at,
             }
         )
     except ValidationError:
@@ -167,9 +175,9 @@ async def record_step(
     _actor: Annotated[str, Depends(guard("route.view"))],
 ) -> Response:
     form = await request.form()
-    quantity, assignment, submission, idempotency_key = (
+    quantity, assignment, submission, idempotency_key, done_on = (
         value.strip() if isinstance(value := form.get(name, ""), str) else ""
-        for name in ("quantity", "assignment", "submission", "idempotency_key")
+        for name in ("quantity", "assignment", "submission", "idempotency_key", "done_on")
     )
     uploads = [v for v in form.getlist("upload_ids") if isinstance(v, str)]
     return await run_in_threadpool(
@@ -183,4 +191,5 @@ async def record_step(
         submission,
         uploads,
         idempotency_key,
+        done_on,
     )
