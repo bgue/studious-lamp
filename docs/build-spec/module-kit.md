@@ -169,7 +169,8 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
   column of its name and its choices from the enum or the workflow states. A `{label}` or `column` entry on a slot of range
   `Ulid` is an error: an id is shown only through `ref_key` or `ref_title`.
 - **C4 States.** `states` is the workflow whose `record_type` is the record's. With `move: t` and no `from`, a command takes the
-  `from` states of transition `t`, in the workflow's order.
+  `from` states of transition `t`, in the workflow's order. An act of a record type without states is offered always (to a
+  viewer who holds its word, while the record is not voided).
 - **C5 Inputs.** `record: T` is kind `record`; `choices` is `choice`; else the kind follows the range of the event slot or the
   record column of the same name (`datetime`, `integer`, `boolean`, the date pattern), and is `line` when neither exists or it
   is text. `max` defaults to N of a column pattern `^.{1,N}$` or `^[\s\S]{1,N}$`; a `line` or `text` input with no length is an

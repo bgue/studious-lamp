@@ -1,6 +1,6 @@
 # Module spec: completions
 
-Status: slice 1 (P2-COMPLETIONS-S2, S3, S4a). Brief sections: §9 M8. Decisions: ADR-0090.
+Status: slice 1 (P2-COMPLETIONS-S2, S3, S4a, S4b). Brief sections: §9 M8. Decisions: ADR-0090.
 
 ## Purpose
 Systems and subsystems of a project, and the certificate of a subsystem as a signed step of its
@@ -22,6 +22,8 @@ system gets none. The other three act on a subsystem and write nothing to its st
 | `AssignMembers` (proposable as `propose_members`) | Up to 100 tag numbers join the subsystem. One tag that cannot join (ended, already in a subsystem, already linked here) refuses them all |
 | `RemoveMembers` | Members leave, with a reason; an ended tag can be removed; travelers are not touched |
 | `GenerateItrs` (also asks `route.traveler.create`) | A traveler for each member whose class has one ITR route and that has none, at most 30 in a run, lowest numbers first |
+
+A person who holds the word is offered the three on a subsystem (web, terminal) and nothing on a system.
 
 ## Members and ITRs
 A member is a tag with a `belongs_to` link of source `module` to the subsystem; a manual link is not a
@@ -47,6 +49,19 @@ confirmed nor waived, and the traveler does not complete (the route's fixed text
 | `walkdown` | The newest walkdown of a recorded, unsigned step has a failed answer, cannot be read, or was sent again, returned or voided. No walkdown yet passes |
 
 The checks are read at the lowest class whoever asks, so every reader and signer gets one answer.
+
+## The page of a subsystem
+Web, terminal and `tl completions show` have three tables; a system has none, and a table with no row
+is left out. MCP returns none.
+
+| Table | What it says |
+|---|---|
+| Tags | The first 200 members the reader sees, by number: class, ITR steps confirmed or waived, status |
+| Before mechanical completion | The checks above as `ok` or `blocked`, with a count and the first 20 keys. The same for every reader |
+| Certificate | Per signed step: recorded by, signed or waived by and on, the tags put in and taken out since (ledger order, as the reader sees them), and the category A items open now. A later attempt that is not signed yet leaves the last signature shown |
+
+On a turnover step the web evidence list holds only the check sheets about the subsystem or its
+traveler.
 
 ## Words
 `completions.view` (read), `completions.system.edit` (user), `completions.cert.sign` (controller).
