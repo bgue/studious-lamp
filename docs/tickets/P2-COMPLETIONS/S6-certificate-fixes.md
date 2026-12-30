@@ -54,3 +54,9 @@ a reader without clearance finds nothing of it.
 ## Gate
 `just check`; `just gate` on route + completions + `tests/confidentiality`; then assign; then `packages/tl-web/tests/test_web_record_evidence.py`;
 `just gate-pg` on completions and route; `just pins`; `just demo P2-COMPLETIONS`; `tests/tools` when seed or simulator changed.
+
+## Review round 1 (2026-12-30), fixed by the orchestrator
+- N1 MD: a sheet returned and sent again after the record was confirmed, about another tag and with other answers. F4b also
+  asks for a later `Submission.Submitted`, `Returned` or `Voided` of the newest fact's sheet; the text says "sent again".
+- N2 LO: a signed step that its `when` leaves out satisfied F5. Only steps a subsystem's traveler takes are counted.
+- N3 LO, older: in `docs/build-spec/DEFERRED.md`.

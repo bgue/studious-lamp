@@ -37,7 +37,7 @@ Reads (`list`, `show`, `export`) need `completions.view`. The sign word of the c
 | `no tag of this subsystem is waiting for ITRs` | Generate |
 | `this step waits for a linked record to be closed` | Record, confirm or waive a held certificate step |
 | `this step is recorded before it can be waived` | Waive a certificate step with no record in its current attempt |
-| `a check sheet of this step was returned or voided; refuse the step and record it again` | Confirm a step whose newest record names such a sheet |
+| `a check sheet of this step was returned, voided or sent again; refuse the step and record it again` | Confirm a step whose newest record names such a sheet |
 | `the person who did a step may not confirm it` | Confirm by the recorder or the author of the sheet |
 | `this step needs a sign-off word you do not hold` | Confirm or refuse the certificate step without the sign word |
 

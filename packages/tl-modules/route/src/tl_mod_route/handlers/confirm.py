@@ -90,6 +90,11 @@ _ASSIGNEE_SQL = text(
     "AND a.assignee_id = :actor AND COALESCE(r.status, 'Offered') <> :cancelled"
 )
 #: The traveler that has an inspection as a gate: it stores the first id of the chain.
+_SHEET_CHANGED_SQL = text(
+    "SELECT 1 FROM events WHERE stream_id = :sheet AND event_type IN "
+    "('Submission.Submitted', 'Submission.Returned', 'Submission.Voided') "
+    "AND seq > (SELECT seq FROM events WHERE event_id = :fact) LIMIT 1"
+)
 _GATE_SQL = text(
     f"SELECT id FROM {TRAVELER_TABLE} "
     "WHERE scope = :scope AND CAST(gate_inspections_json AS TEXT) LIKE :gate"
@@ -255,11 +260,14 @@ def check_step(
 
 def require_sheet_stands(conn: Connection, facts: Sequence[Fact]) -> None:
     """``MSG_SHEET_ENDED`` when the newest fact of the attempt names a check sheet that is no longer
-    Submitted or Accepted."""
-    sheet = facts[-1].submission_id if facts else None
-    if sheet is None:
+    Submitted or Accepted, or that was sent, returned or voided after the fact: one sent again may
+    be about another record and have other answers than the one that was recorded."""
+    if not facts or facts[-1].submission_id is None:
         return
-    if record_state(conn, sheet, "") not in SHEET_STANDS:
+    newest = facts[-1]
+    sheet = str(newest.submission_id)
+    changed = conn.execute(_SHEET_CHANGED_SQL, {"sheet": sheet, "fact": newest.event_id}).first()
+    if changed is not None or record_state(conn, sheet, "") not in SHEET_STANDS:
         raise RouteStateError(MSG_SHEET_ENDED)
 
 

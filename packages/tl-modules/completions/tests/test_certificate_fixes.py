@@ -26,6 +26,11 @@ from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.forms.forms_world import answer
 
 SIGN_LINE = "        sign: completions.cert.sign\n"
+#: A signed step that a subsystem's traveler never has.
+LEFT_OUT = (
+    "      - key: whole\n        name: Whole system\n        instruction: 'Look.'\n"
+    "        when: {q: kind, is: system}\n" + SIGN_LINE
+)
 ENDED: list[tuple[str, dict[str, str]]] = [
     ("ReturnFormSubmission", {"note": "redo"}),
     ("VoidFormSubmission", {"reason": "wrong"}),
@@ -59,10 +64,11 @@ def _unchanged(
 # --- a turnover route has a signed step ----------------------------------------------------------
 
 
+@pytest.mark.parametrize("signed", ["", LEFT_OUT], ids=["none", "left out"])
 def test_a_turnover_route_without_a_signed_step_makes_no_subsystem(
-    bare: CompletionsWorld, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    bare: CompletionsWorld, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, signed: str
 ) -> None:
-    _package(monkeypatch, tmp_path, SIGN_LINE, "")
+    _package(monkeypatch, tmp_path, SIGN_LINE, signed)
     bare.publish()
     system = bare.system()
     _unchanged(bare, KitRuleError, MSG_NO_SIGN, lambda: bare.subsystem(system))
@@ -153,6 +159,27 @@ def test_a_step_with_an_ended_sheet_is_refused_and_not_confirmed(
     world.call(
         "con", "RefuseStep", traveler_id=traveler, step_key="a-install", attempt=1, reason="again"
     )
+
+
+@pytest.mark.parametrize("about", ["the other pump", "the same"])
+def test_a_sheet_sent_again_after_the_record_is_not_confirmed(plant: Plant, about: str) -> None:
+    world = plant.world
+    _, traveler = _second_pump(plant)
+    sheet = _sheet(world, traveler)
+    _record(world, traveler, sheet)
+    _end(world, sheet, "ReturnFormSubmission", {"note": "redo"})
+    row = world.rows("SELECT answers_json FROM cur_forms_submission WHERE id = :i", i=sheet)[0]
+    given = row["answers_json"]
+    answers = json.loads(given) if isinstance(given, str) else given
+    Forms(world.db).call(
+        "rob",
+        "SubmitForm",
+        draft_id=sheet,
+        subject_id=traveler if about == "the same" else world.traveler_of(plant.pump),
+        answers=[answer(a["q"], "no", note="bad") for a in answers],
+    )
+    assert world.scalar("SELECT status FROM cur_core_record WHERE id = :i", i=sheet) == "Submitted"
+    _unchanged(world, RouteStateError, MSG_SHEET_ENDED, lambda: _confirm(world, traveler))
 
 
 def test_an_accepted_sheet_is_confirmed_and_a_waiver_asks_no_sheet(plant: Plant) -> None:

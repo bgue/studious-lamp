@@ -12,7 +12,7 @@ from __future__ import annotations
 from tl_core.kit.common import correlated
 from tl_core.kit.errors import KitRuleError
 from tl_core.ledger import NewEvent
-from tl_core.routes import RouteDef
+from tl_core.routes import RouteDef, configure_steps
 from tl_core.schema_provider import get_provider
 from tl_core.services.commands import CommandResult
 from tl_core.services.records import create_module_record
@@ -61,7 +61,9 @@ def adopted_route(scope: str) -> tuple[str, RouteDef]:
     if len(found) > 1:
         raise KitRuleError(MSG_TWO_ROUTES)
     ((package, route),) = found.items()
-    if not any(step.sign for step in route.steps):
+    # a signed step that its ``when`` leaves out of a subsystem's traveler signs nothing
+    taken = {c.key for c in configure_steps(route, {"kind": KIND_SUBSYSTEM}) if c.included}
+    if not any(step.sign and step.key in taken for step in route.steps):
         raise KitRuleError(MSG_NO_SIGN)
     return package, route
 

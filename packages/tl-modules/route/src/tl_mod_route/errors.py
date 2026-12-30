@@ -71,7 +71,8 @@ MSG_FACT_CHANGED: Final = "the facts changed since you looked; look again"
 MSG_NOT_WAIVABLE: Final = "that step cannot be waived"
 MSG_WAIVE_UNDONE: Final = "this step is recorded before it can be waived"
 MSG_SHEET_ENDED: Final = (
-    "a check sheet of this step was returned or voided; refuse the step and record it again"
+    "a check sheet of this step was returned, voided or sent again; "
+    "refuse the step and record it again"
 )
 MSG_ATTEMPT_OPEN: Final = "that step still has an open attempt"
 MSG_LINKED: Final = "this step waits for a linked record to be closed"
