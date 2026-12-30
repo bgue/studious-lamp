@@ -11,6 +11,7 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.kit.errors import MSG_UNKNOWN, KitRuleError
+from tl_core.schema_provider import get_provider
 from tl_core.services.commands import CreateRecord, UpdateRecord, VoidRecord
 from tl_core.services.errors import (
     DuplicateKeyError,
@@ -240,7 +241,7 @@ def test_a_key_with_an_outer_space_and_another_scope_are_refused(world: Completi
 def test_the_route_is_the_highest_version_of_the_one_package_that_has_it(
     world: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    provider = completions_create.get_provider()
+    provider = get_provider()
     [ref] = [r for r in provider.effective(SCOPE).packages if r.name == "co.acme.completions"]
     doc = provider.registry().get(ref.name, ref.version)  # type: ignore[attr-defined]
     [route] = doc.routes
