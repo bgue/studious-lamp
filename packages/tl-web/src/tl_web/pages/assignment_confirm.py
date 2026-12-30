@@ -77,15 +77,21 @@ def _page(request: Request, project: str, key: str) -> Response:
     detail = client.get_assignment(project, key)  # a hidden or missing one is the 404 page
     if detail.row.state != DONE:
         return render(request, "confirm.html", project=project, key=key, waiting=False, lines=[])
-    travelers: dict[str, Any] = {}
-    lines: list[dict[str, Any]] = []
-    for line in _step_lines(detail):
-        if line.traveler_key not in travelers:
-            travelers[line.traveler_key] = client.get_traveler(project, line.traveler_key)
-        traveler = travelers[line.traveler_key]
+    wanted = _step_lines(detail)
+    keys = {line.traveler_key for line in wanted}
+    first = {k: client.get_traveler(project, k) for k in keys}
+    seen: dict[int, list[str]] = {}
+    for line in wanted:
+        traveler = first[line.traveler_key]
         step = _step_of(traveler, line.step_key)
         attempt = step.attempt if step is not None else 0
-        ids = _fact_ids(client, traveler.row.id, line.step_key, attempt)
+        seen[line.line_no] = _fact_ids(client, traveler.row.id, line.step_key, attempt)
+    # shown as read after the ids: a fact recorded in between is on the page but not among the ids,
+    # so the command refuses; the other order would sign a fact the page never showed
+    travelers = {k: client.get_traveler(project, k) for k in keys}
+    lines: list[dict[str, Any]] = []
+    for line in wanted:
+        step = _step_of(travelers[line.traveler_key], line.step_key)
         lines.append(
             {
                 "no": line.line_no,
@@ -97,8 +103,8 @@ def _page(request: Request, project: str, key: str) -> Response:
                 "recorders": step.recorders if step is not None else 0,
                 "disagrees": bool(step is not None and step.disagrees),
                 "done_at": step.done_at if step is not None else None,
-                "attempt": attempt,
-                "seen": ",".join(ids),
+                "attempt": step.attempt if step is not None else 0,
+                "seen": ",".join(seen[line.line_no]),
             }
         )
     return render(request, "confirm.html", project=project, key=key, waiting=True, lines=lines)

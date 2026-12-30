@@ -26,7 +26,14 @@ All are closed to agents (`excluded:reserved`). API: `POST /commands/<name>`. CL
 
 Reads need `techreg.view`; `export` and the report `technical-register` need `techreg.export` (agents refused).
 The CLI takes keys; the API takes record ids for `item`, `under` and `parent_id`. Plain `SetPsetValues` is refused on a Superseded or Void item.
-Commands of other modules used with items (none has a `tl` command): `RecordStep` (web traveler page too), `ConfirmStep` (`traveler_id`, `step_key`, `attempt`, `seen_fact_event_ids`), `VoidTraveler` (`traveler_id`, `reason`).
+Commands of other modules used with items:
+
+| Command | Fields | Command line | Web (under `/web/p/{project}/travelers/{key}`) |
+|---|---|---|---|
+| `RecordStep` | | none | the traveler page |
+| `ConfirmStep` | `traveler_id`, `step_key`, `attempt`, `seen_fact_event_ids` | `tl traveler confirm KEY STEP [--yes]` | `steps/{step_key}/confirm` |
+| `RefuseStep` | `traveler_id`, `step_key`, `attempt`, `reason` | `tl traveler refuse KEY STEP --reason TEXT` | `steps/{step_key}/refuse` |
+| `VoidTraveler` | `traveler_id`, `reason` | `tl traveler void KEY --reason TEXT [--yes]` | `void` |
 
 ## Doors
 | Door | What |

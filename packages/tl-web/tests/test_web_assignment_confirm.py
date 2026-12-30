@@ -38,6 +38,7 @@ from tl_mod_assign.walk_world import (
 )
 from tl_mod_route.errors import MSG_DOER as ROUTE_DOER
 from tl_mod_route.errors import MSG_FACT_CHANGED
+from tl_web.pages import assignment_confirm
 from tl_web.reads import WebReadClient
 
 PROJECT = "P123"
@@ -367,6 +368,31 @@ def test_a_stale_view_is_refused_and_a_fresh_one_confirms(site: Site) -> None:
     assert fresh["seen_1"] != old["seen_1"]
     answer = dora.post(f"{P}/assignments/{key}/confirm", fresh)
     assert CONFIRMED in answer.text
+
+
+def test_a_fact_recorded_while_the_page_is_read_is_shown_and_not_signed(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = site.w
+    traveler, assignment = pour_done(w)
+    url = f"{P}/assignments/{w.key(assignment)}/confirm"
+    fact_ids = assignment_confirm._fact_ids  # pyright: ignore[reportPrivateUsage]
+    late = [traveler]
+
+    def between(client: Any, traveler_id: str, step_key: str, attempt: int) -> list[str]:
+        ids = fact_ids(client, traveler_id, step_key, attempt)
+        if step_key == "pour" and late:
+            w.step("uma", late.pop(), "pour", quantity="7")
+        return ids
+
+    monkeypatch.setattr(assignment_confirm, "_fact_ids", between)
+    dora = site.who("dora")
+    text = dora.get(url).text
+    assert not late and "the facts disagree" in text
+    before = site.ledger()
+    form = {k: v for k, v in hidden(text).items() if k != "csrf"}
+    assert refused(dora.post(url, form).text, MSG_FACT_CHANGED)
+    assert site.ledger() == before
 
 
 # --- 5. a forged body ---------------------------------------------------------------------------
