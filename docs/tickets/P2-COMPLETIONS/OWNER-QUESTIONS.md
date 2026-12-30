@@ -40,6 +40,6 @@ completion certificate of a subsystem.
 | Q36 | **Yes:** a tag that has no class holds the certificate until it is classed. No: it would pass like a class without an ITR. |
 | Q37 | **Yes:** an open item counts when raised from the subsystem or a tag in it, not when only the system name is typed on it; the runbook says so. No: typed names must be matched too. |
 
-Separately from these questions, the schema, access-word and wording approvals of this work (gates G1 to G5 in the plan) are
+Separately from these questions, the schema, access-word and wording approvals of this work (gates G1, G2, G3 and G5 in the plan) are
 still pending with you. One low-risk security note is open: an agent's pending proposal keeps tag numbers as text, which
 matters only once tags can be restricted.
