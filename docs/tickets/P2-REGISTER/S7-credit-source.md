@@ -1,5 +1,15 @@
 # S7 register credit source and the one-credit-path rule   kind: piece   review: full (in SR4)   base: p2/register
-Branch `p2/register-s7-credit`, worktree `/home/user/wt/register-s7`. Depends: **S3, S4a, S4b merged**. Contract: design 1.4; R7, R15, R16; D39. Approver (awp registration): owner, A-REG-11. **Not to be dispatched before the owner answers Q23** (the unfiltered read below).
+Branch `p2/register-s7-credit`, worktree `/home/user/wt/register-s7`. Depends: **S3, S4a, S4b merged**. Contract: design 1.4; R7, R15, R16; D39. Approver (awp registration): owner, A-REG-11. 
+
+## Split (2026-12-30)
+The owner answered Q23 for the **stored figure**: it counts restricted members and shows only the total. The refusal of a second
+credit path also reads without the viewer filter and tells a person that something they may not read is there; that is Q33, open.
+- **S7a, dispatched:** section 2 without `takes`; `holders` and section 4; must-hold 1, 2, 3, 5, 6, 7. Of section 1 only `holders`.
+  Until S7b two sources can claim one scope item: `claim` lets the first registered one win, so nothing is credited twice.
+  A test pins that: an item with a traveler of its own and members earns by the traveler.
+- **S7b, waits for Q33:** `MSG_TAKEN`, `taken_by_other`, `takes`, section 3, must-hold 4, mutants 3 and 4.
+The unfiltered read of S7a returns fractions and the scope items to recompute, to the engine only. It never reaches a page, an
+answer, an event other than `IWP.ProgressRecorded`, or an error text.
 
 ## Read first
 `tl_mod_awp/progress/{sources,engine}.py` (`ScopeItemRow`, `claim`), `handlers/progress.py` (`owner_iwp`, `record_progress`); `tl_mod_route/{credit_source,subject_reads}.py`, `handlers/create.py`;
