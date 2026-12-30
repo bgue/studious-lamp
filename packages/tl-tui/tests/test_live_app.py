@@ -32,16 +32,20 @@ from tl_tui.widgets.record_view import RecordView
 
 
 class SlowClient(FakeClient):
-    """Reads take ``delay`` seconds and remember which thread ran them."""
+    """Reads take ``delay`` seconds, wait while ``gate`` is clear, and remember which thread ran
+    them."""
 
     def __init__(self) -> None:
         super().__init__()
         self.delay = 0.0
+        self.gate = threading.Event()
+        self.gate.set()
         self.read_threads: list[str] = []
 
     def list_records(self, scope: str, **kwargs: Any) -> list[dict[str, Any]]:
         self.read_threads.append(threading.current_thread().name)
         time.sleep(self.delay)
+        self.gate.wait(20)  # bounded: a read on the UI thread fails the test, not hangs it
         return super().list_records(scope, **kwargs)
 
 
@@ -129,13 +133,13 @@ def test_the_ui_stays_responsive_while_the_refresh_reads_in_a_worker() -> None:
         await pilot.pause()
         grid = grid_of(app)
         client.read_threads.clear()
-        client.delay = 0.6
-        started = time.monotonic()
+        client.gate.clear()  # no clock: a busy machine must not fail this
         feed.push(*bob_updates(client, "S-1", title="slow"))
         await until(pilot, lambda: bool(client.read_threads))
-        await pilot.press("down")  # the loop must answer while the worker sleeps
+        await pilot.press("down")  # the loop must answer while the worker's read is held
         assert grid.cursor_row == 1
-        assert time.monotonic() - started < 0.55
+        assert row_of(grid, "S-1")["title"] != "slow"
+        client.gate.set()
         assert client.read_threads[0] != threading.main_thread().name
         await until(pilot, lambda: row_of(grid, "S-1")["title"] == "slow")
         assert grid.cursor_row == 1  # the cursor stayed on its row through the refresh

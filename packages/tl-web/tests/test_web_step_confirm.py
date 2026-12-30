@@ -206,13 +206,13 @@ def test_a_check_sheet_returned_after_the_look_refuses_the_send(
 def test_a_step_that_names_a_sign_word_asks_for_it(
     site: Any, world: WalkWorld, tmp_path: Path, act: str
 ) -> None:
-    path = tmp_path / "schema" / f"{PACKAGE}.yaml"
-    data = yaml.safe_load(path.read_text("utf-8"))
+    package = tmp_path / "schema" / f"{PACKAGE}.yaml"
+    data = yaml.safe_load(package.read_text("utf-8"))
     steps = [s for r in data["routes"] for s in r["steps"] if s["key"] == "formwork"]
     assert steps
     for step in steps:
         step["sign"] = "quality.verify"  # dora holds it, but it is no word of the subject's module
-    path.write_text(yaml.safe_dump(data, sort_keys=False), "utf-8")
+    package.write_text(yaml.safe_dump(data, sort_keys=False), "utf-8")
     with use_provider(DirectorySchemaProvider(tmp_path / "schema")):
         world.open_traveler = world.open_traveler_on_new_item()  # made on the route as it is now
         record(world)
