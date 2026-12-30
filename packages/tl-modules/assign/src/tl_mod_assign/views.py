@@ -27,8 +27,10 @@ from tl_mod_assign.names import (
     ASSIGNMENT_TABLE,
     CANCELLED,
     CONFIRMED,
+    COUNTERED,
     CREW_KIND,
     CREW_MEMBER_TABLE,
+    DECLINED,
     DONE,
     LINE_TABLE,
     OFFERED,
@@ -39,9 +41,9 @@ from tl_mod_assign.names import (
 MAX_LIMIT: Final = 500
 MSG_STATE: Final = "unknown assignment state"
 MSG_DAY: Final = "a day is YYYY-MM-DD"
-STATES: Final = (OFFERED, ACCEPTED, DONE, CONFIRMED, CANCELLED)
+STATES: Final = (OFFERED, COUNTERED, DECLINED, ACCEPTED, DONE, CONFIRMED, CANCELLED)
 #: The states of an assignment that still waits for someone.
-OPEN_STATES: Final = (OFFERED, ACCEPTED, DONE)
+OPEN_STATES: Final = (OFFERED, COUNTERED, ACCEPTED, DONE)
 
 
 @dataclass(frozen=True)
@@ -85,6 +87,12 @@ class AssignmentDetail:
     confirmed_at: str | None
     cancel_reason: str | None
     version: int
+    # with defaults, so the API's response schema gains them as additions
+    decline_reason: str | None = None
+    counter_start: str | None = None
+    counter_end: str | None = None
+    counter_shift: str | None = None
+    counter_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +112,7 @@ _COLUMNS = (
     "a.assignee_kind, cr.key AS crew_key, cr.title AS crew_name, "
     "a.window_start, a.window_end, a.shift, a.place, tr.key AS traveler_key, a.offered_by, "
     "a.accepted_at, a.done_at, a.confirmed_by, a.confirmed_at, a.cancel_reason, "
+    "a.decline_reason, a.counter_start, a.counter_end, a.counter_shift, a.counter_reason, "
     f"(SELECT COUNT(*) FROM {LINE_TABLE} n WHERE n.assignment_id = a.id) AS lines_total, "
     "t.id AS t_id, t.subject_id, t.subject_type, t.route_package, t.route_id, t.route_version, "
     "t.route_hash, t.steps_json, "
@@ -221,6 +230,11 @@ def _details(
                 confirmed_at=_text(head["confirmed_at"]),
                 cancel_reason=_text(head["cancel_reason"]),
                 version=int(head["version"]),
+                decline_reason=_text(head["decline_reason"]),
+                counter_start=_text(head["counter_start"]),
+                counter_end=_text(head["counter_end"]),
+                counter_shift=_text(head["counter_shift"]),
+                counter_reason=_text(head["counter_reason"]),
             )
         )
     return details
@@ -312,10 +326,10 @@ def my_work_today(
     *,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> list[AssignmentDetail]:
-    """The open assignments (``Offered``, ``Accepted``, ``Done``) of ``assignee_id`` whose window
-    holds ``today`` (``YYYY-MM-DD``, a parameter: nothing here reads the clock), by window start
-    then key; at most ``MAX_LIMIT`` of them, at most five statements. Those of a crew the account
-    is in on that day are theirs too."""
+    """The open assignments (``Offered``, ``Countered``, ``Accepted``, ``Done``) of
+    ``assignee_id`` whose window holds ``today`` (``YYYY-MM-DD``, a parameter: nothing here reads
+    the clock), by window start then key; at most ``MAX_LIMIT`` of them, at most five statements.
+    Those of a crew the account is in on that day are theirs too."""
     day = _day(today)
     visible, extra = confidentiality.not_hidden("r.id", viewer)
     source, found = _filtered(

@@ -213,7 +213,7 @@
       "payload_class": "AssignmentCancelledPayload",
       "sample": "samples/Assignment.Cancelled.v1.json",
       "schema": "schemas/Assignment.Cancelled.v1.json",
-      "title": "An offered, accepted or done assignment was cancelled.",
+      "title": "An offered, countered, accepted or done assignment was cancelled.",
       "version": 1
     },
     {
@@ -223,6 +223,33 @@
       "sample": "samples/Assignment.Confirmed.v1.json",
       "schema": "schemas/Assignment.Confirmed.v1.json",
       "title": "A controller confirmed the assignment.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.CounterAnswered.v1",
+      "event_type": "Assignment.CounterAnswered",
+      "payload_class": "AssignmentCounterAnsweredPayload",
+      "sample": "samples/Assignment.CounterAnswered.v1.json",
+      "schema": "schemas/Assignment.CounterAnswered.v1.json",
+      "title": "The offerer, or a controller, accepted or rejected the proposed window.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.Countered.v1",
+      "event_type": "Assignment.Countered",
+      "payload_class": "AssignmentCounteredPayload",
+      "sample": "samples/Assignment.Countered.v1.json",
+      "schema": "schemas/Assignment.Countered.v1.json",
+      "title": "The assignee, or the crew's foreman, proposed another window.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.Declined.v1",
+      "event_type": "Assignment.Declined",
+      "payload_class": "AssignmentDeclinedPayload",
+      "sample": "samples/Assignment.Declined.v1.json",
+      "schema": "schemas/Assignment.Declined.v1.json",
+      "title": "The assignee, or the crew's foreman, declined the assignment.",
       "version": 1
     },
     {

@@ -105,7 +105,7 @@ def assign_ls(
     actor: Actor = DEV_ACTOR,
     state: Annotated[
         str | None,
-        typer.Option("--state", help="Offered, Accepted, Done, Confirmed or Cancelled."),
+        typer.Option("--state", help=f"One of {', '.join(views.STATES)}."),
     ] = None,
     assignee: Annotated[str | None, typer.Option("--assignee", help="Only this user:X.")] = None,
     on: Annotated[
@@ -172,6 +172,13 @@ def assignment_lines(found: views.AssignmentDetail) -> list[str]:
         f"confirmed  {cell(found.confirmed_by, 120)}  {cell(found.confirmed_at)}",
         f"cancelled  {cell(found.cancel_reason, 300)}",
     ]
+    if found.decline_reason:
+        head.append(f"declined  {cell(found.decline_reason, 300)}")
+    if found.counter_start:
+        head.append(f"counter  {found.counter_start} to {found.counter_end}")
+        if found.counter_shift:
+            head.append(f"counter shift  {cell(found.counter_shift, 120)}")
+        head.append(f"counter reason  {cell(found.counter_reason, 300)}")
     return head + line_lines(found.lines)
 
 

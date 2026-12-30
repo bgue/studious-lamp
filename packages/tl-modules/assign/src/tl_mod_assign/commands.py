@@ -1,8 +1,10 @@
-"""The assign commands (P2-RT1 S3): offer, accept, mark done, confirm, cancel.
+"""The assign commands (P2-RT1 S3): offer, accept, mark done, confirm, cancel; decline, counter and
+answer a counter (P2-RT2A S4).
 
 Every model is ``extra="forbid"``. ``offered_by``, ``accepted_by``, ``done_by``, ``confirmed_by``,
-``cancelled_by`` and ``actor_roles`` are never fields: the handler stamps them from the
-authenticated actor (L-P1-SEC1-1). Every text has a length and is cleaned with ``tl_core.text``.
+``cancelled_by``, ``declined_by``, ``countered_by``, ``answered_by`` and ``actor_roles`` are never
+fields: the handler stamps them from the authenticated actor (L-P1-SEC1-1). Every text has a length
+and is cleaned with ``tl_core.text``.
 """
 
 from __future__ import annotations
@@ -118,7 +120,8 @@ class MarkAssignmentDone(_OnAssignment):
 
 
 class CancelAssignment(_OnAssignment):
-    """The person who offered it, or a controller, cancels an offered, accepted or done one."""
+    """The person who offered it, or a controller, cancels an offered, countered, accepted or done
+    one."""
 
     reason: str = Field(min_length=1, max_length=MAX_REASON)
 
@@ -126,6 +129,44 @@ class CancelAssignment(_OnAssignment):
     @classmethod
     def _reason(cls, value: str) -> str:
         return _one_line(value)
+
+
+class DeclineAssignment(_OnAssignment):
+    """The assignee, or the foreman of an assigned crew, declines an offered or countered one."""
+
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _one_line(value)
+
+
+class CounterAssignment(_OnAssignment):
+    """The assignee, or the foreman of an assigned crew, proposes another window for an offered
+    one. Nothing of the offer changes until the proposal is accepted."""
+
+    window_start: str = Field(pattern=DATE_PATTERN)
+    window_end: str = Field(pattern=DATE_PATTERN)
+    shift: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT)
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("window_start", "window_end")
+    @classmethod
+    def _days(cls, value: str) -> str:
+        return _day(value)
+
+    @field_validator("shift", "reason")
+    @classmethod
+    def _words(cls, value: str | None) -> str | None:
+        return None if value is None else _one_line(value)
+
+
+class AnswerCounter(_OnAssignment):
+    """The person who offered it, or a controller, accepts or rejects a proposed window; nobody the
+    work was offered to may."""
+
+    accept: bool
 
 
 class SeenLine(_Body):

@@ -49,7 +49,7 @@ HTTP_READERS = {"user": "rob", "controller": "dora", "admin": "ada", "agent": "b
 ROUTE_TYPE = "route.Traveler"
 ASSIGN_TYPE = "assign.Assignment"
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
-FOURTEEN = (
+NAMED = (
     "CreateTraveler",
     "RecordStep",
     "ConfirmStep",
@@ -61,6 +61,9 @@ FOURTEEN = (
     "VoidTraveler",
     "OfferAssignment",
     "AcceptAssignment",
+    "DeclineAssignment",
+    "CounterAssignment",
+    "AnswerCounter",
     "MarkAssignmentDone",
     "CancelAssignment",
     "ConfirmAssignment",
@@ -405,6 +408,14 @@ def command_calls(
             "lines": [{"kind": "step", "traveler_id": traveler, "step_key": "embeds"}],
         },
         "AcceptAssignment": {"assignment_id": assignment},
+        "DeclineAssignment": {"assignment_id": assignment, "reason": "No crane"},
+        "CounterAssignment": {
+            "assignment_id": assignment,
+            "window_start": "2026-12-04",
+            "window_end": "2026-12-05",
+            "reason": "Pour moved",
+        },
+        "AnswerCounter": {"assignment_id": assignment, "accept": True},
         "MarkAssignmentDone": {"assignment_id": assignment},
         "CancelAssignment": {"assignment_id": assignment, "reason": "Plan changed"},
         "ConfirmAssignment": {"assignment_id": assignment, "seen": []},
@@ -415,8 +426,8 @@ def command_calls(
 def test_every_command_answers_a_hidden_record_as_a_missing_one(world: WalkWorld, who: str) -> None:
     hidden = command_calls(world, world.secret_traveler, world.secret_assignment, world.secret_item)
     missing = command_calls(world, MISSING_ID, MISSING_ID, MISSING_ID)
-    assert set(hidden) == set(FOURTEEN)
-    for name in FOURTEEN:
+    assert set(hidden) == set(NAMED)
+    for name in NAMED:
         seen = refusal(world, who, name, **hidden[name])
         gone = refusal(world, who, name, **missing[name])
         assert_hidden_equals_missing(seen, gone)
@@ -592,16 +603,16 @@ def test_an_agent_reads_at_the_lowest_class_and_no_route_or_assign_command_is_op
     agent = READERS["agent"]
     assert (agent.level, agent.account, agent.system) == (0, "", False)
     proposed = {item.model.__name__ for item in module_proposables().values()}
-    assert not proposed & set(FOURTEEN)
+    assert not proposed & set(NAMED)
     marks = tomllib.loads((TOOLS / "delegation_marks.toml").read_text())
-    assert not set(marks.get("eligible", {})) & set(FOURTEEN)
+    assert not set(marks.get("eligible", {})) & set(NAMED)
     from tl_mod_assign.module import ASSIGN_COMMANDS
     from tl_mod_route.module import ROUTE_COMMANDS
 
     rows = {c.model.__name__: c for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)}
     # P2-RT2A S2: who is in a crew decides who may not sign its work
     crews = {"FormCrew", "AddCrewMember", "EndCrewMember", "SetForeman", "DisbandCrew"}
-    assert set(rows) == set(FOURTEEN) | crews
+    assert set(rows) == set(NAMED) | crews
     assert not proposed & crews and not set(marks.get("eligible", {})) & crews
     for name in (*crews, "ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"):
         assert rows[name].meta["delegation"] == "excluded:reserved", name

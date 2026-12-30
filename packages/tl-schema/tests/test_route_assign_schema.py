@@ -76,6 +76,11 @@ ASSIGNMENT_COLUMNS = [
     "confirmed_by",
     "confirmed_at",
     "cancel_reason",
+    "decline_reason",
+    "counter_start",
+    "counter_end",
+    "counter_shift",
+    "counter_reason",
     "last_seq",
 ]
 LINE_COLUMNS = [
@@ -148,6 +153,9 @@ ASSIGN_EVENTS = {
     "Assignment.Done": "AssignmentDonePayload",
     "Assignment.Confirmed": "AssignmentConfirmedPayload",
     "Assignment.Cancelled": "AssignmentCancelledPayload",
+    "Assignment.Declined": "AssignmentDeclinedPayload",
+    "Assignment.Countered": "AssignmentCounteredPayload",
+    "Assignment.CounterAnswered": "AssignmentCounterAnsweredPayload",
     # P2-RT2A S2
     "Crew.Formed": "CrewFormedPayload",
     "Crew.MemberAdded": "CrewMemberAddedPayload",
@@ -172,6 +180,12 @@ TRAVELER_MOVES = {
 ASSIGNMENT_MOVES = {
     ("Offered", "Accepted"),
     ("Offered", "Cancelled"),
+    ("Offered", "Declined"),
+    ("Offered", "Countered"),
+    ("Countered", "Declined"),
+    ("Countered", "Accepted"),
+    ("Countered", "Offered"),
+    ("Countered", "Cancelled"),
     ("Accepted", "Done"),
     ("Accepted", "Cancelled"),
     ("Done", "Confirmed"),
@@ -336,12 +350,21 @@ def test_assignment_workflow_moves_and_terminal_states_and_no_guard() -> None:
     definition = load_workflow(path)
     assert definition.record_type == "assign.Assignment"
     assert definition.initial_state == "Offered"
-    assert definition.state_names() == ["Offered", "Accepted", "Done", "Confirmed", "Cancelled"]
+    assert definition.state_names() == [
+        "Offered",
+        "Countered",
+        "Declined",
+        "Accepted",
+        "Done",
+        "Confirmed",
+        "Cancelled",
+    ]
     assert _moves(path) == ASSIGNMENT_MOVES
     for refused in (("Offered", "Done"), ("Confirmed", "Cancelled")):
         assert refused not in ASSIGNMENT_MOVES
     sources = {s for t in definition.transitions for s in t.from_states}
-    assert [n for n in definition.state_names() if n not in sources] == ["Confirmed", "Cancelled"]
+    final = ["Declined", "Confirmed", "Cancelled"]
+    assert [n for n in definition.state_names() if n not in sources] == final
     assert all(t.guards == [] for t in definition.transitions)
 
 

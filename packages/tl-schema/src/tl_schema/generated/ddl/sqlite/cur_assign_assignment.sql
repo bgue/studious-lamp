@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS cur_assign_assignment (
   confirmed_by TEXT,
   confirmed_at TEXT,
   cancel_reason TEXT,
+  decline_reason TEXT,
+  counter_start TEXT,
+  counter_end TEXT,
+  counter_shift TEXT,
+  counter_reason TEXT,
   last_seq INTEGER NOT NULL
 );
 

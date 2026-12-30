@@ -1,4 +1,5 @@
-"""Accept, mark done and cancel an assignment: the acts of its life before the confirmation.
+"""Accept, decline, counter, answer, mark done and cancel an assignment: the acts of its life before
+the confirmation.
 
 Every state move is a ``by_module`` workflow transition in the same unit of work as the module's
 own event. Who may act is read from the stored assignment, never from the body.
@@ -16,13 +17,24 @@ from tl_mod_route.handlers.common import facts_of
 from tl_mod_route.readiness import load_row
 
 from tl_mod_assign import crew_set
-from tl_mod_assign.commands import AcceptAssignment, CancelAssignment, MarkAssignmentDone
+from tl_mod_assign.commands import (
+    AcceptAssignment,
+    AnswerCounter,
+    CancelAssignment,
+    CounterAssignment,
+    DeclineAssignment,
+    MarkAssignmentDone,
+)
 from tl_mod_assign.errors import (
     MSG_LINES_NOT_RECORDED,
     MSG_NOT_ASSIGNEE,
+    MSG_NOT_DECIDER,
     MSG_NOT_FOREMAN,
     MSG_NOT_OFFERER,
+    MSG_OWN_WORK,
     MSG_STATE,
+    MSG_WINDOW,
+    AssignRuleError,
     AssignStateError,
 )
 from tl_mod_assign.handlers.common import (
@@ -35,17 +47,26 @@ from tl_mod_assign.handlers.common import (
     silent,
     version_of,
 )
+from tl_mod_assign.handlers.offer import check_assignee, require_readers
 from tl_mod_assign.names import (
     ACCEPTED,
     ASSIGNMENT,
     ASSIGNMENT_ACCEPTED,
     ASSIGNMENT_CANCELLED,
+    ASSIGNMENT_COUNTER_ANSWERED,
+    ASSIGNMENT_COUNTERED,
+    ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
+    COUNTERED,
     DONE,
     OFFERED,
     PERSON,
     T_ACCEPT,
     T_CANCEL,
+    T_COUNTER,
+    T_COUNTER_ACCEPTED,
+    T_COUNTER_REJECTED,
+    T_DECLINE,
     T_DONE,
 )
 
@@ -83,6 +104,13 @@ def _require_may_report(uow: UnitOfWork, item: Assignment, cmd: Command) -> None
         raise ForbiddenError(MSG_NOT_ASSIGNEE)
 
 
+def _moment(uow: UnitOfWork, cmd: Command) -> dict[str, str]:
+    """``at`` and the site's calendar day of it, from one reading of the clock. The day is kept in
+    the event: a setting changed or locked later cannot move it."""
+    now = utcnow()
+    return {"at": iso_utc(now), "day": crew_set.today(uow.conn(), cmd.scope, now)}
+
+
 def _act(
     uow: UnitOfWork, cmd: Command, item: Assignment, event: NewEvent, transition: str
 ) -> CommandResult:
@@ -105,9 +133,107 @@ def handle_accept_assignment(uow: UnitOfWork, cmd: AcceptAssignment) -> CommandR
     _require_state(item, OFFERED)
     event = NewEvent(
         event_type=ASSIGNMENT_ACCEPTED,
-        payload=silent({"record_id": item.id, "accepted_by": cmd.actor, "at": iso_utc(utcnow())}),
+        payload=silent({"record_id": item.id, "accepted_by": cmd.actor, **_moment(uow, cmd)}),
     )
     return _act(uow, cmd, item, event, T_ACCEPT)
+
+
+def handle_decline_assignment(uow: UnitOfWork, cmd: DeclineAssignment) -> CommandResult:
+    """Offered or Countered to Declined, by whoever may accept it."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    item = load_assignment(uow, cmd.scope, cmd.assignment_id)
+    _require_may_accept(uow, item, cmd)
+    _require_state(item, OFFERED, COUNTERED)
+    event = NewEvent(
+        event_type=ASSIGNMENT_DECLINED,
+        payload=silent(
+            {
+                "record_id": item.id,
+                "declined_by": cmd.actor,
+                "reason": cmd.reason,
+                **_moment(uow, cmd),
+            }
+        ),
+    )
+    return _act(uow, cmd, item, event, T_DECLINE)
+
+
+def handle_counter_assignment(uow: UnitOfWork, cmd: CounterAssignment) -> CommandResult:
+    """Offered to Countered, by whoever may accept it; the offered window stands until answered."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    item = load_assignment(uow, cmd.scope, cmd.assignment_id)
+    _require_may_accept(uow, item, cmd)
+    _require_state(item, OFFERED)
+    if cmd.window_end < cmd.window_start:
+        raise AssignRuleError(MSG_WINDOW)
+    event = NewEvent(
+        event_type=ASSIGNMENT_COUNTERED,
+        payload=silent(
+            {
+                "record_id": item.id,
+                "countered_by": cmd.actor,
+                "window_start": cmd.window_start,
+                "window_end": cmd.window_end,
+                "shift": cmd.shift,
+                "reason": cmd.reason,
+                "at": iso_utc(utcnow()),
+            }
+        ),
+    )
+    return _act(uow, cmd, item, event, T_COUNTER)
+
+
+def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None:
+    """The offerer or a controller, and nobody the assignment bars from signing its work."""
+    conn = uow.conn()
+    if item.offered_by != cmd.actor and not holds_word(
+        conn,
+        holder_for_actor(conn, cmd.actor),
+        scope=cmd.scope,
+        module="assign",
+        word=CONTROLLER_WORD,
+    ):
+        raise ForbiddenError(MSG_NOT_DECIDER)
+    if cmd.actor in crew_set.refused_set(conn, item.id):
+        raise ForbiddenError(MSG_OWN_WORK)
+
+
+def handle_answer_counter(uow: UnitOfWork, cmd: AnswerCounter) -> CommandResult:
+    """Countered to Accepted on the proposed window, or back to Offered on the offered one."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    item = load_assignment(uow, cmd.scope, cmd.assignment_id)
+    _require_may_decide(uow, item, cmd)
+    _require_state(item, COUNTERED)
+    start, end, shift = item.window_start, item.window_end, item.shift
+    if cmd.accept:
+        assert item.counter_start is not None and item.counter_end is not None
+        start, end = item.counter_start, item.counter_end
+        shift = item.counter_shift or item.shift
+        # the new window brings in whoever is in the crew then, and classes may have changed
+        _, readers = check_assignee(
+            uow, cmd.scope, item.assignee_kind, item.assignee_id, start, end
+        )
+        if item.traveler_id is not None:
+            require_readers(uow.conn(), item.traveler_id, readers)
+    event = NewEvent(
+        event_type=ASSIGNMENT_COUNTER_ANSWERED,
+        payload=silent(
+            {
+                "record_id": item.id,
+                "answered_by": cmd.actor,
+                "accept": cmd.accept,
+                "window_start": start,
+                "window_end": end,
+                "shift": shift,
+                **_moment(uow, cmd),
+            }
+        ),
+    )
+    transition = T_COUNTER_ACCEPTED if cmd.accept else T_COUNTER_REJECTED
+    return _act(uow, cmd, item, event, transition)
 
 
 def handle_mark_assignment_done(uow: UnitOfWork, cmd: MarkAssignmentDone) -> CommandResult:
@@ -139,13 +265,13 @@ def handle_mark_assignment_done(uow: UnitOfWork, cmd: MarkAssignmentDone) -> Com
                 raise AssignStateError(MSG_LINES_NOT_RECORDED)
     event = NewEvent(
         event_type=ASSIGNMENT_DONE,
-        payload=silent({"record_id": item.id, "done_by": cmd.actor, "at": iso_utc(utcnow())}),
+        payload=silent({"record_id": item.id, "done_by": cmd.actor, **_moment(uow, cmd)}),
     )
     return _act(uow, cmd, item, event, T_DONE)
 
 
 def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandResult:
-    """Offered, Accepted or Done to Cancelled, by the person who offered it or a controller."""
+    """Offered, Countered, Accepted or Done to Cancelled, by the offerer or a controller."""
     require_project(cmd)
     cmd = correlated(cmd)
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
@@ -157,7 +283,7 @@ def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandR
         word=CONTROLLER_WORD,
     ):
         raise ForbiddenError(MSG_NOT_OFFERER)
-    _require_state(item, OFFERED, ACCEPTED, DONE)  # Done: work that was refused
+    _require_state(item, OFFERED, COUNTERED, ACCEPTED, DONE)  # Done: work that was refused
     event = NewEvent(
         event_type=ASSIGNMENT_CANCELLED,
         payload=silent(
@@ -165,7 +291,7 @@ def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandR
                 "record_id": item.id,
                 "cancelled_by": cmd.actor,
                 "reason": cmd.reason,
-                "at": iso_utc(utcnow()),
+                **_moment(uow, cmd),
             }
         ),
     )

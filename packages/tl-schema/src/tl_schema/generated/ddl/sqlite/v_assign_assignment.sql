@@ -26,6 +26,11 @@ SELECT
   t.done_at AS done_at,
   t.confirmed_by AS confirmed_by,
   t.confirmed_at AS confirmed_at,
-  t.cancel_reason AS cancel_reason
+  t.cancel_reason AS cancel_reason,
+  t.decline_reason AS decline_reason,
+  t.counter_start AS counter_start,
+  t.counter_end AS counter_end,
+  t.counter_shift AS counter_shift,
+  t.counter_reason AS counter_reason
 FROM cur_assign_assignment AS t
 JOIN cur_core_record AS r ON r.id = t.id;

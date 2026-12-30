@@ -29,8 +29,11 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`AgentToken.Issued`](#agenttokenissued) | `tl.core.AgentToken.Issued.v1` | An agent token was issued. |
 | [`AgentToken.Revoked`](#agenttokenrevoked) | `tl.core.AgentToken.Revoked.v1` | An agent token was revoked and no longer authenticates. |
 | [`Assignment.Accepted`](#assignmentaccepted) | `tl.core.Assignment.Accepted.v1` | The assignee, or the crew's foreman, accepted the assignment. |
-| [`Assignment.Cancelled`](#assignmentcancelled) | `tl.core.Assignment.Cancelled.v1` | An offered, accepted or done assignment was cancelled. |
+| [`Assignment.Cancelled`](#assignmentcancelled) | `tl.core.Assignment.Cancelled.v1` | An offered, countered, accepted or done assignment was cancelled. |
 | [`Assignment.Confirmed`](#assignmentconfirmed) | `tl.core.Assignment.Confirmed.v1` | A controller confirmed the assignment. |
+| [`Assignment.CounterAnswered`](#assignmentcounteranswered) | `tl.core.Assignment.CounterAnswered.v1` | The offerer, or a controller, accepted or rejected the proposed window. |
+| [`Assignment.Countered`](#assignmentcountered) | `tl.core.Assignment.Countered.v1` | The assignee, or the crew's foreman, proposed another window. |
+| [`Assignment.Declined`](#assignmentdeclined) | `tl.core.Assignment.Declined.v1` | The assignee, or the crew's foreman, declined the assignment. |
 | [`Assignment.Done`](#assignmentdone) | `tl.core.Assignment.Done.v1` | The assignee, or a member of the crew, marked the assignment done. |
 | [`Assignment.Offered`](#assignmentoffered) | `tl.core.Assignment.Offered.v1` | An assignment was offered. |
 | [`Binding.Activated`](#bindingactivated) | `tl.core.Binding.Activated.v1` | The person proved the address; the binding is active. |
@@ -1667,6 +1670,7 @@ The assignee, or the crew's foreman, accepted the assignment. Stream type `assig
 |---|---|---|---|
 | `accepted_by` | string | yes | The account id of who accepted. |
 | `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
 | `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
 | `record_id` | string | yes | The assignment. |
 
@@ -1679,6 +1683,7 @@ The assignee, or the crew's foreman, accepted the assignment. Stream type `assig
     "detail": {
       "accepted_by": "user:rob",
       "at": "2026-12-02T07:00:00Z",
+      "day": "2026-12-02",
       "feed_policy": "none",
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
     },
@@ -1709,7 +1714,7 @@ The assignee, or the crew's foreman, accepted the assignment. Stream type `assig
 
 ## Assignment.Cancelled
 
-An offered, accepted or done assignment was cancelled. Stream type `assign.Assignment`.
+An offered, countered, accepted or done assignment was cancelled. Stream type `assign.Assignment`.
 
 - CloudEvents type: `tl.core.Assignment.Cancelled.v1`
 - Ledger payload class: `AssignmentCancelledPayload`
@@ -1721,6 +1726,7 @@ An offered, accepted or done assignment was cancelled. Stream type `assign.Assig
 |---|---|---|---|
 | `at` | string or null | no | When it happened in the field; absent means the recorded time. |
 | `cancelled_by` | string | yes | The account id of who cancelled. |
+| `day` | string or null | no | The site's calendar day of `at`. |
 | `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
 | `reason` | string | yes | Why, at most 300 characters. |
 | `record_id` | string | yes | The assignment. |
@@ -1733,6 +1739,7 @@ An offered, accepted or done assignment was cancelled. Stream type `assign.Assig
     "changes": {},
     "detail": {
       "cancelled_by": "user:uma",
+      "day": "2026-12-02",
       "feed_policy": "none",
       "reason": "Work moved",
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
@@ -1824,6 +1831,190 @@ A controller confirmed the assignment. Stream type `assign.Assignment`.
 }
 ```
 
+## Assignment.CounterAnswered
+
+The offerer, or a controller, accepted or rejected the proposed window. Stream type `assign.Assignment`.
+
+- CloudEvents type: `tl.core.Assignment.CounterAnswered.v1`
+- Ledger payload class: `AssignmentCounterAnsweredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `accept` | boolean | yes | Whether the proposed window was accepted. |
+| `answered_by` | string | yes | The account id of who answered. |
+| `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
+| `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
+| `record_id` | string | yes | The assignment. |
+| `shift` | string or null | no | The shift in force after the answer, or null. |
+| `window_end` | string | yes | Last day, YYYY-MM-DD. |
+| `window_start` | string | yes | First day, YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "accept": true,
+      "answered_by": "user:uma",
+      "at": "2026-12-02T09:00:00Z",
+      "day": "2026-12-02",
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "shift": "day",
+      "window_end": "2026-12-05",
+      "window_start": "2026-12-04"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Assignment.CounterAnswered/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Assignment.CounterAnswered.v1"
+}
+```
+
+## Assignment.Countered
+
+The assignee, or the crew's foreman, proposed another window. Stream type `assign.Assignment`.
+
+- CloudEvents type: `tl.core.Assignment.Countered.v1`
+- Ledger payload class: `AssignmentCounteredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it happened. |
+| `countered_by` | string | yes | The account id of who proposed it. |
+| `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The assignment. |
+| `shift` | string or null | no | The proposed shift, or null. |
+| `window_end` | string | yes | Last day, YYYY-MM-DD. |
+| `window_start` | string | yes | First day, YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-02T07:00:00Z",
+      "countered_by": "user:rob",
+      "feed_policy": "none",
+      "reason": "Pour moved",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "shift": null,
+      "window_end": "2026-12-05",
+      "window_start": "2026-12-04"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Assignment.Countered/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Assignment.Countered.v1"
+}
+```
+
+## Assignment.Declined
+
+The assignee, or the crew's foreman, declined the assignment. Stream type `assign.Assignment`.
+
+- CloudEvents type: `tl.core.Assignment.Declined.v1`
+- Ledger payload class: `AssignmentDeclinedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
+| `declined_by` | string | yes | The account id of who declined. |
+| `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The assignment. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-02T07:00:00Z",
+      "day": "2026-12-02",
+      "declined_by": "user:rob",
+      "feed_policy": "none",
+      "reason": "No crane",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Assignment.Declined/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Assignment.Declined.v1"
+}
+```
+
 ## Assignment.Done
 
 The assignee, or a member of the crew, marked the assignment done. Stream type `assign.Assignment`.
@@ -1837,6 +2028,7 @@ The assignee, or a member of the crew, marked the assignment done. Stream type `
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
 | `done_by` | string | yes | The account id of who reported it done. |
 | `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
 | `record_id` | string | yes | The assignment. |
@@ -1849,6 +2041,7 @@ The assignee, or a member of the crew, marked the assignment done. Stream type `
     "changes": {},
     "detail": {
       "at": "2026-12-02T15:00:00Z",
+      "day": "2026-12-02",
       "done_by": "user:rob",
       "feed_policy": "none",
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"

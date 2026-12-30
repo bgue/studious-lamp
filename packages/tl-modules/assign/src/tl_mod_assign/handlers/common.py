@@ -28,6 +28,7 @@ from tl_mod_assign.names import (
 
 _ROW_SQL = text(
     "SELECT a.id, a.scope, a.traveler_id, a.assignee_kind, a.assignee_id, a.offered_by, "
+    "a.window_start, a.window_end, a.shift, a.counter_start, a.counter_end, a.counter_shift, "
     "r.voided AS voided "
     f"FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id WHERE a.id = :id"
 )
@@ -65,6 +66,17 @@ class Assignment:
     offered_by: str
     state: str
     step_lines: tuple[StepLine, ...]
+    window_start: str
+    window_end: str
+    shift: str | None
+    #: The proposed window while one is countered; ``None`` otherwise.
+    counter_start: str | None
+    counter_end: str | None
+    counter_shift: str | None
+
+
+def _text(value: object) -> str | None:
+    return None if value is None else str(value)
 
 
 def require_project(cmd: Command) -> None:
@@ -97,4 +109,10 @@ def load_assignment(uow: UnitOfWork, scope: str, assignment_id: str) -> Assignme
             for line in lines
             if line["kind"] == LINE_STEP
         ),
+        window_start=str(row["window_start"]),
+        window_end=str(row["window_end"]),
+        shift=_text(row["shift"]),
+        counter_start=_text(row["counter_start"]),
+        counter_end=_text(row["counter_end"]),
+        counter_shift=_text(row["counter_shift"]),
     )
