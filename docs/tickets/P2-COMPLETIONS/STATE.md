@@ -1,13 +1,17 @@
-# P2-COMPLETIONS STATE  r=2 base=75731267d C=C0 ck=0 gate=n/a wt=/home/user/wt/comp-plan
-r2 (2026-12-29): plan only; no suite, `just check` not re-run (ck=0 as before). README "Re-plan r1" wins over its rest.
+# P2-COMPLETIONS STATE  r=3 base=7ad10cb9b C=C0 ck=0 gate=n/a wt=/home/user/wt/comp-plan
+r3 (2026-12-30): plan only; no suite and no `just check` run (ck=0 as before). README "Re-plan r1" wins over its rest.
+This branch was cut at e30c816ee; the S3 fixes 7ad10cb9b were read, not merged.
 Pieces are `p2/register-comp-*`, merged one by one into `p2/register`; no own integration branch.
 ## BOARD
 S1 p mrg f 75731267d link source, tag subject, evidence author
 S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
 T1 t mrg l 73196124e ITR routes and sheets
-S3 p disp f - membership and ITR generation
-S4 p todo f - holds, quality read, page tables; after S3
-T2 t todo f - demo clauses 1-8; after S4
+S3 p disp f 7ad10cb9b membership and ITRs; security re-check, then merge
+S4a p stg f - holds and open category A; after S3
+S4b p stg f - tables, offers, evidence list; after S4a
+S5 p stg f - two agent proposal tools; after S3
+T2 t stg f - demo clauses 1-4; after S3
+T4 t todo f - demo clauses 5-8; after S4b, S5, T2
 T3 t todo l - docs, AGENTS row, DEFERRED rows; last
 ## DEC
 D1 2026-12-29 Slice 1 = 4 pieces, 3 tickets; kit and detail sections replace views, surfaces, MCP (README)
@@ -24,8 +28,22 @@ D11 2026-12-29 A hand `belongs_to` on the same ends: S3 refuses with its own wor
 D12 2026-12-29 ITR classes: Pump, Motor, ManualValve, ControlValve, SafetyValve (verified in standards.yaml); the demo's 4 valves are ManualValve (design 7)
 D13 2026-12-29 Caps: 100 tags per assign (design said 500), 30 travelers per generate (write lock)
 D14 2026-12-29 S4 counts only a traveler on the class's ITR route (`plan_itrs` `itrs`); `other_route`, `ended`, `ambiguous` must hold
+D15 2026-12-30 S4 split: S4a holds the signature, S4b shows it; about 260 and 170 lines (S4a, S4b)
+D16 2026-12-30 Holds read at the LOWEST viewer for everybody, through the class filter; a dropped record holds by one flag (S4a)
+D17 2026-12-30 Held keys: every step with a sign word, not the literal `mc`; an unreadable package holds (S4a)
+D18 2026-12-30 The page's "Before" table prints the hold's own function; counts `n/a` when something cannot be checked (ADR-0090 d9)
+D19 2026-12-30 Kit offers: `state in (command.states or ("",))`; today only the three completions acts change (table in S4b)
+D20 2026-12-30 The three acts are not offered on a `system`, only on a subsystem (S4b)
+D21 2026-12-30 "Changed since signing" compares ledger order, never clocks (S4b)
+D22 2026-12-30 Web evidence list on a turnover traveler shows only its own sheets: cheap, built in S4b
+D23 2026-12-30 The proposal tools are a piece (S5): the allow line is authorization, over 5 files
+D24 2026-12-30 The demo agent proposes `200-03`: clause 2 already makes `200-02`
+D25 2026-12-30 Newest fact of the current attempt is the walkdown that counts; a sheet changed after recording holds (S4a)
 ## SEC
-none yet. Wave review at W4: S1 doer and links, S3 member reads and by_module door, S4 filtered reads in the blocker.
+F1 LO open A `propose_members` proposal stores tag numbers as text; the proposal reader filter works on record ids. Not reachable
+while no tag has a class (S3 review). Wave review; settle before a tag can be restricted.
+Wave review at W4: S1 doer and links; S3 member reads and by_module door; S4a filtered reads in the blocker; S4b record text on
+the page; S5 agent surface. Quality's own `_blockers` with no viewer: Q24.
 ## OPEN
 All default "yes", all for the owner unless said.
 Q19 First demo signs without a frozen count of what was covered, added before site use? r1
@@ -41,19 +59,34 @@ Q28 PERMISSION: ADR-0090 d11 says every completions command is `excluded:reserve
 Q29 PERMISSION: GenerateItrs needs `route.traveler.create` besides `completions.system.edit`? (stricter) r2
 Q31 A walkdown that answers "no" to the boundary question can still be signed today. Default (S4): it cannot be signed until a new walkdown is recorded. S2 review
 Q32 In slice 1 a signed certificate cannot be withdrawn (no void, no reopen; a wrong signature stays). Default: accept for the demo, build the withdrawal before first site use. S2 review
+Q33 PERMISSION: something the lowest reader may not read holds the signature. The page then says "Every tag and item can be
+checked: blocked" and `n/a` for all counts, so a reader learns that something hidden exists, not what. Default: yes, hold and
+say this. Cost: such a subsystem can be signed by nobody, a controller included. Not reachable today. r3
+Q34 PERMISSION: the subsystem page shows tag numbers, ITR step counts, keys of open category A items and the signer's name to
+everyone with `completions.view`, also without the quality, route or engineering read word. Default: yes, no titles or texts
+(the technical register does the same). r3
+Q35 An ITR verified although its check sheet has a "no" answer counts as complete. Default: yes, the verifier decides and can
+refuse it; only the walkdown is held (Q31). r3
+Q36 A tag with no class holds the certificate until it is classed. Default: yes; Q22 covers a class without an ITR only. S3 review
+Q37 Open category A items count when raised from the subsystem or a tag in it. An item that only has the system name typed in its
+"system" field does not count, and items on a replaced tag's old number stop counting once that tag is removed. Default: yes,
+and the runbook says so. r3
 Q30 PERMISSION: a `completions.system.edit` (user) holder links and unlinks any tag with no engineering word, and removing a tag before signing removes its hold (ADR words as designed). r2
 ## NEXT
-1. Orchestrator: finish S2 gate and full review. S2 commits `snapshot_report.html` (root, outside its paths): drop it. Four list tests were uncommitted in its worktree at r2.
-2. Merge S2 (regenerate over S1, never hand-merge), then dispatch T1, then S3 after T1.
-3. S3 spec relies on S2: `CreateSystem`, `cur_completions_system(id, scope, kind, parent_id)`, `names.py`, `handlers/create.py` `_require_system`, `testing.py`, the package file and its path. Re-check these if S2 review changes them.
-4. After S3: S4 spec (uses `members`, `plan_itrs`). Then T2, T3, security review, full gate, demo.
-5. Demo clause 8 needs MCP proposal tools: S2 and S3 add only the rows. Spec it before T2.
+1. Orchestrator: finish the S3 re-check, merge S3 into `p2/register`, merge this plan branch.
+2. Dispatch S4a, S5 and T2 together (3 slots; their paths meet only in `uv.lock` and the completions docs: second one re-locks).
+3. S4b after S4a. If the S4a review changes `checks_of` or `Check`, re-read S4b section 2 first.
+4. Then a round for T4 (clauses 5 to 8) and T3, on the answers to Q31 and Q33 to Q37 or their defaults.
+5. T3 must hold these DEFERRED rows: route's "linked record" words mislead for any other hold (README, found 2); batch 1b
+   (attestation, report); F1; the evidence list, if S4b leaves it out.
+6. W4: security review, full gate, demo on both databases.
 ## REFS
-Plan `README.md`; specs `S1-core-seams.md`, `S2-module-spine.md`, `S3-membership-and-itrs.md`; ticket `T1-itr-routes.md`.
-Provided (T1): `provided/{itr-forms.yaml,itr-routes.yaml,test_itr_routes.py.txt}`. No stubs for S3.
+Plan `README.md`; specs `S1`, `S2`, `S3`, `S4a-certificate-holds.md`, `S4b-page-and-offers.md`, `S5-proposal-tools.md`;
+tickets `T1-itr-routes.md`, `T2-demo-clauses-1-4.md`.
+Provided (T1): `provided/{itr-forms.yaml,itr-routes.yaml,test_itr_routes.py.txt}`. No stubs or provided tests for r3.
 Design `docs/build-spec/module-designs/completions.md`; ADR `docs/adr/0090-completions-on-routes.md`.
 Precedents: techreg `handlers/travelers.py`; quality `handlers/issue.py`.
-Not verified: that route CLI and web traveler pages show a Tag or System subject; the provided T1 test was not run under pytest (lint needs S2's access words).
+Seeded once at planning (`core,engineering`): tag classes, numbers and the 9 s in T2. T2's commands were not run.
 ## TRAPS
 `uv run` in a new worktree builds a venv first. `uv sync --all-packages` after the new package.
 `just gate PATHS` is one process: set TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile" for large package sets.

@@ -27,7 +27,7 @@ Demo `just demo P2-COMPLETIONS`, both databases, project P200:
 6. All ITRs verified, both items closed: walkdown recorded; the recorder and a person without the sign word are refused;
    the commissioning manager signs.
 7. The subsystem page shows who signed and when; a punch raised afterwards shows under "open now".
-8. An agent proposes `200-02` and its members; it reads the systems register; it has no verify or sign tool.
+8. An agent proposes `200-03` and its members (r3: `200-02` is made in clause 2); it reads the systems register; it has no verify or sign tool.
 The old clauses "hidden" and "report" leave the demo: every slice 1 input is at the lowest class; the report is slice 1b.
 ### Old units
 | Old | Verdict | Now |
@@ -53,12 +53,15 @@ The old clauses "hidden" and "report" leave the demo: every slice 1 input is at 
 | S2 | piece | module `completions` on the kit: `System`, `CreateSystem` with turnover traveler, words, package and walkdown sheet | base | full | 350 |
 | T1 | ticket | ITR routes (construction checks) and check sheets for pump, motor, valve in the package file | S2 | lite | 0 (data) |
 | S3 | piece | `AssignMembers`, `RemoveMembers`, `GenerateItrs` | S1, S2, T1 | full | 250 |
-| S4 | piece | MC holds (ready blocker), `open_category_a`, the three tables on the subsystem page | S3 | full | 280 |
-| T2 | ticket | demo script and driver, both databases | S4 | full | 0 (tests) |
-| T3 | ticket | runbook, module page, reference page, `AGENTS.md` row, DEFERRED rows | T2 | lite | 0 |
+| S4a | piece | MC holds (ready blocker), `open_category_a` (split of S4, r3) | S3 | full | 260 |
+| S4b | piece | the three tables on the subsystem page, the offered acts, the web evidence list | S4a | full | 170 |
+| S5 | piece | `propose_system`, `propose_members` (clause 8) | S3 | full | 170 |
+| T2 | ticket | demo script and driver, clauses 1 to 4, both databases | S3 | full | 0 (tests) |
+| T4 | ticket | demo clauses 5 to 8, written after S4b and S5 | S4b, S5, T2 | full | 0 (tests) |
+| T3 | ticket | runbook, module page, reference page, `AGENTS.md` row, DEFERRED rows | T4 | lite | 0 |
 
-Waves: W1 S1 and S2 side by side. W2 T1, then S3. W3 S4. W4 T2, T3, one security review, full gate. Four pieces,
-three tickets, about five rounds. At most 3 heavy agents and 2 heavy test runs. Specs of W1: `S1-core-seams.md`,
+Waves: W1 S1 and S2 side by side. W2 T1, then S3. W3 S4a, S5 and T2 side by side, then S4b. W4 T4, T3, one security
+review, full gate. Six pieces, four tickets, about six rounds. At most 3 heavy agents and 2 heavy test runs. Specs of W1: `S1-core-seams.md`,
 `S2-module-spine.md`. No unit touches the model or drawing viewers, or needs register S7 (earned credit) or P2-RT2A.
 **S3.** `AssignMembers(system, tags)` takes tag keys as text (so every surface has a form), writes one `belongs_to` link
 per tag with source `module`, refuses the whole act for an unknown or hidden tag (the missing-record text), for a system
