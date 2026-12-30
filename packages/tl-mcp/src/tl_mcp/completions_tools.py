@@ -30,7 +30,7 @@ from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
 COMPLETIONS_MCP_ACTIONS: frozenset[str] = frozenset({"mcp.propose_system", "mcp.propose_members"})
 
 # not blank, and no comma or line end: the command would read two tags
-TagNumber = Annotated[str, Field(pattern=r"^[^,\r\n]*[^,\s][^,\r\n]*$")]
+TagNumber = Annotated[str, Field(max_length=MAX_PART, pattern=r"^[^,\r\n]*[^,\s][^,\r\n]*$")]
 Project = Annotated[
     str, Field(min_length=1, max_length=MAX_PART, description="The project id, like `P123`.")
 ]
