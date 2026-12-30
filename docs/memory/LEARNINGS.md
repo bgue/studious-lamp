@@ -539,3 +539,9 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-QUAL-4** · 2026-12-29 · tags: docs, process
   Write the runbook by running each command on the demo project. It found three things no test had: a verb that hides a warning, a list that leaves issues out, a step with no command line verb.
   Evidence: `docs/runbooks/quality-issues.md`, DEFERRED. Status: active
+
+### L-P2-COMPLETIONS-O1 The terminal snapshot report holds the environment of the run
+- `snapshot_report.html` (written at the repository root by `pytest-textual-snapshot`) lists every environment variable of
+  the test process, so a committed copy publishes account details. It is untracked and ignored since 2026-12-30; never
+  add it with `-f`. A secret scan of new commits alone missed it: also scan the whole tree of the branch
+  (`git grep` on the tip) before a push. Supersedes the "restore it" advice of the older entries.
