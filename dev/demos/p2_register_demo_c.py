@@ -425,7 +425,7 @@ def refuse(world: World) -> str:
         before = world.events()
         status, got = api.command(command, **fields)
         check(
-            status != 200 and got.get("message") == TAKEN,
+            status == 409 and got.get("message") == TAKEN,
             f"{label}: {status} {json.dumps(got)[:300]}",
         )
         check(world.events() == before, f"{label}: the refused command wrote events")
@@ -451,12 +451,14 @@ def percent_reads(world: World, who: str) -> dict[str, str]:
 
 
 def other_reads(world: World, who: str) -> dict[str, str]:
-    """The other doors of the package: its record, history, links, thread, pages and work pack.
+    """The other doors of the package: its record and its scope item's (the members' links end
+    there), history, links, thread, pages and work pack.
     Scanned for the restricted member only; nothing is asserted on who or when in the history."""
     iwp = the_iwp(world)
-    record = f"/records/{iwp['id']}"
+    records = {"record": iwp["id"], "scope item": the_scope_item(world)["id"]}
     out = {
-        f"GET record{tail}": json.dumps(read(world, who, record + tail))
+        f"GET {name}{tail}": json.dumps(read(world, who, f"/records/{record_id}{tail}"))
+        for name, record_id in records.items()
         for tail in ("", "/history", "/links", "/trace", "/activity", "/thread")
     }
     status, feed = world.api(who).get("/feed", scope=SCOPE, record_id=iwp["id"])
@@ -532,7 +534,7 @@ def restricted(world: World) -> str:
     return (
         f"the package reads {said(found)} for {READER} and {ADMIN}, before and after {key} is "
         f"restricted ({filtered}% without it); {len(reads)} package reads of {READER} hold no key, "
-        "title or id of it, and its counts do not change"
+        f"title or id of it; {len(after[READER])} percent reads are unchanged by the restriction"
     )
 
 
