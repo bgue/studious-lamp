@@ -52,7 +52,7 @@ shift, else the old one) and `accepted_at`, and clears the counter columns; reje
 - `AnswerCounter(accept=True)` checks the assignee again on the countered window, as an offer does: factor the person, crew and
   readability checks of `offer.py` into one function used by both. Failure: `AssignRuleError(MSG_UNKNOWN_ASSIGNEE)`, nothing written.
 - **Refused set** (`refused_set`): after an accepted counter both windows count, from the earlier start to the later end (amended 2026-12-30 after the
-  security review: who left before the new days may have worked on the old ones), the accept day is the answer day, and
+  security review: who left before the new days may have worked on the old ones; the days recorded work was done count too), the accept day is the answer day, and
   `countered_by` counts as who accepted. A Declined day ends the window like a Done or Cancelled day (else the set grows for ever).
   The decliner and the answerer are not added.
 - **Whether a declined offer bars anyone follows `WITHDRAWN_OFFER_BARS`** (owner question Q15, do not decide it, no second switch):

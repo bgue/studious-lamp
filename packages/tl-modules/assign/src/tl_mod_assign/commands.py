@@ -171,6 +171,12 @@ class AnswerCounter(_OnAssignment):
     window_start: str | None = Field(default=None, pattern=DATE_PATTERN)
     window_end: str | None = Field(default=None, pattern=DATE_PATTERN)
 
+    @model_validator(mode="after")
+    def _names_both_days(self) -> Self:
+        if (self.window_start is None) != (self.window_end is None):
+            raise ValueError("window_start and window_end come together")
+        return self
+
 
 class SeenLine(_Body):
     """What the confirmer saw for one step line: the attempt and its fact events."""

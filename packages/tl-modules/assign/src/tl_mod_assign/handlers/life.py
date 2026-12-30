@@ -216,8 +216,8 @@ def handle_answer_counter(uow: UnitOfWork, cmd: AnswerCounter) -> CommandResult:
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
     _require_may_decide(uow, item, cmd)
     _require_state(item, COUNTERED)
-    seen = (cmd.window_start or item.counter_start, cmd.window_end or item.counter_end)
-    if seen != (item.counter_start, item.counter_end):
+    seen = (cmd.window_start, cmd.window_end)
+    if cmd.window_start and seen != (item.counter_start, item.counter_end):
         raise AssignStateError(MSG_STATE)  # another proposal than the one the answer is about
     start, end, shift = item.window_start, item.window_end, item.shift
     if cmd.accept:

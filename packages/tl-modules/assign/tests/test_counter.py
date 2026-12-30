@@ -7,6 +7,7 @@ otherwise; ``uma`` offers, ``con`` is a controller outside the crew.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -40,6 +41,7 @@ from tl_mod_assign.handlers import life
 from tl_mod_assign.testing import RtWorld
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_route import errors as e
+from tl_mod_route.handlers import step
 from tl_testkit.quality.punch_world import SCOPE
 
 __all__ = ["at"]  # the clock fixture of the crew tests
@@ -290,7 +292,14 @@ def test_an_answer_to_another_proposal_than_the_one_that_stands_is_refused(
         world, ae.AssignStateError, ae.MSG_STATE,
         lambda: world.call("uma", ANSWER, assignment_id=offered, **old),
     )  # fmt: skip
-    world.call("uma", ANSWER, assignment_id=offered, accept=True, window_start="2026-06-01")
+    world.call(
+        "uma",
+        ANSWER,
+        assignment_id=offered,
+        accept=True,
+        window_start="2026-06-01",
+        window_end="2026-06-30",
+    )
     assert _state(world, offered) == "Accepted"
 
 
@@ -379,6 +388,40 @@ def test_who_was_in_the_crew_on_the_offered_days_never_signs_after_a_counter(
             world, ForbiddenError, ae.MSG_DOER,
             lambda: _confirm(world, "con2", offered, traveler),
         )  # fmt: skip
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_who_was_in_the_crew_on_the_day_the_work_was_done_never_signs(
+    world: RtWorld, at: Clock, monkeypatch: pytest.MonkeyPatch, cancelled: bool
+) -> None:
+    """Work recorded late names a day before the offer, when ``con2`` was still in the crew."""
+    traveler = world.traveler()
+    crew = _crew(world, "rob", "ria", "con2")
+    at("2026-03-11")
+    _member(world, "EndCrewMember", crew, "con2")
+    at(START)
+    offered = _offer(world, crew, traveler, "formwork")
+    world.call("rob", "AcceptAssignment", assignment_id=offered)
+    assert "user:con2" not in _set(world, offered)
+    done = datetime(2026, 3, 11, 16, tzinfo=UTC)
+    monkeypatch.setattr(step, "utcnow", lambda: done + timedelta(days=1))
+    world.step("ria", traveler, "formwork", assignment_id=offered, done_at=done)
+    world.call("ria", "MarkAssignmentDone", assignment_id=offered)
+    assert _set(world, offered) == {"user:rob", "user:ria", "user:con2"}
+    if cancelled:
+        world.call("uma", "CancelAssignment", assignment_id=offered, reason="other crew")
+        _says(world, ForbiddenError, ASSIGNEE, lambda: _fact_and_confirm(world, "con2", traveler))
+    else:
+        _barred(world, "con2", offered, traveler)
+
+
+def test_an_answer_names_both_days_of_the_proposal_or_none(world: RtWorld, at: Clock) -> None:
+    offered = _person(world, world.traveler())
+    _counter(world, "rob", offered)
+    for field in ({"window_start": NEW_START}, {"window_end": NEW_END}):
+        with pytest.raises(ValueError, match="come together"):
+            world.call("uma", ANSWER, assignment_id=offered, accept=True, **field)
+    assert _state(world, offered) == "Countered"
 
 
 def test_a_countered_window_earlier_than_the_offered_one_keeps_the_offered_days(
@@ -530,6 +573,8 @@ def test_a_later_lock_of_the_company_zone_lets_no_member_out(
         monkeypatch.setattr(life, "_moment", lambda u, c: {"at": moment(u, c)["at"]})
     _zones(world)
     at("2027-03-10")
+    noon = datetime(2027, 3, 10, 12, tzinfo=UTC)
+    monkeypatch.setattr(step, "utcnow", lambda: noon)  # the work is done that day too
     crew = _crew(world, "rob", "ria", "con2")
     _member(world, "EndCrewMember", crew, "con2")  # the last day is the day of the accept
     traveler = world.traveler()
