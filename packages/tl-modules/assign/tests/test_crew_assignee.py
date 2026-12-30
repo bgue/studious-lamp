@@ -14,19 +14,18 @@ from typing import Any
 
 import pytest
 from tl_adapters.db import open_uow
-from tl_cli.main import app
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.kit import engine
 from tl_core.kit.errors import KitRuleError, KitStateError
 from tl_mod_assign import crew_set, views
 from tl_mod_assign import errors as ae
+from tl_mod_assign.cli import assignment_line, assignment_lines
 from tl_mod_assign.handlers import life
 from tl_mod_assign.testing import RtWorld
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_route import errors as e
 from tl_testkit.quality.punch_world import SCOPE
-from typer.testing import CliRunner
 
 TODAY, LATE = "2026-03-10", "2026-03-16"
 START, END = "2026-03-12", "2026-03-14"
@@ -409,16 +408,10 @@ def test_the_reads_name_the_crew_and_give_it_to_its_members(world: RtWorld, at: 
     _on(world, "rob", "AcceptAssignment", assignment)
     assert [acts(w) for w in ("rob", "ria", "ian")] == [{row.key: "done"}, {row.key: "done"}, {}]
 
-    shown = CliRunner().invoke(
-        app, ["--db", str(world.db), "assign", "show-assignment", row.key, "--project", "P123",
-              "--actor", "user:uma"]
-    )  # fmt: skip
-    listed = CliRunner().invoke(
-        app, ["--db", str(world.db), "assign", "ls", "--project", "P123", "--actor", "user:uma"]
-    )
-    for out in (shown, listed):
-        assert out.exit_code == 0, out.output
-        assert f"{key} Concrete A" in out.output and crew not in out.output
+    # what ``tl assign ls`` and ``show-assignment`` print (a server database needs a sign-in)
+    detail = read("uma", views.assignment_detail, row.key)
+    for out in (assignment_line(detail.row), "\n".join(assignment_lines(detail))):
+        assert f"{key} Concrete A" in out and crew not in out
 
     _member(world, "EndCrewMember", crew, "ria")
     assert len(today("ria")) == 1 and today("ria", "2026-03-11") == []
