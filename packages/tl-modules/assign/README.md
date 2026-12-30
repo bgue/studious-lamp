@@ -54,7 +54,8 @@ marker scan (`hidden_things`): no word of the restricted line in anything a read
   `hooks.py`, texts in `crew_errors.py`. `tl assign list`, `show`, `form`, `add-member`, `end-member`, `set-foreman`,
   `disband`; the crew list, page and forms on the web and terminal and the API routes come from the kit. Members and
   foreman are spans of days (`to_day` is the last day); nothing changes a past day. Word `assign.crew.manage`
-  (controller). Closed to agents. No assignment names a crew yet.
+  (controller). The register and the commands are closed to agents; the generic record, history and event reads are not.
+  No assignment names a crew yet.
 
 ## Depends on / used by
 Depends on: `tl-core`, `tl-mod-route` (the confirm runs the route checks). Used by: `tl-api`, `tl-web`, the demo project seed.

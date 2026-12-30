@@ -1,7 +1,7 @@
 """Crews (P2-RT2A S2, ADR-0070 decision 1): each rule with its exact text, who may act, the spans.
 
-The clock is the engine's: ``at`` moves it, so a crew can have past days. The project has no site
-zone, so the site day is the UTC day.
+The clock is the engine's: ``at`` moves it, so a crew can have past days. The project sets no zone,
+so its site days are those of the default zone; at noon UTC that is the same day.
 """
 
 from __future__ import annotations
@@ -42,8 +42,8 @@ Clock = Callable[[str], None]
 
 @pytest.fixture
 def at(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    def move(day: str) -> None:
-        now = datetime.fromisoformat(f"{day}T12:00:00").replace(tzinfo=UTC)
+    def move(day: str) -> None:  # a day (noon UTC), or a UTC time
+        now = datetime.fromisoformat(day if "T" in day else f"{day}T12:00:00").replace(tzinfo=UTC)
         monkeypatch.setattr(engine, "utcnow", lambda: now)
 
     move(TODAY)
@@ -138,6 +138,15 @@ def test_forming_writes_the_members_and_the_foreman_in_one_unit(world: KitWorld)
     assert _spans(world, crew) == [("lead", TODAY, None), ("worker", TODAY, None)]
     assert _spans(world, crew, "foreman") == [("worker", TODAY, None)]
     assert world.scalar("SELECT trade FROM cur_assign_crew WHERE id = :i", i=crew) == "concrete"
+
+
+def test_today_is_the_day_of_the_site_not_of_utc(world: KitWorld, at: Clock) -> None:
+    at(f"{TODAY}T03:30:00")  # still the evening of the day before on the site
+    crew = _form(world, from_day=YESTERDAY)
+    assert _spans(world, crew, "foreman") == [("lead", YESTERDAY, None)]
+    _refused(world, ce.MSG_PAST, lambda: _form(world, name="Concrete B", from_day="2026-03-08"))
+    _call(world, "DisbandCrew", crew)
+    assert _spans(world, crew, "foreman") == [("lead", YESTERDAY, YESTERDAY)]
 
 
 def test_a_name_is_of_one_live_crew_of_a_project(world: KitWorld) -> None:
