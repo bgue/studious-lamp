@@ -158,8 +158,10 @@ def _window_hours(uow: UnitOfWork, cmd: RecordStep, traveler_id: str) -> int:
     is one of this traveler whose bytes the actor still holds as an unclaimed photo. The command
     cannot claim it otherwise. An id the actor cannot read is skipped here (and refused by the
     evidence check), so it answers as no photo does."""
+    if cmd.done_at is None or cmd.evidence is None:
+        return BASE_HOURS  # now, or no photo cited: no file is read
     project = cmd.scope.removeprefix("project:")
-    for file_id in cmd.evidence.file_ids if cmd.evidence is not None else ():
+    for file_id in cmd.evidence.file_ids:
         try:
             found = get_file(uow, cmd.scope, file_id)
         except UnknownFileError:
