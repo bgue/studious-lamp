@@ -624,6 +624,7 @@ CLASSES: dict[tuple[str, str], str] = {
         tag: create reclassify rename split merge import
         techreg: import create set-class revise-register supersede void
         techreg: apply-register-import create-travelers
+        traveler: confirm refuse void
         thread: post edit retract dispatch
         transmittal: create issue answer close void
         types: sync lock deprecate watch

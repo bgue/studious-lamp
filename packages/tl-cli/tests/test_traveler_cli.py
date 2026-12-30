@@ -225,8 +225,9 @@ def test_a_refused_word_stops_the_read(
         assert result.stdout == ""
 
 
-# --- the groups hold no write verb ----------------------------------------------------------------
+# --- the verbs of the group -----------------------------------------------------------------------
 
 
-def test_the_group_holds_only_the_two_reads() -> None:
-    assert sorted(str(c.name) for c in route_cli.traveler_app.registered_commands) == ["ls", "show"]
+def test_the_group_holds_the_two_reads_and_the_three_acts() -> None:
+    names = sorted(str(c.name) for c in route_cli.traveler_app.registered_commands)
+    assert names == ["confirm", "ls", "refuse", "show", "void"]

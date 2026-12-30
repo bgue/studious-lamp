@@ -43,8 +43,8 @@ moves the IWP's earned percent. Online only, a person assignee only.
 
 ## Surfaces
 - API: five GET read routes of travelers and assignments (`tl_api/routes/route.py`, `assign.py`); closed to agents (`route.view`).
-- Web (`tl_web/pages/`): `travelers`, `steps`, `assignments`, `assignment_acts`, `assignment_confirm`; reads through `WebReadClient`.
-- CLI: `tl traveler ls` and `tl traveler show`. QR: the traveler card shows the next ready step. Demo: `dev/demos/P2-RT1.sh`, 8 clauses.
+- Web (`tl_web/pages/`): `travelers`, `steps`, `assignments`, `assignment_acts`, `assignment_confirm`, `step_confirm` (check, refuse, void); reads through `WebReadClient`.
+- CLI: `tl traveler ls`, `show`, `confirm`, `refuse` and `void`. QR: the traveler card shows the next ready step. Demo: `dev/demos/P2-RT1.sh`, 8 clauses.
 
 ## Depends on / used by
 Depends on: `tl-core`, `tl-schema`, `tl-adapters`, `tl-mod-awp` (credit source). It reads the quality inspection and forms tables for gates

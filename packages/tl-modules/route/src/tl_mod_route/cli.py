@@ -1,28 +1,43 @@
-"""`tl traveler ls|show` (P2-RT1-T4): the traveler reads, one view call each.
+"""`tl traveler ls|show|confirm|refuse|void`: the traveler reads and a person's three acts.
 
-The hook ref `tl_mod_route.cli:traveler_app` names the group `traveler`. Both verbs are read only.
-Each first checks the access word `route.view` on the project for the actor (`--actor`, default the
-dev actor); a refusal is `error: forbidden: ...`. The read then goes through ``tl_mod_route.views``
-with the session's viewer, so a hidden traveler is absent from a list, its total and a show, and
-answers the same as a missing key. The rules live in the views; this file parses options, runs one
-unit of work and prints. No output carries an id or a hash.
+The hook ref `tl_mod_route.cli:traveler_app` names the group `traveler`. Each verb first checks the
+access word `route.view` on the project for the actor (`--actor`, default the dev actor); a refusal
+is `error: forbidden: ...`. A read goes through ``tl_mod_route.views``, so a hidden traveler is
+absent from a list, its total and a show, and answers the same as a missing key. An act reads the
+traveler as its actor, then runs one command behind the module-role gate; the handler holds every
+rule. No output carries an id or a hash, but for the fact event ids `confirm` prints and sends.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from collections.abc import Callable
+from typing import Annotated, Any
 
 import typer
 from tl_adapters.db import DbTarget, open_uow
-from tl_cli.derive_support import DEV_ACTOR, acting, cell, fail, scope_of, service_errors
-from tl_cli.session import session_viewer
+from tl_cli.derive_support import (
+    DEV_ACTOR,
+    SOURCE,
+    acting,
+    cell,
+    fail,
+    scope_of,
+    service_errors,
+)
+from tl_cli.session import require_command, session_viewer
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
-from tl_core.confidentiality import Viewer
+from tl_core.confidentiality import Viewer, use_viewer, viewer_for_actor
+from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
 from tl_mod_route import views
-from tl_mod_route.names import VIEW
+from tl_mod_route.commands import ConfirmStep, RefuseStep, VoidTraveler
+from tl_mod_route.errors import MSG_NO_STEP
+from tl_mod_route.handlers.acts import handle_void_traveler
+from tl_mod_route.handlers.common import attempt_facts, facts_of
+from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_step
+from tl_mod_route.names import DONE, VIEW
 
 traveler_app = typer.Typer(no_args_is_help=True)
 
@@ -137,3 +152,131 @@ def traveler_show(
         lines.append(line)
     for line in lines:
         typer.echo(line)
+
+
+# --- the acts (P2-REGISTER S10) -------------------------------------------------------------------
+
+Key = Annotated[str, typer.Argument(help="The traveler key, for example P123-TRV-0001.")]
+StepKey = Annotated[str, typer.Argument(help="The step key, for example fitup.")]
+Project = Annotated[str, typer.Option("--project", help="Project ID; scope project:<ID>.")]
+Reason = Annotated[str, typer.Option("--reason", help="Why.")]
+Yes = Annotated[bool, typer.Option("--yes", help="Do not ask.")]
+
+
+def _read(uow: UnitOfWork, scope: str, key: str, who: str) -> views.TravelerDetail:
+    """The traveler as ``who`` reads it; a hidden one answers as one that does not exist."""
+    viewer = viewer_for_actor(uow.conn(), who)
+    found = views.traveler_detail(uow.conn(), scope, key, viewer=viewer)
+    if found is None:
+        fail(f"no traveler {key}")
+    return found
+
+
+def _step(found: views.TravelerDetail, step_key: str) -> views.StepRow:
+    step = next((s for s in found.steps if s.step_key == step_key), None)
+    if step is None:
+        fail(MSG_NO_STEP)
+    return step
+
+
+def _run[C: Command](
+    db: DbTarget, handler: Callable[[UnitOfWork, C], CommandResult], model: type[C], **fields: Any
+) -> int:
+    """Gate the command with the module role and run its handler as its actor; one write.
+    Returns the traveler's new version."""
+    with service_errors(), open_uow(db) as uow:
+        with use_viewer(viewer_for_actor(uow.conn(), fields["actor"])):
+            command = model(source=SOURCE, **fields)
+            require_command(uow, command)
+            return handler(uow, command).version
+
+
+@traveler_app.command("confirm")
+def traveler_confirm(
+    ctx: typer.Context,
+    key: Key,
+    step_key: StepKey,
+    project: Project,
+    yes: Yes = False,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Confirm a recorded step, done by someone else: shows it, asks, then sends what it showed."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        found = _read(uow, scope, key, who)
+        step = _step(found, step_key)
+        if step.state != DONE:
+            fail("This step is not waiting for confirmation.")
+        facts = attempt_facts(facts_of(uow.conn(), found.row.id), step_key, step.attempt)
+    seen = [f.event_id for f in facts]
+    lines = [
+        f"traveler {found.row.key}",
+        f"step  {cell(step.name, 64)} ({cell(step_key, 64)})",
+        f"attempt  {step.attempt}",
+        f"quantity  {cell(step.quantity)} {cell(step.unit)}",
+        f"done at  {cell(step.done_at)}",
+        f"done by  {step.recorders}",
+        *(["the facts disagree"] if step.disagrees else []),
+        *([f"inspection  {cell(step.inspection_key)}"] if step.inspection_key else []),
+        *([f"assignment  {cell(step.assignment_key)}"] if step.assignment_key else []),
+        f"facts  {' '.join(seen)}",
+    ]
+    typer.echo("\n".join(lines))
+    if not yes:
+        typer.confirm("confirm this step?", abort=True)
+    version = _run(
+        db, handle_confirm_step, ConfirmStep, actor=who, scope=scope, traveler_id=found.row.id,
+        step_key=step_key, attempt=step.attempt, seen_fact_event_ids=seen,
+    )  # fmt: skip
+    typer.echo(f"confirmed {found.row.key} {step_key}  version {version}")
+
+
+@traveler_app.command("refuse")
+def traveler_refuse(
+    ctx: typer.Context,
+    key: Key,
+    step_key: StepKey,
+    project: Project,
+    reason: Reason,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Refuse to confirm a recorded step: the attempt fails and the next one opens."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        found = _read(uow, scope, key, who)
+    attempt = _step(found, step_key).attempt
+    version = _run(
+        db, handle_refuse_step, RefuseStep, actor=who, scope=scope, traveler_id=found.row.id,
+        step_key=step_key, attempt=attempt, reason=reason,
+    )  # fmt: skip
+    typer.echo(f"refused {key} {step_key}  attempt {attempt}  version {version}")
+
+
+@traveler_app.command("void")
+def traveler_void(
+    ctx: typer.Context,
+    key: Key,
+    project: Project,
+    reason: Reason,
+    yes: Yes = False,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Void a traveler that is Open or In progress; asks first."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        found = _read(uow, scope, key, who)
+    typer.echo(f"traveler {found.row.key}  {found.row.state}")
+    typer.echo("The steps confirmed on it stop counting.")
+    if not yes:
+        typer.confirm("void this traveler?", abort=True)
+    version = _run(
+        db, handle_void_traveler, VoidTraveler, actor=who, scope=scope, traveler_id=found.row.id,
+        reason=reason,
+    )  # fmt: skip
+    typer.echo(f"voided {found.row.key}  version {version}")

@@ -474,3 +474,4 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | The sample butt weld route's visual hold waits for no step, so it can be verified before fit-up and weld | T13 fault 6; sample data, not a rule of the program | Next version of the sample route |
 | Refusals a person reads carry code names (`does not take VoidItem`) | T13 fault 7; the texts are shared by all modules | Kit: use the command's title |
 | `tl checklist create` takes JSON while the shipped checklists are YAML | T13 fault 8 | Accept both |
+| The check page of a step shows its inspection and assignment keys but no link to the check sheet or its photos | S10; the traveler page has no such link either | Links on both pages, through the reader's own access; before first site use |

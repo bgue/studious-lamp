@@ -40,7 +40,7 @@ T12a p mrg f f3e002980 clauses 8-10 pass on both
 T12b p mrg f d31edce19 clause 6, credit legs
 T13a t mrg l - DEFERRED rows, written by orch
 T13 p mrg f 5ea784a77 runbook, reference, package pages
-S10 p disp f - confirm, refuse, void from web and CLI
+S10 p mrg f ed15f4885 confirm, refuse, void doors
 
 ## COUNT  estimated, not measured; hand-written production lines; tests, demo drivers (T11, T12) and docs (T13) not counted
 | item | lines | item | lines |
@@ -138,7 +138,7 @@ Q32 An agent token reads unrestricted records of every module, closed ones too, 
 2. `openapi.json`: T05 and U0b both regenerate it; the later merge runs `just gen`.
 3. S7a, then S7b, then T12b.
 4. T13 last.
-5. Wave security review after S7 (SR1, SR3, SR4, SR5; add T03, T05), range from the p2/kit merge (D20).
+5. Wave security review (SR1, SR3, SR4, SR5; with T03, T05, S10), range from the p2/kit merge (D20): running 2026-12-30.
 6. P2-QUAL U0b owns the route module: no register ticket edits `tl_mod_route` beside it.
 
 ## REFS
