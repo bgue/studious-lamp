@@ -15,7 +15,8 @@ creates and revises items from a file. An item is its own confidentiality source
 an item takes is ``SetPsetValues`` (the values of its property sets), refused on a Superseded or
 Void item (``guards.py``). The item types come from the adopted pack (``rules.AdoptedPackRules``);
 ``types_loader`` checks the section when a package is published. A route traveler may follow an
-item (``traveler_subject.py``). The new traveler of an item clears ``reconfig_due``
+item (``traveler_subject.py``). The members of a scope item earn its progress
+(``credit_source.py``). The new traveler of an item clears ``reconfig_due``
 (``projectors/``).
 """
 
@@ -37,6 +38,7 @@ from tl_mod_techreg.commands import (
     SetItemClass,
     SupersedeItem,
 )
+from tl_mod_techreg.credit_source import register as register_credit_source
 from tl_mod_techreg.guards import frozen_values
 from tl_mod_techreg.handlers.travelers import handle_create_travelers
 from tl_mod_techreg.hooks import HOOKS as BASE_HOOKS
@@ -70,6 +72,7 @@ def _projectors() -> list[Projector]:
 
 
 def spec() -> ModuleSpec:
+    register_credit_source()  # the members are a progress source of the awp engine (S7a)
     return module_spec(
         KIT,
         TECHREG_COMMANDS,

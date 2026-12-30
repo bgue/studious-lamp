@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tl_mod_techreg import credit_source
 from tl_mod_techreg.names import ITEM_EVENTS
 from tl_mod_techreg.testing import ItemWorld
 
@@ -18,6 +19,9 @@ def test_the_scripted_life_leaves_what_it_left(
     world: ItemWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     recorded = json.loads(DATA.read_text(encoding="utf-8"))
+    # the recorded life puts a spool and a weld on one scope item, from before that was refused
+    # (S7b; ``test_credit_source.py`` holds the rule)
+    monkeypatch.setattr(credit_source, "path_taken", lambda *_: False)
     found = run(world, monkeypatch)
     assert set(found) == set(recorded)  # every recorded value is read
     for part, want in recorded.items():

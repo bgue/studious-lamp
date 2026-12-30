@@ -2,10 +2,11 @@
 # Demo for P2-REGISTER, the technical register (design section 4,
 # docs/build-spec/module-designs/technical-register.md): `just demo P2-REGISTER`.
 #
-# Clauses 1 to 5 (ticket P2-REGISTER-T11) and 8 to 10 (T12a), each ending in a `PASS clause N: ...`
-# line that is printed only after its check passed. The numbers are the design's; the run order is
-# 1, 2, 4, 3, 5, 8, 10, 9: the revision of clause 3 must find the travelers of clause 4, and clause 9
-# restricts an isometric, so it is last.
+# Clauses 1 to 5 (ticket P2-REGISTER-T11), 8 to 10 (T12a) and 6 (T12b), each ending in a
+# `PASS clause N: ...` line that is printed only after its check passed. The numbers are the design's;
+# the run order is 1, 2, 4, 3, 5, 8, 10, 9, 6: the revision of clause 3 must find the travelers of
+# clause 4, clause 9 restricts an isometric, so it follows the clauses that count its welds, and
+# clause 6 adds welds of its own, so it is last (it needs 1, 2 and 4 only).
 #   1  publish (driver publish): the piping pack 1.0.0 publishes and P200 adopts it; three bad packs
 #      are refused with their fixed texts;
 #   2  import (driver load): lines, isos and welds by `tl techreg import`; a second plan is unchanged;
@@ -17,7 +18,11 @@
 #   8  report (driver report): `tl report technical-register`, one row per item;
 #   10 ITP and roll-up (driver itp): fit-up and weld confirmed on 4 more welds; the line's roll-up;
 #   9  hidden (driver hidden): an isometric is restricted; each surface answers treyes for it as
-#      for a never-made id or key. The driver of 8 to 10 is dev/demos/p2_register_demo_b.py.
+#      for a never-made id or key. The driver of 8 to 10 is dev/demos/p2_register_demo_b.py;
+#   6  credit (driver dev/demos/p2_register_demo_c.py, with the credit legs of 2, 4 and 9): a weld
+#      file with a scope_item column; the package's percent from confirmed welds by inch-dia and
+#      route weight, worked out in the driver; a traveler or another item type on that scope item
+#      is refused; the percent is the same for every reader with a restricted member.
 #
 # Driver: dev/demos/p2_register_demo.py <name>. Each call prints `ok ...` lines and a last line
 # `RESULT <line>`; a miss exits 1. `CLAUSES="1 2"` (a space list, default all) runs only those
@@ -37,9 +42,9 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4 5 8 9 10}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 6 8 9 10}"
 for c in $CLAUSES; do
-  case "$c" in 1 | 2 | 3 | 4 | 5 | 8 | 9 | 10) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 5, 8, 9, 10" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 8 | 9 | 10) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 6, 8, 9, 10" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
@@ -191,6 +196,20 @@ run_backend() {
     driver 9 p2_register_demo_b.py hidden
     unset P2_REGISTER_AGENT_TOKEN
     clause 9 "$RESULT"
+  fi
+  if want 6; then
+    step "[$backend] clause 2, credit leg: the weld scope item and a weld file that names it (driver scope)"
+    driver 2 p2_register_demo_c.py scope
+    clause "2 (credit leg)" "$RESULT"
+    step "[$backend] clause 6: the package's earned percent from confirmed welds (driver credit)"
+    driver 6 p2_register_demo_c.py credit
+    clause 6 "$RESULT"
+    step "[$backend] clause 4, credit leg: one credit path per scope item (driver refuse)"
+    driver 4 p2_register_demo_c.py refuse
+    clause "4 (credit leg)" "$RESULT"
+    step "[$backend] clause 9, credit leg: a restricted member and the package's reads (driver restricted)"
+    driver 9 p2_register_demo_c.py restricted
+    clause "9 (credit leg)" "$RESULT"
   fi
   stop_server
 

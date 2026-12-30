@@ -746,13 +746,16 @@ def agent_refused(doors: Doors, weld: str, surfaces: list[Surface]) -> None:
         url = path.format(p=PROJECT, weld=weld)
         got = doors.http(token, "GET", url, query)
         if path.endswith("/registers"):
-            check(got.status == 200 and json.loads(got.body) == [], f"agent {url}: {got.body}")
+            # an agent may read other registers (systems, ADR-0090 d11), never this one
+            check(got.status == 200, f"agent {url}: {got.status} {got.body}")
+            slugs = [r["slug"] for r in json.loads(got.body)]
+            check("technical-items" not in slugs, f"agent {url} lists the register: {slugs}")
         elif path.endswith("/export"):  # this register has no API export, for anybody
             check(got.status == 404, f"agent {url}: {got.status} {got.body}")
         else:
             check(got.status == 403, f"agent {url}: {got.status} {got.body[:200]}")
         check("PG-7101" not in got.body, f"agent {url} names an item")
-    ok("9. the agent token: the register list is empty; list, record and options 403; no export")
+    ok("9. the agent token: the register is not listed; list, record and options 403; no export")
     reads = [s for s in surfaces if s.name.startswith("GET ")]
     leaks = [f"{s.name}: {'; '.join(f)}" for s, f in compared("agent", reads) if f]
     check(not leaks, f"LEAK to the agent token: {leaks[:10]}")

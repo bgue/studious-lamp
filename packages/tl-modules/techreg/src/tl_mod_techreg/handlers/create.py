@@ -22,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import Connection
+from tl_core.kit.errors import KitStateError
 from tl_core.ledger import NewEvent
 from tl_core.numbering.allocator import allocate_key, segment_values
 from tl_core.numbering.config import numbering_for
@@ -41,7 +42,9 @@ from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.services.records import RESERVED_KEY_CHARS
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
+from tl_mod_awp.progress.sources import MSG_TAKEN
 
+from tl_mod_techreg import credit_source
 from tl_mod_techreg.classes import child_class, normal
 from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.errors import (
@@ -215,9 +218,22 @@ def _key(
     return cmd.key, cmd.local_no
 
 
+def _require_one_credit_path(conn: Connection, scope_item_ids: Sequence[str], of: str) -> None:
+    """``KitStateError`` with one text, whatever takes the credit and whoever may read it. A
+    supersede and an import pass their own scope items: one copies links as they are, the other
+    refuses the row in its plan."""
+    if any(credit_source.path_taken(conn, scope_item, of) for scope_item in scope_item_ids):
+        raise KitStateError(MSG_TAKEN)
+
+
 def handle_create_item(uow: UnitOfWork, cmd: CreateItem) -> CommandResult:
-    """Create one item (state Active) with its ``Item.Created`` event, its values and its link."""
-    return create_item(uow, cmd)
+    """Create one item (state Active) with its ``Item.Created`` event, its values and its link;
+    the package of its scope item is recorded again."""
+    cmd = correlated(cmd)
+    made = create_item(uow, cmd)
+    fed = credit_source.scope_items_of(uow.conn(), made.stream_id)
+    events = [*made.events, *credit_source.recompute(uow, cmd, fed)]
+    return made.model_copy(update={"events": events})
 
 
 def create_item(
@@ -264,6 +280,8 @@ def create_item(
             if cmd.scope_item is None
             else [load_by_key(conn, cmd.scope, cmd.scope_item, SCOPE_ITEM, MSG_SCOPE_ITEM)]
         )
+        # after the scope item is read as the viewer: a hidden or unknown one answers as before
+        _require_one_credit_path(conn, scope_item_ids, cmd.item_type)
     inherited = None if parent is None else child_class(conn, parent.id)
     made = uow.append(
         stream_id=record_id,

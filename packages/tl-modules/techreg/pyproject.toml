@@ -9,6 +9,7 @@ dependencies = [
   "tl-schema",
   "tl-adapters",
   "tl-extract",
+  "tl-mod-awp",
   "tl-mod-route",
 ]
 

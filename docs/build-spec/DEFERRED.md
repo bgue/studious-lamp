@@ -459,3 +459,18 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | An ITR whose check sheet is voided or returned after the confirm still counts for the certificate (wave review F4, owner question Q41) | A finished ITR cannot be redone yet, so a hold would last for good | Before first site use, with the way to redo ITRs |
 | After a tag is restricted, its number is still in pending and past proposals (`/proposals`, a proposal's history, the subsystem's activity) and in engineering's own reads (`/projects/{p}/tags` lists it; `/tags/{number}` and `get_tag` tell a hidden tag from a missing one) (wave review, item 1) | No tag has a class today | Before a tag can be restricted |
 | An assignment marked Done whose step was then refused and waived stays Done for good: it can be neither cancelled nor confirmed (wave review, N3; older than completions) | The traveler goes on without it; only the assignment list shows it | With the next assignment piece |
+
+## P2-REGISTER S7 follow-ups (2026-12-30)
+| Item | Why deferred | Phase |
+|---|---|---|
+| Members of one item type with two credit units add up after a pack changed the unit (S7 review, F3) | No pack in use changed a unit; the check compares the type only | With the next pack upgrade |
+| The percent a Closed package shows is worked out on read and still moves with later acts, while its stored figure does not (S7 review, F5; older than the register) | An awp matter | With the next awp piece |
+| `AddIwpScope`, an admin's `AdminFlagLink` or `AdminRetractLink` on a member link and a scope item without its own act record no new figure until the next one | The figure read live is right; only the stored one waits | With the next awp piece |
+| `tl-mod-assign` imports `tl_mod_awp` without declaring it (S7 review, F7) | It comes with `tl-mod-route` | With the next assignment piece |
+| Two hints about a restricted item (owner question Q34): the package's history shows who acted on it and when, and the refusal of an item of another type tells which type the hidden one is | The owner accepted both for the initial version; a system actor and a fresh correlation id would hide who | Asked again before first site use |
+| `set-class` lets a register controller without the `document_controller` account role restrict an item and then neither see nor lower it | T13 fault 3; found while writing the runbook, which warns of it | Warn before the act, or refuse; asked with the other class questions before site use |
+| Replacing a parent item leaves every item under the superseded one; no command moves them | T13 fault 4 | REG-2: a move act, or a supersede that takes the children along |
+| `tl awp iwp item-move` is accepted on a scope item fed by the register and changes nothing | T13 fault 5; a hand step is refused there | Refuse it with the same text |
+| The sample butt weld route's visual hold waits for no step, so it can be verified before fit-up and weld | T13 fault 6; sample data, not a rule of the program | Next version of the sample route |
+| Refusals a person reads carry code names (`does not take VoidItem`) | T13 fault 7; the texts are shared by all modules | Kit: use the command's title |
+| `tl checklist create` takes JSON while the shipped checklists are YAML | T13 fault 8 | Accept both |

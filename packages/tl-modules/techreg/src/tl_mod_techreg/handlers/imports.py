@@ -2,7 +2,9 @@
 
 ``make_plan`` reads in a fixed number of statements, whatever the size of the file: the items of
 the project the viewer may read (the class filter is in the statement), every record key of the
-project (only ever answered ``key not available``), and the scope items the viewer may read.
+project (only ever answered ``key not available``), and the scope items the viewer may read. Each
+scope item a new row names is then asked once per item type whether it takes credit another way
+(``credit_source.path_taken``: a yes or no, with no viewer).
 
 The command plans again under the applier and refuses a plan that differs, then writes new rows
 through ``create_item`` (parents first; the class is the parent's, read in this unit) and changed
@@ -14,6 +16,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -26,6 +29,7 @@ from tl_core.services.commands import CommandResult
 from tl_core.services.errors import NoChangesError, RecordNotFoundError, UnsupportedFieldError
 from tl_core.uow import UnitOfWork
 
+from tl_mod_techreg import credit_source
 from tl_mod_techreg.commands import ApplyRegisterImport, CreateItem
 from tl_mod_techreg.errors import (
     MSG_IMPORT_NOTHING,
@@ -146,6 +150,9 @@ def make_plan(
         mapping=mapping,
         patterns=patterns,
         schema=get_provider().effective(scope),
+        taken=cache(
+            lambda key, item_type: credit_source.path_taken(conn, scope_items[key], item_type)
+        ),
     )
     basis = json.dumps([pack, mapping.model_dump(mode="json")], sort_keys=True)
     return Planned(replace(plan, basis=basis), existing, scope_items)
@@ -172,6 +179,7 @@ def handle_apply_register_import(uow: UnitOfWork, cmd: ApplyRegisterImport) -> C
     events: list[Event] = []
     first: CommandResult | None = None
     ids = {key: item.id for key, item in planned.existing.items()}
+    fed: list[str] = []  # scope items whose packages are recorded again, once, at the end
     for row in plan.new:
         made = create_item(
             uow,
@@ -198,6 +206,8 @@ def handle_apply_register_import(uow: UnitOfWork, cmd: ApplyRegisterImport) -> C
             pattern_code=row.pattern_code,
         )
         ids[row.key] = made.stream_id
+        if row.scope_item is not None:
+            fed.append(planned.scope_items[row.scope_item])
         events.extend(made.events)
         first = first or made
     for change in plan.changed:
@@ -212,6 +222,9 @@ def handle_apply_register_import(uow: UnitOfWork, cmd: ApplyRegisterImport) -> C
         )
         events.extend(revised.events)
         first = first or revised
+        if credit_source.moved_quantity(revised.events):
+            fed.extend(credit_source.scope_items_of(uow.conn(), change.item_id))
+    events.extend(credit_source.recompute(uow, cmd, fed))
     assert first is not None
     return CommandResult(
         stream_id=first.stream_id, key=first.key, version=first.version, events=events

@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import Connection
 from tl_adapters.db import open_uow
 from tl_mod_awp import errors
-from tl_mod_awp.handlers.progress import MSG_ITEM_HAS_TRAVELER, owner_iwp
+from tl_mod_awp.handlers.progress import owner_iwp
 from tl_mod_awp.names import DEFAULT_EDITION
 from tl_mod_awp.progress import engine, sources
 from tl_mod_awp.progress.engine import ScopeItemRow
@@ -178,9 +178,9 @@ def test_manual_progress_on_a_claimed_item_is_refused(pw: ProgressWorld) -> None
     iwp, (a, b) = pw.package(["10.0", "10.0"])
     sources.register_source(Fake("fake", {a: (Fraction(1, 2), ("Half",))}))
     events = _ledger(pw)
-    with pytest.raises(errors.ProgressRuleError, match=MSG_ITEM_HAS_TRAVELER):
+    with pytest.raises(errors.ProgressRuleError, match=sources.MSG_TAKEN):
         pw.manual(iwp, a)
-    with pytest.raises(errors.ProgressRuleError, match=MSG_ITEM_HAS_TRAVELER):
+    with pytest.raises(errors.ProgressRuleError, match=sources.MSG_TAKEN):
         pw.manual(iwp, a, done=False)
     assert _ledger(pw) == events and pw.pct(iwp) == "none"
     pw.manual(iwp, b)  # an item no source claims still takes a hand entry

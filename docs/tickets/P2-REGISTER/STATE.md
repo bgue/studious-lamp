@@ -18,8 +18,8 @@ S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
 S4a p mrg f a2538f808 travelers on items, required values, pack 1.1.0
 S4b p mrg f a043ee364 roll-up, ITP, flag, void
 S4c p mrg f 15c753334 `CreateTravelers`, cap 30 since PG4
-S7a p pass f - built, reviewed; hosted run going
-S7b p pass f - with S7a
+S7a p mrg f c90ae4859 earned progress
+S7b p mrg f c90ae4859 with S7a
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
@@ -37,9 +37,10 @@ T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 p mrg f 6aa2e04f4 clauses 1-5 pass on both
 S9 p mrg f dbc94bec7 new traveler clears CHANGED
 T12a p mrg f f3e002980 clauses 8-10 pass on both
-T12b p pass f d31edce19 clause 6, credit legs; with S7
+T12b p mrg f d31edce19 clause 6, credit legs
 T13a t mrg l - DEFERRED rows, written by orch
-T13 t todo l - module docs, runbook; after all
+T13 p mrg f 5ea784a77 runbook, reference, package pages
+S10 p disp f - confirm, refuse, void from web and CLI
 
 ## COUNT  estimated, not measured; hand-written production lines; tests, demo drivers (T11, T12) and docs (T13) not counted
 | item | lines | item | lines |
