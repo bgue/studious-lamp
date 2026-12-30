@@ -17,6 +17,13 @@ Work is offered to a crew; its foreman accepts; members record and report; nobod
   site day from the earlier of `window_start` and the day it was accepted, to the later of `window_end` and the day of its Done or Cancelled event
   (today while neither exists), plus whoever accepted it or marked it done (taken from its events).
 
+Folding the crew's events (each carries its day, `from_day` or `to_day`): `MemberAdded` opens a span; `MemberEnded` closes
+the span that covers its `to_day`; `ForemanSet` closes the foreman span at the day before and drops foreman spans that start
+on its day or later; `Disbanded` closes every open span at its `to_day` and drops the spans that start after it. A span that
+covers no day is no span. Same answers as the projection for any day (one property test over random act orders).
+Open owner question: does an offer withdrawn before anyone accepted it bar the person? Until it is answered the strict rule
+of S1 stands (it does). Keep that in one condition in `refused_set`, with a test, so the answer is a one-line change.
+
 ## Rules
 | Act | Who | Refusal |
 |---|---|---|
@@ -37,7 +44,12 @@ A disbanded crew: spans ended, so no one accepts, records or reports after that 
 - `my_work_today(assignee)` also gives assignments of crews the account is in on that day.
 - Web `pages/assignments.py` offers accept and done by what the command would allow (foreman; member), not by
   `actor == assignee_id`. Keep that in one assign view function.
-- `CancelAssignment`'s docstring says which states it takes since S1 (it feeds OpenAPI).
+- `CancelAssignment`'s docstring says which states it takes since S1, Done included (it feeds OpenAPI).
+
+## Left from S1's review
+`tl_adapters.db.read_only` on SQLite: read the former pragma with `conn.exec_driver_sql("PRAGMA query_only").scalar_one()`,
+so that SQLAlchemy has begun its transaction before the raw SAVEPOINT. Test: `read_only` as the first statement of a
+connection, then a write and a rollback leaves nothing.
 
 ## Tests (both databases)
 Every row above; who joins after `window_end` while the work is open may record, their fact proves done, and they may not confirm; exact texts at
@@ -58,7 +70,7 @@ packages/tl-schema/tests/test_route_assign_schema.py packages/tl-web/tests/test_
 
 ## Allowed paths
 `schema/modules/assign/{assignment,events}.yaml` and generated output; `packages/tl-modules/assign/**`;
-`packages/tl-api/src/tl_api/routes/assign.py`; `tl_web/pages/assignments.py`, its template, `reads.py` if needed;
+`packages/tl-adapters/src/tl_adapters/db.py` (`read_only` only) and `tests/test_read_only.py`; `packages/tl-api/src/tl_api/routes/assign.py`; `tl_web/pages/assignments.py`, its template, `reads.py` if needed;
 `docs/reference/openapi.json`; pins `just pins` names; `docs/reports/P2-RT2A/S3.md`. Not: route source, `AGENTS.md`,
 `DEFERRED.md`, techreg, viewers.
 
