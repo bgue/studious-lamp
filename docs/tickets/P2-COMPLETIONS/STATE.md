@@ -3,7 +3,7 @@ r2 (2026-12-29): plan only; no suite, `just check` not re-run (ck=0 as before). 
 Pieces are `p2/register-comp-*`, merged one by one into `p2/register`; no own integration branch.
 ## BOARD
 S1 p mrg f 75731267d link source, tag subject, evidence author
-S2 p disp f 74a470a5d built, not reviewed; base lacks S1
+S2 p disp f - reviewed r1: changes; fixes in hand
 T1 t todo l - ITR routes and sheets; after S2 mrg
 S3 p todo f - spec written; after S2 and T1 mrg
 S4 p todo f - holds, quality read, page tables; after S3
@@ -39,6 +39,8 @@ Q26 No ITR in slice 1 for vessels, heat exchangers, compressors, transmitters, l
 Q27 The check sheet questions are demo samples; the company writes its real ones? r2
 Q28 PERMISSION: ADR-0090 d11 says every completions command is `excluded:reserved`, but a proposal tool needs `eligible` (kit). Default: `eligible` for CreateSystem (S2) and AssignMembers, as plan and demo need; no delegation policy acts today; settle before one can accept. r2
 Q29 PERMISSION: GenerateItrs needs `route.traveler.create` besides `completions.system.edit`? (stricter) r2
+Q31 A walkdown that answers "no" to the boundary question can still be signed today. Default (S4): it cannot be signed until a new walkdown is recorded. S2 review
+Q32 In slice 1 a signed certificate cannot be withdrawn (no void, no reopen; a wrong signature stays). Default: accept for the demo, build the withdrawal before first site use. S2 review
 Q30 PERMISSION: a `completions.system.edit` (user) holder links and unlinks any tag with no engineering word, and removing a tag before signing removes its hold (ADR words as designed). r2
 ## NEXT
 1. Orchestrator: finish S2 gate and full review. S2 commits `snapshot_report.html` (root, outside its paths): drop it. Four list tests were uncommitted in its worktree at r2.
