@@ -25,8 +25,15 @@ from tl_mod_awp import errors
 from tl_mod_awp.handlers.progress import MSG_ITEM_HAS_TRAVELER
 from tl_mod_awp.progress import engine, sources
 from tl_mod_route import errors as e
-from tl_mod_route.credit_source import SOURCE_NAME, TRAVELER_SOURCE, recompute_for_traveler
+from tl_mod_route.credit_source import (
+    SOURCE_NAME,
+    TRAVELER_SOURCE,
+    recompute_for_traveler,
+    subject_fractions,
+    traveler_fraction,
+)
 from tl_mod_route.module import spec
+from tl_mod_route.readiness import load_row
 from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
@@ -409,3 +416,82 @@ def test_three_items_of_different_hours_sum_exactly_and_round_once(
     assert figure.pct == engine.round_half_up(exact) == Decimal("21.8")
     assert {i.item_id: i.pct for i in figure.items}[first] == Decimal("10.5")
     assert _stored(world, iwp) == "21.8"
+
+
+# --- many subjects, and the scope items a subject feeds (P2-REGISTER S7a) ------------------------
+
+
+class Holders:
+    """A source that claims nothing and says which scope item each subject feeds."""
+
+    name = "test.holders"
+
+    def __init__(self, fed: dict[str, list[str]]) -> None:
+        self.fed = fed
+
+    def item_fraction(self, conn: Any, item: engine.ScopeItemRow) -> sources.SourceFigure | None:
+        return None
+
+    def holders(self, conn: Any, record_id: str) -> list[str]:
+        return self.fed.get(record_id, [])
+
+
+def _fractions(world: RtWorld, *ids: str) -> dict[str, Fraction]:
+    with open_uow(world.db, readonly=True) as uow:
+        return subject_fractions(uow.conn(), ids)
+
+
+def _one(world: RtWorld, traveler: str) -> Fraction:
+    with open_uow(world.db, readonly=True) as uow:
+        row = load_row(uow.conn(), traveler)
+        assert row is not None
+        found = traveler_fraction(uow.conn(), row)
+    assert found is not None
+    return found.fraction
+
+
+def test_the_fractions_of_many_subjects_are_those_of_their_travelers(world: RtWorld) -> None:
+    items = [world.scope_item(), world.scope_item(), world.scope_item()]
+    first, second = world.traveler(item=items[0]), world.traveler(item=items[1])
+    bare = items[2]
+    _do_and_confirm(world, first, "formwork")
+    _gate(world, first, verify=True)
+    world.step("rob", second, "formwork")
+    found = _fractions(world, *items, items[0], "nothing")
+    assert found == {items[0]: _one(world, first), items[1]: Fraction(0)}
+    assert found[items[0]] == Fraction(1, 4) and bare not in found
+    # more ids than one statement may carry
+    assert _fractions(world, *(f"x{n}" for n in range(70_000)), items[0]) == {
+        items[0]: Fraction(1, 4)
+    }
+
+
+def test_a_voided_a_second_or_an_unresolved_traveler_gives_no_fraction(world: RtWorld) -> None:
+    item = world.scope_item()
+    traveler = world.traveler(item=item)
+    assert _fractions(world, item) == {item: Fraction(0)}
+    other = world.traveler()
+    move = text("UPDATE cur_route_traveler SET subject_id = :s WHERE id = :i")
+    with open_uow(world.db) as uow:  # no command makes a second live traveler
+        uow.conn().execute(move, {"s": item, "i": other})
+    assert _fractions(world, item) == {}
+    with open_uow(world.db) as uow:
+        uow.conn().execute(move, {"s": "gone", "i": other})
+    assert _fractions(world, item) == {item: Fraction(0)}
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_route_traveler SET route_hash = 'x' WHERE id = :i"), {"i": traveler}
+        )
+    assert _fractions(world, item) == {}
+    world.call("con", "VoidTraveler", traveler_id=traveler, reason="wrong")
+    assert _fractions(world, item) == {}
+
+
+def test_a_subject_is_counted_in_the_packages_of_the_items_it_feeds(world: RtWorld) -> None:
+    fed_iwp, fed, _ = _pour(world)
+    own_iwp, own, traveler = _pour(world)
+    sources.register_source(Holders({own: [fed, fed, own]}))
+    cmd = Command(actor="user:uma", source="test", scope=SCOPE)
+    with open_uow(world.db) as uow:
+        made = recompute_for_traveler(uow, cmd, traveler)
+    assert [e.stream_id for e in made] == [own_iwp, fed_iwp]  # each once, the first write of each

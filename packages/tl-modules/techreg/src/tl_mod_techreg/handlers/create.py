@@ -42,6 +42,7 @@ from tl_core.services.records import RESERVED_KEY_CHARS
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
+from tl_mod_techreg import credit_source
 from tl_mod_techreg.classes import child_class, normal
 from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.errors import (
@@ -216,8 +217,13 @@ def _key(
 
 
 def handle_create_item(uow: UnitOfWork, cmd: CreateItem) -> CommandResult:
-    """Create one item (state Active) with its ``Item.Created`` event, its values and its link."""
-    return create_item(uow, cmd)
+    """Create one item (state Active) with its ``Item.Created`` event, its values and its link;
+    the package of its scope item is recorded again."""
+    cmd = correlated(cmd)
+    made = create_item(uow, cmd)
+    fed = credit_source.scope_items_of(uow.conn(), made.stream_id)
+    events = [*made.events, *credit_source.recompute(uow, cmd, fed)]
+    return made.model_copy(update={"events": events})
 
 
 def create_item(

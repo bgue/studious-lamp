@@ -23,7 +23,7 @@ from tl_core.services.workflow import TransitionWorkflow, handle_transition_work
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
-from tl_mod_techreg import reconfig
+from tl_mod_techreg import credit_source, reconfig
 from tl_mod_techreg.classes import child_class, normal
 from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SupersedeItem
 from tl_mod_techreg.errors import (
@@ -141,7 +141,7 @@ def handle_revise_item(uow: UnitOfWork, cmd: ReviseRegisterItem) -> CommandResul
     conn = uow.conn()
     _read(conn, cmd.scope, cmd.item)
     _require_version(conn, cmd.item, cmd.expected_version)
-    return revise_item(
+    done = revise_item(
         uow,
         cmd,
         cmd.item,
@@ -151,6 +151,11 @@ def handle_revise_item(uow: UnitOfWork, cmd: ReviseRegisterItem) -> CommandResul
         credit_qty=cmd.credit_qty,
         values=cmd.values,
     )
+    if not credit_source.moved_quantity(done.events):
+        return done
+    fed = credit_source.scope_items_of(conn, cmd.item)
+    events = [*done.events, *credit_source.recompute(uow, cmd, fed)]
+    return done.model_copy(update={"events": events})
 
 
 def revise_item(
@@ -317,6 +322,9 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
         by_module=True,
     )
     events.extend(moved.events)
+    # once, when the old item no longer counts and the new one does
+    fed = credit_source.scope_items_of(conn, cmd.item, new_id)
+    events.extend(credit_source.recompute(uow, cmd, fed))
     return CommandResult(
         stream_id=cmd.item, key=old.item_key, version=version_of(conn, cmd.item), events=events
     )

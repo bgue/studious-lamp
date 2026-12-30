@@ -26,6 +26,7 @@ from tl_core.kit.hooks import CommandHooks, Ctx, KitHooks
 from tl_core.ledger import Event
 from tl_mod_route.subject_reads import work_ever_confirmed
 
+from tl_mod_techreg import credit_source
 from tl_mod_techreg.classes import normal
 from tl_mod_techreg.errors import MSG_CONFIRMED_WORK, MSG_WORK_UNREAD
 from tl_mod_techreg.handlers.changes import handle_revise_item, handle_supersede_item
@@ -83,8 +84,14 @@ def _no_confirmed_work(ctx: Ctx[Any]) -> None:
         raise KitStateError(MSG_WORK_UNREAD)
 
 
+def _recompute_voided(ctx: Ctx[Any]) -> None:
+    """A voided item stops counting: the packages of its scope items are recorded again."""
+    fed = credit_source.scope_items_of(ctx.conn, ctx.on.id)
+    credit_source.recompute(ctx.uow, ctx.cmd, fed)
+
+
 HOOKS = KitHooks(
-    commands={"VoidItem": CommandHooks(check=_no_confirmed_work)},
+    commands={"VoidItem": CommandHooks(check=_no_confirmed_work, after=_recompute_voided)},
     handlers={
         "CreateItem": handle_create_item,
         "SetItemClass": handle_set_item_class,

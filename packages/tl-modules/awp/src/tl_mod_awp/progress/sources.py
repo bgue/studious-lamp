@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from sqlalchemy import Connection
 
@@ -36,6 +36,15 @@ class ProgressSource(Protocol):
 
     def item_fraction(self, conn: Connection, item: ScopeItemRow) -> SourceFigure | None:
         """The figure of ``item``, or ``None`` when this source has none for it."""
+        ...
+
+
+@runtime_checkable
+class HolderSource(Protocol):
+    """The optional part of a source whose figure follows records under the scope item."""
+
+    def holders(self, conn: Connection, record_id: str) -> list[str]:
+        """The ids of the scope items the record feeds. Rows only: no viewer."""
         ...
 
 
@@ -67,11 +76,24 @@ def claim(conn: Connection, item: ScopeItemRow) -> SourceFigure | None:
     return None
 
 
+def holders(conn: Connection, record_id: str) -> list[str]:
+    """The scope items ``record_id`` feeds, over every source that has ``holders``, each once. For
+    a recompute only: the ids may name records the caller cannot read; never put one in an
+    answer."""
+    found: dict[str, None] = {}
+    for source in sources():
+        if isinstance(source, HolderSource):
+            found.update(dict.fromkeys(source.holders(conn, record_id)))
+    return list(found)
+
+
 __all__ = [
+    "HolderSource",
     "ProgressSource",
     "SourceFigure",
     "claim",
     "clear_sources",
+    "holders",
     "register_source",
     "sources",
 ]
