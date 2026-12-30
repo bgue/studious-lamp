@@ -7,7 +7,10 @@ with ``getattr`` over ``load_form_sources()``. The source offers no form on a tr
 for a key that does not exist.
 
 ``my_rows(conn, viewer, now, scope)`` answers, for a person who holds ``route.view`` in a project
-scope, one row for each Accepted assignment step line of theirs that is due:
+scope, one row for each step line that is due of a working assignment (Accepted) that is theirs or
+that a crew of theirs holds: a crew assignment reaches each member whose span of the crew covers
+the site day of ``now`` (the first and the last day count; a crew is a set of people, not one
+assignee). Each member keeps their own row until they submit it, or the step is recorded:
 
 - the traveler is in the scope, Open or In progress, not voided, and the viewer can read it (the
   class filter is part of the one statement, before the cap and before any count; a hidden
@@ -33,16 +36,17 @@ from typing import Any, Final
 from urllib.parse import quote
 
 from sqlalchemy import Connection, bindparam, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.forms.types import FormBinding, FormSource
 
 from tl_mod_route import MODULE
 from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
-    ASSIGNMENT_ACCEPTED_STATE,
     ASSIGNMENT_LINE_TABLE,
     ASSIGNMENT_TABLE,
+    ASSIGNMENT_WORKING_STATES,
+    CREW_MEMBER_TABLE,
     IN_PROGRESS,
     NOT_READY,
     OPEN,
@@ -68,7 +72,10 @@ _LINES = (
     f"FROM {ASSIGNMENT_LINE_TABLE} l JOIN {ASSIGNMENT_TABLE} a ON a.id = l.assignment_id "
     "JOIN cur_core_record ar ON ar.id = a.id "
     f"JOIN {TRAVELER_TABLE} t ON t.id = l.traveler_id JOIN cur_core_record tr ON tr.id = t.id "
-    "WHERE a.assignee_id = :actor AND a.scope = :scope AND ar.status = :accepted "
+    "WHERE (a.assignee_id = :actor OR (a.assignee_kind = 'crew' AND EXISTS ("
+    f"SELECT 1 FROM {CREW_MEMBER_TABLE} m WHERE m.crew_id = a.assignee_id AND m.account = :actor "
+    "AND m.from_day <= :day AND (m.to_day IS NULL OR m.to_day >= :day)))) "
+    "AND a.scope = :scope AND ar.status IN :accepted "
     "AND ar.voided = :no AND l.kind = 'step' AND t.scope = :scope AND tr.voided = :no "
     "AND COALESCE(tr.status, :open) IN (:open, :progress) AND {visible} "
     "ORDER BY tr.key, l.step_key LIMIT :cap"
@@ -131,15 +138,20 @@ class RouteFormSource:
         if not _view_word_held(conn, viewer.actor, scope):
             return []
         project = scope.removeprefix(_PROJECT)
+        day = sitetime.site_day(conn, scope, now).isoformat()
         visible, extra = confidentiality.not_hidden("t.id", viewer)
+        statement = text(_LINES.replace("{visible}", visible)).bindparams(
+            bindparam("accepted", expanding=True)
+        )
         with confidentiality.use_viewer(viewer):
             lines = (
                 conn.execute(
-                    text(_LINES.replace("{visible}", visible)),
+                    statement,
                     {
                         "actor": viewer.actor,
                         "scope": scope,
-                        "accepted": ASSIGNMENT_ACCEPTED_STATE,
+                        "day": day,
+                        "accepted": list(ASSIGNMENT_WORKING_STATES),
                         "no": False,
                         "open": OPEN,
                         "progress": IN_PROGRESS,
