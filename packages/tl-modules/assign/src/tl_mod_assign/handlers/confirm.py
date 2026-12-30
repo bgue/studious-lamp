@@ -94,6 +94,7 @@ def handle_confirm_assignment(uow: UnitOfWork, cmd: ConfirmAssignment) -> Comman
                 step_key=line.step_key,
                 attempt=seen.attempt,
                 seen=seen.seen_fact_event_ids,
+                assignment_id=item.id,
             )
             new_events.append(
                 confirmed_event(

@@ -2,8 +2,8 @@
 
 ## BOARD
 U5 p mrg f 8398d728a web records with form and photo
-S1 p todo f - step guards; dispatchable now
-S2 p todo f - crew record; beside S1
+S1 p mrg f f551c5657 step guards
+S2 p disp f d88340533 crew record; hosted run going
 S3 p todo f - after S1, S2
 T1 t todo f - demo 1-3, written after S3
 T2 t todo f - web crew offer, after S3

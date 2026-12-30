@@ -38,6 +38,7 @@ from tl_mod_assign.names import (
     ASSIGNMENT_ACCEPTED,
     ASSIGNMENT_CANCELLED,
     ASSIGNMENT_DONE,
+    DONE,
     OFFERED,
     T_ACCEPT,
     T_CANCEL,
@@ -113,7 +114,7 @@ def handle_mark_assignment_done(uow: UnitOfWork, cmd: MarkAssignmentDone) -> Com
 
 
 def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandResult:
-    """Offered or Accepted to Cancelled, by the person who offered it or a controller."""
+    """Offered, Accepted or Done to Cancelled, by the person who offered it or a controller."""
     require_project(cmd)
     cmd = correlated(cmd)
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
@@ -125,7 +126,7 @@ def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandR
         word=CONTROLLER_WORD,
     ):
         raise ForbiddenError(MSG_NOT_OFFERER)
-    _require_state(item, OFFERED, ACCEPTED)
+    _require_state(item, OFFERED, ACCEPTED, DONE)  # Done: work that was refused
     event = NewEvent(
         event_type=ASSIGNMENT_CANCELLED,
         payload=silent({"record_id": item.id, "cancelled_by": cmd.actor, "reason": cmd.reason}),

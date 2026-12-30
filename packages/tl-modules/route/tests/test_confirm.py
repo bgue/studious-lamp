@@ -133,10 +133,11 @@ def test_the_assignee_of_a_line_for_the_step_may_not_confirm(world: RtWorld) -> 
     world.step("rob", traveler, "formwork")
     with pytest.raises(ForbiddenError, match=e.MSG_ASSIGNEE):
         _confirm(world, "con2", traveler, "formwork")
-    _confirm(world, "con", traveler, "formwork")
+    with pytest.raises(e.RouteStateError, match="confirm the assignment"):
+        _confirm(world, "con", traveler, "formwork")
 
 
-def test_a_cancelled_assignment_does_not_exclude_its_assignee(world: RtWorld) -> None:
+def test_a_cancelled_assignment_still_excludes_its_assignee(world: RtWorld) -> None:
     traveler = world.traveler()
     offered = world.call(
         "uma",
@@ -148,7 +149,9 @@ def test_a_cancelled_assignment_does_not_exclude_its_assignee(world: RtWorld) ->
     ).stream_id
     world.call("uma", "CancelAssignment", assignment_id=offered, reason="changed plan")
     world.step("rob", traveler, "formwork")
-    _confirm(world, "con2", traveler, "formwork")
+    with pytest.raises(ForbiddenError, match=e.MSG_ASSIGNEE):
+        _confirm(world, "con2", traveler, "formwork")
+    _confirm(world, "con", traveler, "formwork")
 
 
 def test_the_word_of_each_command_is_needed_first(world: RtWorld) -> None:

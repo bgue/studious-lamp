@@ -22,6 +22,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.uow import UnitOfWork
 
+from tl_mod_route import step_guards
 from tl_mod_route.commands import AddStep, VoidTraveler, WaiveStep
 from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
@@ -58,7 +59,6 @@ from tl_mod_route.handlers.common import (
 )
 from tl_mod_route.handlers.confirm import (
     complete_if_finished,
-    is_assignee,
     is_ordered,
     require_sign,
     require_signed_before,
@@ -83,6 +83,7 @@ from tl_mod_route.names import (
 )
 from tl_mod_route.readiness import StepView, TravelerRow, linked_of
 from tl_mod_route.route_source import step_def
+from tl_mod_route.step_guards import StepAsk
 from tl_mod_route.subjects import subjects
 
 
@@ -122,8 +123,13 @@ def check_waive(
     for each in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
         doers |= doer_set(facts, step_key, each)
         doers |= sheet_authors(conn, attempt_facts(facts, step_key, each), must_read=True)
-    if actor in doers or is_assignee(conn, actor, traveler.id, step_key):
+    if actor in doers:
         raise ForbiddenError(MSG_DOER)
+    try:
+        item = StepAsk(traveler.scope, traveler.id, step_key, None)
+        step_guards.ask(conn, actor, step_guards.WAIVE, [item])
+    except ForbiddenError:  # a waiver answers the assignee as it answers a doer
+        raise ForbiddenError(MSG_DOER) from None
     require_signed_before(route, views, step, ordered=is_ordered(traveler))
     if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
         raise RouteStateError(MSG_BLOCKED)

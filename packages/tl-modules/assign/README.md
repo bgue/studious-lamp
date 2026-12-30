@@ -6,7 +6,7 @@ lines (steps of one traveler, or plain work) to one person for a window, accepte
 ## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
 | Command | Word | Purpose |
 |---|---|---|
-| `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offer |
+| `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offered, accepted or done one |
 | `AcceptAssignment`, `MarkAssignmentDone` | `assign.accept` | the assignee accepts, then marks the work done (every line needs a fact) |
 | `ConfirmAssignment` | `assign.confirm` | confirm every line in one unit or none; needs `route.step.confirm` too; never the doer or the assignee |
 

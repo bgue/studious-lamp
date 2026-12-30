@@ -133,8 +133,6 @@ def test_every_wrong_state_is_refused(world: RtWorld) -> None:
     world.call("rob", "MarkAssignmentDone", assignment_id=assignment)
     with pytest.raises(ae.AssignStateError, match=ae.MSG_STATE):
         world.call("rob", "MarkAssignmentDone", assignment_id=assignment)  # twice
-    with pytest.raises(ae.AssignStateError, match=ae.MSG_STATE):
-        world.call("uma", "CancelAssignment", assignment_id=assignment, reason="late")  # done
     seen = [
         {
             "traveler_id": traveler,

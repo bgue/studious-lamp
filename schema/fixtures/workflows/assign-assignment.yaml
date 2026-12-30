@@ -1,6 +1,6 @@
 # Workflow of an assignment (ADR-0040 decision 22): Offered, Accepted by the assignee, Done, Confirmed by a
-# controller. An offered or accepted assignment can be cancelled. Confirmed and Cancelled are final; Offered to
-# Done, Done to Cancelled and any move out of a final state are not moves. Every move is a command of the assign
+# controller. An offered, accepted or done assignment can be cancelled (done: refused work is offered again).
+# Confirmed and Cancelled are final; Offered to Done and any move out of a final state are not moves. Every move is a command of the assign
 # module (by_module), so the file states the moves and names no role. No guard in RT-1 (the On the way guard is RT-2a).
 id: assign.assignment
 version: 1
@@ -28,5 +28,5 @@ transitions:
     to: Confirmed
   - name: cancel
     label: Cancel the assignment
-    from: [Offered, Accepted]
+    from: [Offered, Accepted, Done]
     to: Cancelled

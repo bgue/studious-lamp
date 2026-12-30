@@ -14,6 +14,9 @@ dependencies = [
 [project.entry-points."throughline.modules"]
 assign = "tl_mod_assign.module:spec"
 
+[project.entry-points."throughline.route.step_guards"]
+assign = "tl_mod_assign.step_guard:guard"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
