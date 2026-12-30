@@ -11,9 +11,12 @@ Every route first passes ``guard(VIEW_WORD)`` (authentication and the agent rule
 
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, Query
+from tl_core import sitetime
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
@@ -31,6 +34,7 @@ __all__ = [
     "TravelerPage",
     "TravelerRow",
     "router",
+    "site_instant",
     "view_reader",
 ]
 
@@ -69,6 +73,22 @@ def view_reader(
 
 
 Reader = Annotated[str, Depends(view_reader)]
+
+#: What a ``datetime-local`` field posts: a date and a time with no offset.
+_WALL = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?")
+
+
+def site_instant(ctx: ApiContext, project: str, wall: str) -> datetime | None:
+    """The instant (UTC) the wall clock time ``wall`` names on the site of ``project``; ``None``
+    when it is not a date and time. Not a route: the web record form calls it."""
+    if not _WALL.fullmatch(wall):
+        return None
+    with ctx.backend(True) as uow:
+        zone = sitetime.zone_of(uow.conn(), f"project:{project}")
+    try:
+        return datetime.fromisoformat(wall).replace(tzinfo=zone).astimezone(UTC)
+    except (ValueError, OverflowError):  # no such day, or before year 1 in UTC
+        return None
 
 
 @router.get("/projects/{project}/travelers", operation_id="list_travelers")

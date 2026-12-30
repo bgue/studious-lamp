@@ -9,18 +9,25 @@ the ``csrf-token`` meta of a page that same cookie fetched. SQLite only.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
-from tl_adapters.db import DbTarget, create_schema
+from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_api.routes.route import site_instant
+from tl_core import sitetime
 from tl_core.auth import accounts, sessions
+from tl_core.files.uploads import PendingUploads
+from tl_core.services.settings import ChangeSetting, handle_change_setting
 from tl_mod_assign.testing import PASSWORD, provider, write_package
 from tl_mod_assign.walk_world import (
     MISSING_KEY,
@@ -34,8 +41,11 @@ from tl_mod_route.errors import (
     MSG_EVIDENCE,
     MSG_INSPECTION_STEP,
     MSG_NOT_READY,
+    MSG_TOO_LATE,
 )
 from tl_testkit.api.harness import Harness
+from tl_testkit.forms.forms_world import World as FormsWorld
+from tl_testkit.forms.forms_world import two_fields
 from tl_web import csrf
 
 OWN = "http://127.0.0.1"  # the test origin (conftest.OWN)
@@ -312,3 +322,183 @@ def test_an_agent_token_behind_the_cookie_is_the_existing_401(site: Site) -> Non
     )
     assert sent.status_code == 401
     assert site.ledger() == before
+
+
+# --- "Done on": the site's wall clock, and the 168 hour window with a photo (P2-RT2A S9) --------
+
+ZONE = "Asia/Tokyo"  # nine hours east of UTC, all year
+NOT_A_TIME = "that is not a date and time"
+DONE_ON = 'name="done_on"'
+
+
+class Pour:
+    """A traveler whose ``pour`` (a form and one photo) is ready, on a site in ``ZONE``."""
+
+    def __init__(self, site: Site, schema_dir: Path) -> None:
+        w = site.w
+        self.site = site
+        write_package(schema_dir, {"form": "pour-record", "version": 1, "min_photos": 1})
+        self.traveler = w.open_traveler_on_new_item()
+        w.verify_gate(self.traveler)
+        self.key = w.key(self.traveler)
+        forms = FormsWorld(w.db)
+        template = forms.call(
+            "ada", "DraftFormTemplate", title="Pour record", fields=two_fields(),
+            form_code="pour-record",
+        ).stream_id  # fmt: skip
+        forms.call("ada", "PublishFormTemplate", template_id=template)
+        self.submission = w.key(forms.submit("uma", str(template)).stream_id)
+        change = partial(handle_change_setting, check_writer=False)
+        with open_uow(w.db) as uow:
+            change(
+                uow,
+                ChangeSetting(
+                    actor="user:ada", source="test", scope="company",
+                    key=sitetime.KEY_TIME_ZONE, layer="company", value=ZONE, reason="test",
+                    accept_risk=True,
+                ),
+            )  # fmt: skip
+
+    def upload(self, n: int, actor: str = "user:rob") -> str:
+        body = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01%08d" % n).ljust(120, b"x")
+        with open_uow(self.site.w.db) as uow:
+            return (
+                PendingUploads(self.site.harness.app.state.ctx.objects)
+                .receive(uow, actor=actor, project=PROJECT, source=io.BytesIO(body))
+                .upload_id
+            )
+
+    def post(self, done_on: str, uploads: list[str]) -> Any:
+        session = self.site.tokens["rob"]
+        return self.site.client.post(
+            STEP_PATH.format(project=PROJECT, key=self.key, step_key="pour"),
+            data={
+                "csrf": self.site.csrf_of(session),
+                "quantity": "12.5",
+                "submission": self.submission,
+                "upload_ids": uploads,
+                "done_on": done_on,
+            },
+            headers={"Origin": OWN, "Cookie": f"tl_session={session}"},
+        )
+
+    def held(self) -> set[str]:
+        return {r["id"] for r in self.site.w.rows("SELECT id FROM pending_upload")}
+
+
+@pytest.fixture
+def pour(site: Site, schema_dir: Path) -> Pour:
+    return Pour(site, schema_dir)
+
+
+def wall(age: timedelta) -> tuple[str, datetime]:
+    """``age`` ago as the site's ``datetime-local`` value, and the instant it names."""
+    instant = (datetime.now(UTC) - age).replace(second=0, microsecond=0)
+    return instant.astimezone(ZoneInfo(ZONE)).strftime("%Y-%m-%dT%H:%M"), instant
+
+
+def test_done_on_is_only_on_a_step_that_takes_photos(pour: Pour) -> None:
+    session = pour.site.tokens["rob"]
+    page = pour.site.client.get(
+        f"/web/p/{PROJECT}/travelers/{pour.key}", headers={"Cookie": f"tl_session={session}"}
+    ).text
+    # formwork and rebar take no photos and have their record forms; only pour has the field
+    assert f"{pour.key}/steps/formwork/record" in page
+    assert page.count('name="quantity"') == 1 and page.count('/record" hx-post') > 1
+    assert page.count(DONE_ON) == 1 and "Done on (leave empty for now)" in page
+    assert page.index(DONE_ON) > page.index(f"{pour.key}/steps/pour/record")
+
+
+def test_done_on_is_the_sites_wall_clock_and_reaches_back_100_hours_with_a_photo(
+    pour: Pour,
+) -> None:
+    value, instant = wall(timedelta(hours=100))
+    sent = pour.post(value, [pour.upload(1)])
+    assert sent.status_code == 200 and CREATED in sent.text, sent.text
+    done_at = pour.site.facts()[-1]["done_at"]
+    assert datetime.fromisoformat(done_at.replace("Z", "+00:00")) == instant
+    assert pour.held() == set()
+
+
+@pytest.mark.parametrize(
+    ("typed", "instant"),
+    [
+        ("2026-03-08T02:30", "2026-03-08T07:30:00+00:00"),  # skipped by the clock: 03:30 there
+        ("2026-11-01T01:30", "2026-11-01T05:30:00+00:00"),  # shown twice: the first of the two
+    ],
+)
+def test_a_time_the_clock_skips_or_repeats_has_one_instant(
+    site: Site, monkeypatch: pytest.MonkeyPatch, typed: str, instant: str
+) -> None:
+    monkeypatch.setattr(sitetime, "zone_of", lambda conn, scope: ZoneInfo("America/Toronto"))
+    found = site_instant(site.harness.app.state.ctx, PROJECT, typed)
+    assert found == datetime.fromisoformat(instant)
+
+
+def test_an_empty_done_on_is_now(pour: Pour) -> None:
+    before = datetime.now(UTC) - timedelta(seconds=5)
+    sent = pour.post("", [pour.upload(2)])
+    assert CREATED in sent.text, sent.text
+    done_at = pour.site.facts()[-1]["done_at"]
+    assert datetime.fromisoformat(done_at.replace("Z", "+00:00")) >= before
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "yesterday",
+        "2026-12-01",
+        "2026-13-01T10:00",
+        "2026-12-01T10:00Z",
+        "0001-01-01T00:00",
+    ],
+)
+def test_a_done_on_that_is_no_date_and_time_is_answered_without_the_value(
+    pour: Pour, value: str
+) -> None:
+    upload_id = pour.upload(3)
+    before = pour.site.ledger()
+    sent = pour.post(value, [upload_id])
+    assert sent.status_code == 422 and f"! {NOT_A_TIME}" in sent.text
+    assert value not in sent.text
+    assert pour.site.ledger() == before and pour.held() == {upload_id}
+
+
+def test_a_refused_record_leaves_the_upload_held(pour: Pour) -> None:
+    upload_id = pour.upload(4)
+    before = pour.site.ledger()
+    sent = pour.post(wall(timedelta(hours=200))[0], [upload_id])
+    assert sent.status_code == 422 and f"! {MSG_TOO_LATE}" in sent.text
+    assert pour.site.ledger() == before and pour.held() == {upload_id}
+    assert pour.site.w.rows("SELECT * FROM cur_files") == []
+
+
+def test_another_persons_upload_answers_as_before_at_any_age(pour: Pour) -> None:
+    old = pour.post(wall(timedelta(hours=100))[0], [pour.upload(5, "user:uma")])
+    now_ = pour.post("", [pour.upload(6, "user:uma")])
+    assert (old.status_code, old.text) == (now_.status_code, now_.text)
+    assert old.headers["X-Refusal-Reason"] == "upload_missing"
+    assert pour.site.facts() == []
+
+
+def test_over_http_no_photo_and_an_unknown_file_answer_alike(pour: Pour) -> None:
+    """Sec-6 on the command route: the same status and body, whatever the cited id is."""
+
+    def send(file_ids: list[str]) -> tuple[int, str]:
+        got = pour.site.client.post(
+            "/commands/RecordStep",
+            json={
+                "source": "api",
+                "scope": f"project:{PROJECT}",
+                "traveler_id": pour.traveler,
+                "step_key": "rebar",
+                "done_at": wall(timedelta(hours=100))[1].isoformat(),
+                "evidence": {"file_ids": file_ids},
+            },
+            headers={"Authorization": f"Bearer {pour.site.tokens['rob']}"},
+        )
+        return got.status_code, got.text
+
+    none = send([])
+    assert none[0] == 422 and MSG_TOO_LATE in none[1]
+    assert send(["01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"]) == none

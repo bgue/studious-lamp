@@ -17,7 +17,15 @@ from tl_schema import patterns
 from tl_schema.effective import EffectiveSchema
 from tl_schema.lint import lint_documents
 from tl_schema.packages import PackageDoc, PropertyDef, TightenDef
-from tl_schema.patterns import COSTLY, LONG, NOT_CHECKED, checked_validator, found, pattern_problem
+from tl_schema.patterns import (
+    COSTLY,
+    LONG,
+    NOT_CHECKED,
+    checked_validator,
+    found,
+    one_budget,
+    pattern_problem,
+)
 from tl_schema.validation import validate_psets
 
 #: Each holds ``re.search`` for seconds to years on the text beside it.
@@ -33,6 +41,10 @@ HOSTILE = [
     ("^(Lift .*|(a+)+)$", "a" * 300 + "!", False),
     ("(a|aa)+$", "a" * 300 + "!", False),
     ("(?i)^(aA|Aa?)+$", "a" * 299 + "!", False),
+    # turns that take no character, on a value of one character
+    ("^(?:(?:){2,}){38}[A-Z]", "1", False),
+    (r"^(?:(?:\b){2,}){30}x", "a", False),
+    (r"(?i)(?:(?:(?:\b){18,}){12,}?){2}x", "b", False),
 ]
 #: Nothing here can match these in bounded time.
 BEYOND = [(r"(a*)*\1b", "a" * 100), ("(?=(a+)+$)a", "a" * 60 + "!"), ("(a?){60000}", "a" * 50)]
@@ -45,6 +57,8 @@ USED = [
     r"^(\w|-)+$",
     "^(?=.*[0-9]).{8,40}$",
     "^.{1,6000}$",
+    r"^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}$",
+    r"^(?!.*--)(?!.*__)(?!.*\.\.)[A-Z0-9_.-]+$",
 ]
 
 
@@ -96,7 +110,7 @@ def test_the_effort_is_never_guessed_too_low() -> None:
         ("^(a|b|c)*d", "abc" * 13),
         ("^(a?){18}b", "a" * 18),
     ):
-        if patterns.re_is_cheap(pattern, len(text)):
+        if patterns.re_steps(pattern, len(text)) <= patterns.RE_STEPS:
             started = time.monotonic()
             assert re.search(pattern, text) is None
             assert time.monotonic() - started < 1
@@ -113,8 +127,10 @@ def test_a_long_pattern_and_a_broken_one_are_no_patterns_to_write() -> None:
     assert pattern_problem("a" * 200) is None and pattern_problem("a" * 201) == LONG
     assert "not a regular expression" in str(pattern_problem("("))
     assert found("(", "x") is None
-    with pytest.raises(ValidationError, match="not a regular expression"):
-        PropertyDef(description="d", pattern="(")
+    for broken in ("(", "a{99999999999999999999}", "(" * 5000 + ")" * 5000):
+        assert found(broken, "x") is None and pattern_problem(broken) is not None
+        with pytest.raises(ValidationError, match="not a regular expression"):
+            PropertyDef(description="d", pattern=broken)
 
 
 # --- the second matcher says what ``re`` says ----------------------------------------------------
@@ -122,7 +138,10 @@ def test_a_long_pattern_and_a_broken_one_are_no_patterns_to_write() -> None:
 _LEAVES = ["a", "b", "A", "-", "[ab]", "[^a]", "[a-c-]", ".", r"\w", r"\d", r"\s", "1", " ", r"\n"]
 _LEAVES += ["é", "ß", "K", "[k-l]", "^", "$", r"\b", r"\B", r"\A", r"\Z"]
 _TURNS = ["*", "+", "?", "{2}", "{1,3}", "*?", "+?", "{0,2}?", "{2,}"]
-_GROUPS = ["(?i:", "(?s:", "(?m:", "(?-i:", "(?:"]
+_GROUPS = ["(?i:", "(?s:", "(?m:", "(?-i:", "(?:", "(?a:", "(?u:"]
+#: Only in the timing test: the second matcher takes none of these.
+_ONLY_RE = ["(?=", "(?!", "(?>", "(?<=", "(?<!"]
+_EMPTY = ["(?:)", r"\b", "^", "()", "(?=a)", "(?:a|)", "a?"]
 
 
 def _random_pattern(rng: random.Random, depth: int) -> str:
@@ -149,33 +168,89 @@ def test_the_second_matcher_agrees_with_re() -> None:
         assert machine is not None, pattern
         for _ in range(4):
             text = "".join(rng.choice("aabbA-1 \nékKKc") for _ in range(rng.randrange(8)))
-            if not patterns.re_is_cheap(pattern, len(text)):
+            if patterns.re_steps(pattern, len(text)) > patterns.RE_STEPS:
                 continue
             for full in (False, True):
                 want = (rule.fullmatch(text) if full else rule.search(text)) is not None
-                assert machine.finds(text, full=full) is want, (pattern, text, full)
+                assert machine.finds(text, full=full)[0] is want, (pattern, text, full)
                 compared, matched = compared + 1, matched + want
     assert 2_000 < matched < 18_000
 
 
-def test_no_random_pattern_takes_long() -> None:
+def test_a_scoped_ascii_group_reads_letters_as_re_does() -> None:
+    pattern = r"^(?a:\w*\w*\w*\w*)$"
+    assert found(pattern, "é" * 200) is False and re.search(pattern, "é" * 200) is None
+    assert found(pattern, "e" * 200) is True
+
+
+def _nested_turns(rng: random.Random) -> str:
+    """Repeats in repeats, many of them around something that can take no character."""
+    pattern = rng.choice(_EMPTY + _LEAVES[:12])
+    for _ in range(rng.choice([1, 2, 2, 3, 3, 4, 6, 12, 30])):
+        low = rng.choice(["*", "+", "?", "{2}", "{2,}", "{18,}", "{0,3}", "{1,2}"])
+        pattern = rng.choice(["(?:", "(?:", "(", *_ONLY_RE[:3]]) + pattern + ")" + low
+        pattern += rng.choice(["", "", "", "?", "+"]) + rng.choice(["", "", "", "a", r"\b"])
+    return rng.choice(["", "^"]) + pattern + rng.choice(["", "x", "[A-Z]", r"\1"])
+
+
+def _answer_all(lines: list[str], texts: list[str], full: bool) -> None:
     """In a process of its own with a time limit: a pattern that hangs fails the test."""
-    rng = random.Random(7)
-    lines = [repr(_random_pattern(rng, 5)) for _ in range(1500)]
     code = textwrap.dedent(
         """
         import ast, sys
         from tl_schema.patterns import found
-        for line in sys.stdin.read().splitlines():
-            for seed in ("a", "ab", "-a", "a1 ", "aA"):
-                found(ast.literal_eval(line), (seed * 200)[:200] + "!")
+        patterns, texts, full = ast.literal_eval(sys.stdin.read())
+        for pattern in patterns:
+            for text in texts:
+                found(pattern, text, full=full)
         """
     )
     done = subprocess.run(
         [sys.executable, "-W", "ignore", "-c", code],
-        input="\n".join(lines), text=True, timeout=100, check=False, capture_output=True,
+        input=repr((lines, texts, full)), text=True, timeout=100, check=False, capture_output=True,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
+
+
+def test_no_random_pattern_takes_long() -> None:
+    rng = random.Random(7)
+    long = [(seed * 200)[:200] + "!" for seed in ("a", "ab", "-a", "a1 ", "aA")]
+    _answer_all([_random_pattern(rng, 5) for _ in range(1500)], ["", "a", "b1", *long], False)
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_no_nested_repeat_takes_long_on_a_short_or_a_long_value(full: bool) -> None:
+    rng = random.Random(8 + full)
+    lines = [_nested_turns(rng) for _ in range(3000)]
+    _answer_all(lines, ["", "a", "1", "ab", "a1a", "a" * 40 + "!", "a" * 200], full)
+
+
+def test_many_values_share_one_budget() -> None:
+    """A list of values, each just affordable, may not hold a write up for minutes."""
+    slow = "^(?:a?){600}b"
+    assert pattern_problem(slow) is None
+    started = time.monotonic()
+    with one_budget():
+        answers = [found(slow, "a" * 100) for _ in range(10_000)]
+        assert found("^a$", "a") is not None or answers[-1] is None
+    assert time.monotonic() - started < 10  # about a second
+    assert answers[0] is False and answers[-1] is None
+    with one_budget():  # ordinary values are far from it
+        assert all(found(r"^[A-Z]{2}-[0-9]{1,4}(-\w+)?$", f"AB-{n % 9999}") for n in range(20_000))
+    assert found(slow, "a" * 100) is False  # nothing is left behind
+
+
+@pytest.mark.parametrize(
+    ("pattern", "value"),
+    [
+        (r"^\S+ +\S+$", "Robin van-der-Something"),
+        (r"^[^@\s]+@[^@\s]+\.[^@\s]+$", "someone.somewhere@example.com"),
+        (r"^\w+ \w+ \w+$", "Alexandra Maria Example"),
+    ],
+)
+def test_a_long_list_of_ordinary_values_is_not_refused(pattern: str, value: str) -> None:
+    with one_budget():
+        assert all(found(pattern, value) for _ in range(10_000))
 
 
 # --- the doors -----------------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import re
 from datetime import date
 from typing import Any, cast
 
-from tl_schema.patterns import NOT_CHECKED, found
+from tl_schema.patterns import NOT_A_PATTERN, NOT_CHECKED, found, one_budget
 
 from tl_core.services.errors import (
     InvalidSettingValueError,
@@ -95,10 +95,14 @@ def numeric_of(setting_type: str, value: Any) -> float | None:
     return None
 
 
+class _UncheckedValueError(InvalidSettingValueError):
+    """The value could not be held against the pattern in the time allowed."""
+
+
 def _matches(pattern: str, text: str) -> bool:
     answer = found(pattern, text, full=True)
     if answer is None:
-        raise InvalidSettingValueError(f"the value {NOT_CHECKED}")
+        raise _UncheckedValueError(f"the value {NOT_CHECKED}")
     return answer
 
 
@@ -237,8 +241,9 @@ def normalise(defn: SettingDefinition, value: Any) -> Any:
         items = cast("list[Any]", value)
         if len(items) > MAX_LIST_ITEMS:
             raise InvalidSettingValueError(f"{defn.key}: more than {MAX_LIST_ITEMS} items")
-        for item in items:
-            _check_item(defn, item)
+        with one_budget():
+            for item in items:
+                _check_item(defn, item)
     elif kind == "json":
         try:
             text = json.dumps(value, ensure_ascii=False, allow_nan=False)
@@ -273,12 +278,14 @@ def check_definition(defn: SettingDefinition) -> None:
         if v.pattern is not None:
             try:
                 re.compile(v.pattern)
-            except re.error as exc:
+            except NOT_A_PATTERN as exc:
                 raise ValueError(f"{defn.key}: pattern is not valid: {exc}") from exc
     if "platform" not in defn.scopes:
         raise ValueError(f"{defn.key}: scopes must include platform (the default)")
     try:
         normalise(defn, defn.default)
+    except _UncheckedValueError:
+        pass  # a registered type keeps its keys; what a new pattern may cost is judged elsewhere
     except InvalidSettingValueError as exc:
         raise ValueError(f"{defn.key}: the default is not valid: {exc}") from exc
 

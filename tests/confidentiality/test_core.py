@@ -622,6 +622,12 @@ def test_a_link_from_a_post_about_a_hidden_record_is_not_counted(
             assert target.link_total == count
 
 
+def test_the_post_rule_takes_more_ids_than_a_statement_has_parameters(db: DbTarget) -> None:
+    with cf.use_viewer(USER), open_uow(db, readonly=True) as uow:
+        many = [f"made-up-{n}" for n in range(70_000)]
+        assert link_queries._hidden_posts(uow.conn(), many) == set()  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_command_on_a_link_with_a_hidden_end_answers_as_for_a_link_that_was_never_made(
     db: DbTarget, vault: Vault
 ) -> None:

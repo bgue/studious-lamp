@@ -7,12 +7,15 @@ the ways ``re`` could have to try: few enough, and ``re`` answers. Otherwise a s
 follows every way at once, one step for each state and character. What neither can do within the
 budget (a back reference or a look-around in a costly pattern, thousands of repeats) is not
 matched at all: ``found`` returns ``None``, and the caller refuses the value, not the package.
+A write with many values gives them one budget together (``one_budget``).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from importlib import import_module
 from typing import Any, Final
@@ -23,10 +26,16 @@ _parser: Any = import_module("re._parser")
 _compiler: Any = import_module("re._compiler")
 
 MAX_PATTERN: Final = 200
-#: Steps ``re`` may need at worst (about 50 million a second) and steps of the second matcher
-#: (about a million a second) for one value.
+#: Steps ``re`` may need at worst for one value (about 50 million a second); below ``RE_FIRST`` it
+#: is asked first (low, because it is charged the worst case and the second matcher only what it
+#: took); steps of the second matcher (about 10 million a second).
 RE_STEPS: Final = 4_000_000
+RE_FIRST: Final = 5_000
 STATE_STEPS: Final = 200_000
+#: What all values checked under one ``one_budget`` may take together, in steps of ``re``: about a
+#: second. A step of the second matcher counts as five.
+TOGETHER: Final = 50_000_000
+STATE_STEP: Final = 5
 MAX_STATES: Final = 5_000
 #: The value length a new pattern must be able to deal with (``pattern_problem``).
 TYPICAL: Final = 100
@@ -38,8 +47,12 @@ COSTLY: Final = (
 )
 NOT_CHECKED: Final = "cannot be checked against its pattern in the time allowed"
 
+#: What ``re`` raises for a text that is no pattern, or one with numbers or nesting too great.
+NOT_A_PATTERN: Final = (re.error, OverflowError, RecursionError)
+
 _MANY: Final = 10**12
 _REPEATS: Final[set[Any]] = {_c.MAX_REPEAT, _c.MIN_REPEAT, _c.POSSESSIVE_REPEAT}
+_LETTERS: Final[int] = int(re.ASCII | re.LOCALE | re.UNICODE)
 _ONE_CHARACTER: Final[set[Any]] = {_c.LITERAL, _c.NOT_LITERAL, _c.IN, _c.ANY}
 
 
@@ -66,10 +79,10 @@ def _effort_of(op: Any, value: Any, size: int) -> tuple[int, int]:
         return _effort_of_repeat(value, size)
     if op is _c.SUBPATTERN:
         return _effort(value[3], size)
-    if op is _c.ATOMIC_GROUP:
-        return _effort(value, size)
+    if op is _c.ATOMIC_GROUP:  # and a look-around: once it is left, ``re`` never goes back in
+        return 1, sum(_effort(value, size))
     if op in (_c.ASSERT, _c.ASSERT_NOT):
-        return _effort(value[1], size)
+        return 1, sum(_effort(value[1], size))
     if op in (_c.BRANCH, _c.GROUPREF_EXISTS):
         each = [_effort(choice, size) for choice in _choices(op, value)]
         return max(sum(w for w, _ in each), 1) + 1, sum(s for _, s in each) + 1
@@ -83,10 +96,11 @@ def _choices(op: Any, value: Any) -> list[Any]:
 
 def _effort_of_repeat(value: Any, size: int) -> tuple[int, int]:
     low, high, body = int(value[0]), int(value[1]), value[2]
+    if high > 1 and body.getwidth()[0] == 0:
+        return _MANY, _MANY  # turns that take no character: not counted, never given to ``re``
     ways, steps = _effort(body, size)
-    # a turn that takes a character ends with the text; one that takes none can go on to ``low``
-    least = low if body.getwidth()[0] == 0 else min(low, size + 1)
-    most = max(least, min(high, size + 1))
+    # every turn takes a character, so the turns end with the text
+    least, most = min(low, size + 1), min(high, size + 1)
     if ways == 1:
         return most - least + 1, min((steps + 1) * most + 1, _MANY)
     if most > 40:
@@ -95,12 +109,12 @@ def _effort_of_repeat(value: Any, size: int) -> tuple[int, int]:
     return min(sum(turns[least:]), _MANY), min(sum(turns) * (steps + 1), _MANY)
 
 
-def re_is_cheap(pattern: str, size: int) -> bool:
-    """Whether ``re`` itself answers fast for a text of ``size`` characters, whatever the text."""
+def re_steps(pattern: str, size: int) -> int:
+    """At most how many steps ``re`` takes for a text of ``size`` characters, whatever the text."""
     parsed = _parsed(pattern)
     ways, steps = _effort(parsed, size)
     starts = 1 if _starts_at_the_start(parsed) else size + 1
-    return (ways + steps) * starts + size <= RE_STEPS
+    return (ways + steps) * starts + size
 
 
 def _starts_at_the_start(parsed: Any) -> bool:
@@ -152,7 +166,8 @@ class _Machine:
             return self._add((after,), place=_single(op, value, flags))
         if op is _c.SUBPATTERN:
             _group, more, less, body = value
-            return self._build(body, after, (flags | more) & ~less)
+            kept = flags & ~_LETTERS if more & _LETTERS else flags  # ``a`` replaces ``u``
+            return self._build(body, after, (kept | more) & ~less)
         if op is _c.BRANCH:
             return self._add(tuple(self._build(choice, after, flags) for choice in value[1]))
         if op in (_c.MAX_REPEAT, _c.MIN_REPEAT):
@@ -196,8 +211,8 @@ class _Machine:
                     states.extend(self.leads[state])
         return seen, steps
 
-    def finds(self, text: str, *, full: bool) -> bool | None:
-        """As ``found``; ``None`` once it has taken ``STATE_STEPS`` steps without an answer."""
+    def finds(self, text: str, *, full: bool, limit: int = STATE_STEPS) -> tuple[bool | None, int]:
+        """As ``found``, ``None`` once it has taken ``limit`` steps without an answer; the steps."""
         steps = 0
         now: list[int] = [self.start]
         for place in range(len(text) + 1):
@@ -206,18 +221,18 @@ class _Machine:
             seen, more = self._reach(now, text, place)
             steps += more
             if self.end in seen and (not full or place == len(text)):
-                return True
+                return True, steps
             if place == len(text) or (full and not seen):
-                return False
-            if steps > STATE_STEPS:
-                return None
+                return False, steps
+            if steps > limit:
+                return None, steps
             char = text[place]
             now = []
             for state in seen:
                 test = self.tests[state]
                 if test is not None and test(char):
                     now.extend(self.leads[state])
-        return False
+        return False, steps
 
 
 def _single(op: Any, value: Any, flags: int) -> re.Pattern[str]:
@@ -254,20 +269,50 @@ def _machine(pattern: str) -> _Machine | None:
 
 
 def _fits(machine: _Machine | None, size: int) -> bool:
-    return machine is not None and len(machine.leads) * (size + 1) <= STATE_STEPS
+    """``machine`` answers for any text of ``size`` characters: it follows a lead at most once for
+    each character."""
+    if machine is None:
+        return False
+    return (sum(map(len, machine.leads)) + 1) * (size + 1) <= STATE_STEPS
+
+
+_left: ContextVar[list[int] | None] = ContextVar("tl_pattern_budget", default=None)
+
+
+@contextmanager
+def one_budget() -> Generator[None]:
+    """All ``found`` in this block share ``TOGETHER`` steps, however many values there are; once
+    they are spent the rest is not checked (``None``). An inner block is part of the outer one."""
+    if _left.get() is not None:
+        yield
+        return
+    token = _left.set([TOGETHER])
+    try:
+        yield
+    finally:
+        _left.reset(token)
 
 
 def found(pattern: str, text: str, *, full: bool = False) -> bool | None:
     """Whether ``pattern`` matches in ``text`` as ``re.search`` says (``full``: ``re.fullmatch``),
     or ``None`` when that cannot be told in bounded time, or the pattern is no pattern."""
+    left = _left.get()
+    budget = [TOGETHER] if left is None else left
     try:
-        if re_is_cheap(pattern, len(text)):
-            rule = re.compile(pattern)
-            return (rule.fullmatch(text) if full else rule.search(text)) is not None
-    except (re.error, OverflowError, RecursionError):
+        needs = re_steps(pattern, len(text))
+        if needs > RE_FIRST and (machine := _machine(pattern)) is not None:
+            limit = min(STATE_STEPS, budget[0] // STATE_STEP)
+            answer, steps = machine.finds(text, full=full, limit=limit)
+            budget[0] -= steps * STATE_STEP
+            if answer is not None:
+                return answer
+        if needs > min(RE_STEPS, budget[0]):
+            return None
+        budget[0] -= needs
+        rule = re.compile(pattern)
+    except NOT_A_PATTERN:
         return None
-    machine = _machine(pattern)
-    return None if machine is None else machine.finds(text, full=full)
+    return (rule.fullmatch(text) if full else rule.search(text)) is not None
 
 
 def pattern_problem(pattern: str) -> str | None:
@@ -277,10 +322,10 @@ def pattern_problem(pattern: str) -> str | None:
         return LONG
     try:
         re.compile(pattern)
-        cheap = re_is_cheap(pattern, TYPICAL)
-    except (re.error, OverflowError, RecursionError) as exc:
+        fast = re_steps(pattern, TYPICAL) <= RE_STEPS or _fits(_machine(pattern), TYPICAL)
+    except NOT_A_PATTERN as exc:
         return f"the pattern is not a regular expression: {exc}"
-    return None if cheap or _fits(_machine(pattern), TYPICAL) else COSTLY
+    return None if fast else COSTLY
 
 
 def checked_validator(document: Any, **options: Any) -> Any:

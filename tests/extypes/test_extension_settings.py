@@ -12,11 +12,12 @@ from pathlib import Path
 import pytest
 import yaml
 from extworld import LIFT, World
-from tl_core.extypes import registry, settings_link
+from tl_core.extypes import registry, settings_link, validate
 from tl_core.extypes.lock import write_lock
 from tl_core.extypes.names import coordinates
 from tl_core.extypes.provider import attach
-from tl_core.services.errors import UnknownSettingError
+from tl_core.schema_provider import DirectorySchemaProvider
+from tl_core.services.errors import InvalidSettingValueError, UnknownSettingError
 from tl_core.settings.registry import (
     definitions,
     get_definition,
@@ -25,6 +26,7 @@ from tl_core.settings.registry import (
     unregister_definitions,
 )
 from tl_core.settings.types import SettingDefinition
+from tl_core.settings.values import normalise
 from tl_core.uow import UnitOfWork
 
 KEY = "co.acme.lift_plan.max_load_tonnes"
@@ -75,6 +77,31 @@ def test_a_deprecated_type_keeps_its_keys(world: World) -> None:
     )
     world.source.refresh_settings()
     assert keys() == {KEY}  # existing records stay; so do the values that tune them
+
+
+def test_a_registered_type_with_a_pattern_no_new_type_may_have_keeps_its_keys(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The door refuses such a pattern now; a type that came in before must not lose its values."""
+    package = world.package()
+    file = package / "settings.yaml"
+    costly = yaml.safe_load(file.read_text())
+    row = {k: v for k, v in costly["settings"][0].items() if k != "validation"}
+    row |= {"key": "co.acme.lift_plan.crane_code", "type": "string", "default": "a" * 100}
+    costly["settings"].append(row | {"validation": {"pattern": r"(a*)*\1"}})
+    file.write_text(yaml.safe_dump(costly))
+    write_lock(package)
+    monkeypatch.setattr(validate, "pattern_problem", lambda pattern: None)  # as it was
+    world.sync()
+    monkeypatch.undo()
+    settings_link.forget_all()
+    world.source.refresh_settings()
+    assert keys() == {KEY, "co.acme.lift_plan.crane_code"}
+    with pytest.raises(InvalidSettingValueError, match="cannot be checked"):
+        normalise(get_definition("co.acme.lift_plan.crane_code"), "a" * 100)
+    assert normalise(get_definition(KEY), 99) == 99
+    problems = validate.validate_package(package, provider=DirectorySchemaProvider())[1]
+    assert any("validation.pattern" in p.detail for p in problems)
 
 
 def test_the_newest_version_defines_the_keys(world: World) -> None:

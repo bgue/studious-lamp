@@ -130,12 +130,6 @@ def read_settings(
             issues.append(issue(f"{where}: key {definition.key!r} {key_problem}"))
         elif definition.owner != coords.type_name:
             issues.append(issue(f"{where}: owner must be {coords.type_name}"))
-        elif (
-            definition.validation is not None
-            and definition.validation.pattern is not None
-            and (problem := pattern_problem(definition.validation.pattern)) is not None
-        ):
-            issues.append(issue(f"{where}: validation.pattern: {problem}"))
         elif definition.sensitivity == "secret":
             issues.append(
                 issue(f"{where}: secret settings are not available (a vault is a human gate)")
@@ -195,6 +189,18 @@ def _pattern_issues(compiled: CompiledType) -> list[TypeIssue]:
         for name, problem in found
         if problem is not None
     ]
+
+
+def _setting_pattern_issues(definitions: list[SettingDefinition]) -> list[TypeIssue]:
+    """The same for the patterns of a new package's settings: ``read_settings`` also reads those
+    of a registered one, whose keys must stay."""
+    issues: list[TypeIssue] = []
+    for definition in definitions:
+        pattern = definition.validation.pattern if definition.validation is not None else None
+        problem = None if pattern is None else pattern_problem(pattern)
+        if problem is not None:
+            issues.append(_settings_issue(f"{definition.key}: validation.pattern: {problem}"))
+    return issues
 
 
 def _collision(compiled: CompiledType, provider: SchemaProvider) -> list[TypeIssue]:
@@ -257,8 +263,9 @@ def _validate(
         issues.extend(_pattern_issues(compiled))
         issues.extend(_collision(compiled, provider))
         issues.extend(_check_workflow(path, described.coords))
-        _, settings_issues = read_settings(path, described.coords)
+        definitions, settings_issues = read_settings(path, described.coords)
         issues.extend(settings_issues)
+        issues.extend(_setting_pattern_issues(definitions))
         issues.extend(_check_examples(path, compiled))
     if issues or compiled is None or described.coords is None:
         return None, _unique(issues)

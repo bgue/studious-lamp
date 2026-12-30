@@ -42,6 +42,8 @@ refusal means. Route reference: [API compatibility](../reference/api-compat.md#r
    `72 <= value < idempotency.retention_days x 24`; otherwise the window is 72 hours.
 3. The age is measured from the time the person pressed Submit (`captured_at`) to receipt. A create with no photo
    is not checked here; the 72 hour rule for it is separate.
+4. `RecordStep` uses the same setting for its `done_at`: a step may be recorded as done up to 168 hours ago when it
+   cites a photo on the traveler whose bytes the recorder still holds as an unclaimed upload, else 72 hours.
 
 ### 4. Refusals and what they mean
 | Status and code | Meaning | What to do |
@@ -70,7 +72,7 @@ A refused create writes nothing. A `too_late` refusal frees the photos it named.
 | `web.upload.rate_per_10min` | 120 | 1 to 1000 | Uploads one person may start in 10 minutes |
 | `web.upload.held_max_count` | 100 | 1 to 10000 | Held uploads one account may have |
 | `web.upload.held_max_bytes` | 524288000 | 1048576 to 10737418240 | Held bytes one account may have (default 500 MiB) |
-| `forms.late_accept_hours_with_photo` | 168 | 72 to 335 | The late window for the three commands above |
+| `forms.late_accept_hours_with_photo` | 168 | 72 to 335 | The late window for the three commands above and for a step's `done_at` |
 | `idempotency.retention_days` | 14 | 1 to 90 | Bounds the late window: 72 <= window < retention x 24 |
 
 - The phone outbox (queued creates from a phone) is not here. It is Phase 3 (SF-CREATE).

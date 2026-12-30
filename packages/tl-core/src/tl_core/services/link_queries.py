@@ -193,7 +193,8 @@ def link_counts(uow: UnitOfWork, record_ids: Sequence[str]) -> dict[str, LinkCou
     # A link counts only when both ends are readable: the hidden ones among the ends of the
     # links read (a few) are looked up, not every hidden record of the ledger listed.
     ends = [e for row in rows for e in (row["from_id"], row["to_id"])]
-    hidden = confidentiality.hidden_among(conn, ends) | _hidden_posts(conn, ends)
+    hidden = confidentiality.hidden_among(conn, ends)
+    hidden |= _hidden_posts(conn, ends)
     totals: dict[str, dict[str, int]] = {}
     for row in rows:
         if row["from_id"] in hidden or row["to_id"] in hidden:
@@ -220,7 +221,12 @@ def _hidden_posts(conn: Connection, ids: Sequence[str]) -> set[str]:
         "SELECT i.item_id FROM cur_feed_items i "
         f"WHERE i.item_type = 'post' AND i.item_id IN :post_ids AND NOT ({clause})"
     ).bindparams(bindparam("post_ids", expanding=True))
-    return set(conn.execute(sql, {**params, "post_ids": sorted(set(ids))}).scalars())
+    asked = sorted(set(ids))
+    hidden: set[str] = set()
+    for start in range(0, len(asked), 500):  # a database takes only so many parameters
+        chunk = {**params, "post_ids": asked[start : start + 500]}
+        hidden.update(conn.execute(sql, chunk).scalars())
+    return hidden
 
 
 def search_linkable(

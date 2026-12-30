@@ -28,6 +28,8 @@ from pydantic import (
     model_validator,
 )
 
+from tl_schema.patterns import NOT_A_PATTERN
+
 Enforcement = Literal["advisory", "required", "locked"]
 ValueListPolicy = Literal["closed", "extensible", "project_defined"]
 Adoption = Literal["mandatory", "default", "optional"]
@@ -133,7 +135,7 @@ class PropertyDef(StrictModel):
         if value is not None:
             try:
                 re.compile(value)
-            except re.error as exc:
+            except NOT_A_PATTERN as exc:
                 raise ValueError(f"the pattern is not a regular expression: {exc}") from None
         return value
 
