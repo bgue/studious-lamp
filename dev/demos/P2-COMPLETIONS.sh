@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Demo for P2-COMPLETIONS, completions (docs/tickets/P2-COMPLETIONS/T2-demo-clauses-1-4.md): `just demo P2-COMPLETIONS`.
-# Four people signed in, one of them a user. Four clauses, each ending in a `PASS clause N: ...`
-# line that is printed only after its check passed:
+# Demo for P2-COMPLETIONS, completions (docs/tickets/P2-COMPLETIONS/T2-demo-clauses-1-4.md and
+# T4-demo-clauses-5-8.md): `just demo P2-COMPLETIONS`. Five people signed in, one of them a user, and
+# one agent. Eight clauses, each ending in a `PASS clause N: ...` line that is printed only after its
+# check passed:
 #   1  publish co.acme.completions@1.0.0 and adopt it (API);
 #   2  system 200 with 200-01 (CLI) and 200-02 (API); 13 tags join 200-01, one pump 200-02, refused for 200-01;
 #   3  generate the ITR travelers of 200-01; a second run is refused (CLI);
-#   4  the first pump's ITRs: submit, record, refuse the doers, refuse and confirm (API).
-# Clauses 5 to 8 come with a later ticket and are refused here.
+#   4  the first pump's ITRs: submit, record, refuse the doers, refuse and confirm (API);
+#   5  the holds of the turnover: 14 ITR steps confirmed, a refused ITR, a category A punch item and deficiency,
+#      the walkdown step refused while linked (API, page);
+#   6  the sign-off: the punch item cleared and verified, the deficiency closed, the walkdown refused and
+#      recorded again, the confirm refusals by doer and sign word, the turnover complete (API, page);
+#   7  the certificate page: who recorded and signed, changes after signing (page, API);
+#   8  the agent's two proposals (MCP): a subsystem and its members, accepted by a person; the agent's
+#      step command is refused (MCP, API).
 #
 # Driver: dev/demos/p2_completions_demo.py <mode>. `CLAUSES="1 2"` (a space list, default all) runs only
 # those clauses; a later clause needs the earlier ones. Backends: `TL_DEMO_BACKENDS` (space list,
@@ -20,9 +27,9 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8}"
 for c in $CLAUSES; do
-  case "$c" in [1-4]) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 4" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in [1-8]) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 8" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
@@ -110,24 +117,30 @@ run_backend() {
     password_file "$who" "$P2_QUAL_PASSWORD"
     printf '%s' "$P2_QUAL_PASSWORD" | as "$who" quiet uv run tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
   done
-  # lhartmann, hsato, cbrooks and pnair: the route word; pnair: the completions word too.
-  for grant in lhartmann:route hsato:route cbrooks:route pnair:route pnair:completions; do
+  # lhartmann, hsato, cbrooks and pnair: the route word; pnair: the completions word too;
+  # hsato: the completions word (the signer of the certificate; it holds the sign-off word).
+  for grant in lhartmann:route hsato:route cbrooks:route pnair:route pnair:completions hsato:completions; do
     as mokafor quiet uv run tl admin roles grant "${grant%:*}" --project "$PROJECT" --module "${grant#*:}" --role superuser --reason demo \
       | sed 's/^/  /' || fail "the grant $grant"
   done
+  as mokafor quiet uv run tl admin user add triage --display-name "Triage agent" --kind agent >/dev/null || fail "the agent account"
+  as mokafor quiet uv run tl admin roles grant triage --project "$PROJECT" --module '*' --role user --reason demo >/dev/null || fail "the agent grant"
+  P2_QUAL_AGENT_TOKEN="$(as mokafor quiet uv run tl admin token issue triage --label demo 2>/dev/null)" || fail "the agent token"
+  export P2_QUAL_AGENT_TOKEN
 
   port="$(free_port)"
   export TL_DEMO_URL="http://127.0.0.1:$port"
   export TL_API_URL="$TL_DEMO_URL"
   start_server all
 
-  for mode in publish systems generate itr; do
+  for mode in publish systems generate itr holds sign certificate agent; do
     n=$((n + 1))
     want "$n" || continue
     step "[$backend] clause $n (driver $mode)"
     driver "$n" p2_completions_demo.py "$mode"
     clause "$n" "$RESULT"
   done
+  unset P2_QUAL_AGENT_TOKEN
   stop_server
 
   echo "[$backend] clauses of $CLAUSES run in $((SECONDS - t0)) s"
