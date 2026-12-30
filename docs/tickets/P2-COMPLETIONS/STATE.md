@@ -53,7 +53,7 @@ F1 LO open A `propose_members` proposal stores tag numbers as text; the proposal
 while no tag has a class. In W4 brief item 1 and DEFERRED (T3); settle before a tag can be restricted.
 W4: `W4-security-review.md`, range c5587acaf..head after T4. Quality's own `_blockers` with no viewer: Q24.
 ## OPEN
-Plain-English list with defaults: `OWNER-QUESTIONS.md`. All default "yes", all for the owner.
+**Answered 2026-12-30: the owner accepts the default of Q19 to Q41** (`OWNER-QUESTIONS.md`). Kept here as the record.
 Q19 First demo signs without a frozen count of what was covered, added before site use? r1
 Q20 First ITR sheets cover construction checks only? r1
 Q21 Membership removable only through completions? r1
@@ -90,7 +90,7 @@ Q41 An ITR sheet voided or returned after the confirm: the ITR still counts. Def
 ## NEXT
 1. S6 and S7 (wave review fixes), each reviewed; then the owner questions of W4, the runbook lines, the increment report.
 2. Slice 2: the RFC step needs a check sheet or a change of the walkdown check (DEFERRED).
-3. Owner: `OWNER-QUESTIONS.md`; gates G1 to G5 pending (G5: the `AGENTS.md` row quoted in T3's report).
+3. Owner: gates G1, G2, G3, G5 pending (G5: the `AGENTS.md` row quoted in T3's report). G4 and all questions are answered.
 ## REFS
 Plan `README.md`; specs `S1`, `S2`, `S3`, `S4a-certificate-holds.md`, `S4b-page-and-offers.md`, `S5-proposal-tools.md`;
 tickets `T1-itr-routes.md`, `T2-demo-clauses-1-4.md`, `T3-docs.md`, `T4-demo-clauses-5-8.md`.

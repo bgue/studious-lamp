@@ -1,6 +1,7 @@
 # P2-COMPLETIONS: questions for the owner
 
-The build goes on with the default of each question. An ITR is an inspection and test record (a check done on one tag). A
+**Answered 2026-12-30: the owner accepts the default of all 23 questions.** What each default promises before first site use
+stays owed (Q19, Q20, Q26, Q27, Q32, Q38, Q41). An ITR is an inspection and test record (a check done on one tag). A
 category A item is a punch item or deficiency that must be closed before the certificate. "Signing" is the mechanical
 completion certificate of a subsystem.
 

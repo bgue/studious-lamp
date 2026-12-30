@@ -86,8 +86,7 @@ name its own subsystem or traveler. S4 also holds the confirm while the recorded
 counts and hash, refusal when it moved, stored counts, and a refusal of a bare confirm of a System sign step. And
 `tl report completions` (one row per ITR step). **Slice 2:** package section and phases, B and C steps, RFC, RFSU,
 handover, client acceptance, edit, void, dossier and export, burn-down, register items as members. B and C steps on travelers already made need `ReconfigureTraveler`, which is not built.
-### ADR-0090 amendment lines, proposed, not applied
-ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains them.
+### ADR-0090 amendment lines, accepted by the owner and applied (2026-12-30)
 - d2: "`engineering.Tag` is declared as a traveler subject by engineering, its owner; a module declares only its own
   types. No class reader is declared: a type with no source reads as internal."
 - d4: "No generic link command (accept, decline, re-pin, verify, flag, retract) acts on a link with source `module`; the
@@ -110,7 +109,7 @@ ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains
 | G1 | core link source `module` and the link refusal (schema, core); the confirm rule for evidence authors | S1 merge |
 | G2 | schema `completions`, record type, three access words, module access files, new package, agent proposal tools | S2 merge |
 | G3 | words of the screens and refusals; baselines (`just compat-update`, openapi) are the owner's | S3, S4 merges |
-| G4 | the ADR lines above | with G1 |
+| G4 | the ADR lines above (accepted 2026-12-30) | with G1 |
 | G5 | security review of the wave; `AGENTS.md` row | W4 |
 ### New owner questions (the build proceeds on the default; Q1 to Q18 stay)
 | # | Plain question | Default |

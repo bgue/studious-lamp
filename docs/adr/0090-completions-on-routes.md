@@ -83,6 +83,24 @@ engine. The owner wants the fastest module build (process v3) with confidentiali
    proposable (`propose_system`, `propose_members`); confirm, refuse, waive, add, void, sign and export never are.
    Reads are open to agent tokens at the lowest class.
 
+## Amendments (accepted by the owner, 2026-12-30)
+Where a line below differs from a decision above, the line below holds.
+- **2:** `engineering.Tag` is declared as a traveler subject by engineering, its owner; a module declares only its own
+  types. No class reader is declared: a type with no source reads as internal. `applies_to.subtype` of an
+  `engineering.Tag` route is a tag class code; other types keep the lower case code. A replaced or deleted tag takes no
+  traveler.
+- **3, 5:** Slice 1 has no `completions` package section: ITR routes hold construction checks only and `mc` waits for
+  every such traveler to be Complete. Phases arrive with the second certificate.
+- **4:** No generic link command (accept, decline, re-pin, verify, flag, retract) acts on a link with source `module`;
+  the administrator's repair commands (`AdminFlagLink`, `AdminRetractLink`) do, with a reason.
+- **5:** In slice 1 a Complete turnover traveler is final: no act reopens or voids it.
+- **6:** Slice 1 signs through `ConfirmStep` under the ready blocker, without attestation. The attestation is built
+  before first site use. Evidence a confirmer cannot read refuses the confirm; a hidden check sheet refuses a waiver too.
+- **8:** Completions reads open category A punch items and deficiencies through `open_category_a`; `open_issues` is not
+  needed for it.
+- **11:** `CreateSystem` and `AssignMembers` are `delegation: eligible`, because the kit offers a proposal tool only for
+  such a command. No delegation policy acts on it today; it is settled again before one can accept a proposal.
+
 ## Consequences
 - Contracts changed: new module `completions` (record type, table `cur_completions_system`, generated
   `cur_completions_itr_step`, three events); route subject registry gains two declarations; route `ConfirmStep` input
