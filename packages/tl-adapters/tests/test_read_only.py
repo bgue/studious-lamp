@@ -46,5 +46,8 @@ def test_a_read_unit_stays_usable_and_still_refuses_writes(db: DbTarget) -> None
         with pytest.raises(DBAPIError, match="read-?only"), read_only(conn):
             _insert(conn, 1)
         assert _numbers(conn) == []
-        with pytest.raises(DBAPIError, match="read-?only"):
-            _insert(conn, 2)  # the former setting is back, not "writable"
+    # the former setting is put back, not "writable"; Postgres ends the unit with this error
+    with pytest.raises(DBAPIError, match="read-?only"), open_uow(db, readonly=True) as uow:
+        with read_only(uow.conn()):
+            pass
+        _insert(uow.conn(), 2)
