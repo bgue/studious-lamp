@@ -1,6 +1,6 @@
 # ADR-0070 — Crews, assignment states, step guards, reconfigure and agent proposals (RT-2a)
 
-Status: proposed
+Status: accepted (owner defaults of `docs/tickets/P2-RT2A/OWNER-QUESTIONS.md`, 2026-12-30)
 Date: 2026-12-19 (revised the same day after the RT-2a plan check, F1 to F14)
 Deciders: RT-2a design session (draft); the owner decides (schema, record type, access words, route module interface,
 the adoption compatibility break, MCP allow lines)

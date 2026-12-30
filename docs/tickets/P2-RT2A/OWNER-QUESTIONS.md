@@ -1,6 +1,8 @@
 # RT-2a: what you must decide before it starts
 
-ADR-0070 is still "proposed". Accepting it with the defaults below is enough. Each line: the question, the
+**Answered 2026-12-30: the owner accepts all 12 defaults.** ADR-0070 is accepted with them.
+
+Each line: the question, the
 recommended default, and what changes for users. (The web evidence piece, U5, does not wait for this.)
 
 1. **Who forms and changes crews?** Default: controllers only, a new permission. Users: foremen and planners
