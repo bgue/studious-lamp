@@ -41,7 +41,7 @@ from tl_schema.packages import (
     PsetDef,
     UnitDef,
 )
-from tl_schema.patterns import checked_validator
+from tl_schema.patterns import checked_validator, one_budget
 
 from tl_core.extypes.model import (
     OFFLINE_VALUES,
@@ -577,7 +577,9 @@ def body_issues(compiled: CompiledType, body: Any) -> list[str]:
     """Human-readable problems of ``body`` against the type, sorted; empty means valid."""
     validator = checked_validator(body_schema(compiled))
     problems: set[str] = set()
-    for error in validator.iter_errors(body):
+    with one_budget():
+        errors = list(validator.iter_errors(body))
+    for error in errors:
         path = ".".join(str(part) for part in error.absolute_path) or "(body)"
         problems.add(f"{path}: {error.message}")
     return sorted(problems)
