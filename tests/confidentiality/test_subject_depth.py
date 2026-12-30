@@ -702,6 +702,7 @@ def test_a_classed_record_in_the_middle_keeps_the_count(chains: Chains) -> None:
 UNCLASSED = frozenset(
     {
         "assign.Assignment",
+        "assign.Crew",  # ADR-0070 d1: names no subject, the lowest class
         "awp.CWA",
         "awp.CWP",
         "awp.EWPRef",

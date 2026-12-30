@@ -8,6 +8,7 @@ OfflineClass = Literal["full", "draft_only", "none"]
 
 OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "assign.Assignment": "none",
+    "assign.Crew": "none",
     "awp.CWA": "none",
     "awp.CWP": "draft_only",
     "awp.EWPRef": "none",

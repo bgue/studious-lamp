@@ -517,6 +517,13 @@ MODULE_STREAMS = (
     ),
     # completions (P2-COMPLETIONS S2): a system. Last, so no earlier stream id moves
     ("completions.System", "System.Created", ()),
+    # crews (P2-RT2A S2): formed, its members and foreman, disbanded. Last, so no earlier stream
+    # id moves
+    (
+        "assign.Crew",
+        "Crew.Formed",
+        ("Crew.MemberAdded", "Crew.ForemanSet", "Crew.MemberEnded", "Crew.Disbanded"),
+    ),
 )
 
 

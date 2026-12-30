@@ -1,6 +1,8 @@
-"""`tl assign ls|show|today` (P2-RT1-T4): the assignment reads, one view call each.
+"""`tl assign ls|show-assignment|today` (P2-RT1-T4): the assignment reads, one view call each.
 
-The hook ref `tl_mod_assign.cli:assign_app` names the group `assign`. The verbs are read only.
+The hook ref `tl_mod_assign.cli:assign_app` names the group `assign`. The verbs here are read only;
+``list``, ``show`` and the crew verbs of the same group come from the crew's declaration
+(``tl_cli.kit_group``), which adds none of them when a verb exists twice.
 Each first checks the access word `assign.view` on the project for the actor (`--actor`, default
 the dev actor); a refusal is `error: forbidden: ...`. The read then goes through
 ``tl_mod_assign.views`` with the session's viewer, so a hidden assignment is absent from a list, its
@@ -135,8 +137,8 @@ def assign_ls(
         typer.echo(assignment_line(r))
 
 
-@assign_app.command("show")
-def assign_show(
+@assign_app.command("show-assignment")
+def assign_show_assignment(
     ctx: typer.Context,
     key: Annotated[str, typer.Argument(help="The assignment key, for example P123-ASG-0001.")],
     project: Annotated[str, typer.Option("--project", help="Project ID; scope project:<ID>.")],

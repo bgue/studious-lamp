@@ -6,6 +6,7 @@ from typing import Final
 
 TYPE_LABELS: Final[dict[str, str]] = {
     "assign.Assignment": "Assignment",
+    "assign.Crew": "Crew",
     "awp.CWA": "Construction work area",
     "awp.CWP": "Construction work package",
     "awp.EWPRef": "Engineering work package reference",

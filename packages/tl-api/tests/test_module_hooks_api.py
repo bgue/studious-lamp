@@ -53,7 +53,10 @@ REQUISITION_NAMES = [
 KIT_WORDS = schema_facts.kit_commands()
 KIT_NAMES = schema_facts.kit_command_names()
 MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
-ROUTE_NAMES = sorted(c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS))  # P2-RT1 S3
+# P2-RT1 S3; the crew's kit commands of assign (P2-RT2A S2) are counted with KIT_NAMES
+ROUTE_NAMES = sorted(
+    {c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)} - set(KIT_NAMES)
+)
 CHANNEL_NAMES = sorted(c.model.__name__ for c in CHANNEL_COMMANDS)  # P2-FIELD S2b
 # P2-TOOLS-SW1: the settings form asks which layers the signed-in person may write.
 SETTINGS_ROUTES = {"GET /settings/writable"}
@@ -447,10 +450,11 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert [r for r in OLD_COMMANDS if r not in new] == []
     requisitions = [r for r in added if r[2] == "requisitions"]
     scaffold = [r for r in added if r[2] == "scaffold"]
-    kit = [r for r in added if r[2] in KIT_WORDS]
+    kit = [r for r in added if r[0] in KIT_WORDS.get(r[2] or "", {})]
     models = [r for r in added if r[2] == "models"]
     schedule = [r for r in added if r[2] == "schedule"]  # P2-SCH2 S2: the certify command
-    route = [r for r in added if r[2] in ("route", "assign")]  # P2-RT1 S3: eleven commands
+    # P2-RT1 S3: eleven commands (the crew's are kit rows)
+    route = [r for r in added if r[2] in ("route", "assign") and r not in kit]
     channel = [r for r in added if r[2] == "channel"]  # P2-FIELD S2b: six commands
     assert len(requisitions) + len(kit) + len(models) + len(schedule) + len(route) + len(
         channel
@@ -469,7 +473,9 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
         (c.model.__name__, c.access) for c in CHANNEL_COMMANDS
     }
     assert {(r[0], r[1]) for r in route} == {
-        (c.model.__name__, c.access) for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)
+        (c.model.__name__, c.access)
+        for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)
+        if c.model.__name__ not in KIT_NAMES
     }
     assert schedule == [("CertifyScheduleSnapshot", "schedule.certify", "schedule", False, False)]
     assert sorted(r[0] for r in requisitions) == sorted(REQUISITION_NAMES)

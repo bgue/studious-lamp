@@ -329,6 +329,12 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
         "Item.ClassSet",
         "Item.SampleSelected",
         "Item.ReconfigFlagged",
+        # P2-RT2A (S2): the five crew events carry ``feed_policy: none``
+        "Crew.Formed",
+        "Crew.MemberAdded",
+        "Crew.MemberEnded",
+        "Crew.ForemanSet",
+        "Crew.Disbanded",
     }
 
 

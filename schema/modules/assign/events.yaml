@@ -17,6 +17,7 @@ imports:
   - ../../core/record
   - ../../core/events
   - assignment
+  - crew
 default_range: string
 annotations:
   tl:module: assign
@@ -185,3 +186,132 @@ classes:
         required: true
     examples:
       - value: '{"cancelled_by": "user:uma", "feed_policy": "none", "reason": "Work moved", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  CrewFormedPayload:
+    is_a: EventPayload
+    description: >-
+      A crew was formed. Stream type `assign.Crew`.
+    annotations:
+      tl:event_type: Crew.Formed
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The crew."
+        required: true
+      name:
+        description: "The crew's name."
+        required: true
+      trade:
+        description: "The trade, or null."
+      from_day:
+        range: date
+        description: "First day of its members and its foreman."
+        required: true
+        annotations:
+          tl:valid_time: from
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a crew makes no feed card."
+        required: true
+    examples:
+      - value: '{"feed_policy": "none", "from_day": "2026-12-02", "name": "Concrete A", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1", "trade": "concrete"}'
+  CrewMemberAddedPayload:
+    is_a: EventPayload
+    description: >-
+      A person joined the crew. Stream type `assign.Crew`.
+    annotations:
+      tl:event_type: Crew.MemberAdded
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The crew."
+        required: true
+      account_id:
+        description: "Actor text of the member."
+        required: true
+      from_day:
+        range: date
+        description: "First day in the crew."
+        required: true
+        annotations:
+          tl:valid_time: from
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a crew makes no feed card."
+        required: true
+    examples:
+      - value: '{"account_id": "user:rob", "feed_policy": "none", "from_day": "2026-12-02", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1"}'
+  CrewMemberEndedPayload:
+    is_a: EventPayload
+    description: >-
+      A person's time in the crew was ended. Stream type `assign.Crew`.
+    annotations:
+      tl:event_type: Crew.MemberEnded
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The crew."
+        required: true
+      account_id:
+        description: "Actor text of the member."
+        required: true
+      to_day:
+        range: date
+        description: "Last day in the crew."
+        required: true
+        annotations:
+          tl:valid_time: to
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a crew makes no feed card."
+        required: true
+    examples:
+      - value: '{"account_id": "user:rob", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1", "to_day": "2026-12-09"}'
+  CrewForemanSetPayload:
+    is_a: EventPayload
+    description: >-
+      A member became foreman. Stream type `assign.Crew`.
+    annotations:
+      tl:event_type: Crew.ForemanSet
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The crew."
+        required: true
+      account_id:
+        description: "Actor text of the foreman."
+        required: true
+      from_day:
+        range: date
+        description: "First day as foreman."
+        required: true
+        annotations:
+          tl:valid_time: from
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a crew makes no feed card."
+        required: true
+    examples:
+      - value: '{"account_id": "user:ria", "feed_policy": "none", "from_day": "2026-12-02", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1"}'
+  CrewDisbandedPayload:
+    is_a: EventPayload
+    description: >-
+      The crew was disbanded. Stream type `assign.Crew`.
+    annotations:
+      tl:event_type: Crew.Disbanded
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The crew."
+        required: true
+      to_day:
+        range: date
+        description: "The last day of every open span: the day of the act."
+        required: true
+        annotations:
+          tl:valid_time: to
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a crew makes no feed card."
+        required: true
+    examples:
+      - value: '{"feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6C1", "to_day": "2026-12-09"}'

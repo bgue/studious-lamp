@@ -1,0 +1,15 @@
+# Workflow of a crew (ADR-0070 decision 1): Active until it is disbanded. Disbanded is final. The move is a command of
+# the assign module (by_module), so the file names no role: who may do it is the access word of the command.
+id: assign.crew
+version: 1
+record_type: assign.Crew
+scope: company
+initial_state: Active
+states:
+  - name: Active
+  - name: Disbanded
+transitions:
+  - name: disband
+    label: Disband the crew
+    from: [Active]
+    to: Disbanded

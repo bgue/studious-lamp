@@ -18,6 +18,7 @@ SCHEMA = REPO / "schema"
 # Written from offline-classes.md section 4 (build-spec/specs), not read from the generated file.
 SPEC_RECORDS: dict[str, str] = {
     "assign.Assignment": "none",  # P2-RT1 S2
+    "assign.Crew": "none",  # P2-RT2A S2
     "awp.CWA": "none",
     "awp.IWP": "draft_only",
     "awp.IWPCloseout": "none",

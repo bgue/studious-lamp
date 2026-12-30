@@ -712,6 +712,51 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Crew.Disbanded.v1",
+      "event_type": "Crew.Disbanded",
+      "payload_class": "CrewDisbandedPayload",
+      "sample": "samples/Crew.Disbanded.v1.json",
+      "schema": "schemas/Crew.Disbanded.v1.json",
+      "title": "The crew was disbanded.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Crew.ForemanSet.v1",
+      "event_type": "Crew.ForemanSet",
+      "payload_class": "CrewForemanSetPayload",
+      "sample": "samples/Crew.ForemanSet.v1.json",
+      "schema": "schemas/Crew.ForemanSet.v1.json",
+      "title": "A member became foreman.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Crew.Formed.v1",
+      "event_type": "Crew.Formed",
+      "payload_class": "CrewFormedPayload",
+      "sample": "samples/Crew.Formed.v1.json",
+      "schema": "schemas/Crew.Formed.v1.json",
+      "title": "A crew was formed.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Crew.MemberAdded.v1",
+      "event_type": "Crew.MemberAdded",
+      "payload_class": "CrewMemberAddedPayload",
+      "sample": "samples/Crew.MemberAdded.v1.json",
+      "schema": "schemas/Crew.MemberAdded.v1.json",
+      "title": "A person joined the crew.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Crew.MemberEnded.v1",
+      "event_type": "Crew.MemberEnded",
+      "payload_class": "CrewMemberEndedPayload",
+      "sample": "samples/Crew.MemberEnded.v1.json",
+      "schema": "schemas/Crew.MemberEnded.v1.json",
+      "title": "A person's time in the crew was ended.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Cwp.PartyAssigned.v1",
       "event_type": "Cwp.PartyAssigned",
       "payload_class": "CwpPartyAssignedPayload",

@@ -1,0 +1,128 @@
+# The declared part of the assign module (ADR-0046), beside its hand-written code: the Crew record (ADR-0070
+# decision 1). Its rules and projection are hooks.py; the assignment is hand-written (module.py).
+kit: 1
+module: assign
+delegation: excluded:reserved
+projector: assign_crew
+
+records:
+  Crew:
+    noun: crew
+    plural: crews
+    slug: crews
+    view_word: assign.view
+    agent_read: false  # S7 turns it on
+    export: none
+    hidden: {open: "a crew names no subject and is at the lowest class (ADR-0070 d1)"}
+    closed: [Disbanded]
+    columns:
+      key: {label: Number}
+      title: {label: Name}
+      trade: {label: Trade}
+      state: {label: State}
+    filters:
+      state: choice
+    lists:
+      all:
+        label: Crews
+        columns: [key, title, trade, state]
+        drop: [trade]
+        order: [key]
+    children:
+      members:
+        label: Members
+        table: cur_assign_crew_member
+        by: crew_id
+        columns: {account: Member, from_day: From, to_day: To}
+        order: [from_day, account]
+      foremen:
+        label: Foreman
+        table: cur_assign_crew_foreman
+        by: crew_id
+        columns: {account: Foreman, from_day: From, to_day: To}
+        order: [from_day]
+
+events:
+  Crew.Formed:
+    insert: Crew
+    unused: [name, from_day]
+  Crew.MemberAdded:
+    custom: true
+    tables: [cur_assign_crew_member]
+  Crew.MemberEnded:
+    custom: true
+    tables: [cur_assign_crew_member]
+  Crew.ForemanSet:
+    custom: true
+    tables: [cur_assign_crew_foreman]
+  Crew.Disbanded:
+    custom: true
+    tables: [cur_assign_crew_member, cur_assign_crew_foreman]
+
+commands:
+  FormCrew:
+    create: Crew
+    word: assign.crew.manage
+    label: Form a crew
+    doc: |-
+      Form a crew with its members and its foreman.
+    title: name
+    inputs:
+      name: {label: Name, max: 80, required: true}
+      trade: {label: Trade}
+      members: {label: Members, max: 4000, kind: text, required: true, help: "user:<name>, one per line or comma separated"}
+      foreman: {label: Foreman, max: 80, required: true, help: "user:<name>, one of the members"}
+      from_day: {label: From, kind: date, help: "the first day; today when empty"}
+    computed: [from_day]
+    hooks: [prepare]
+    event: Crew.Formed
+  AddCrewMember:
+    act: Crew
+    from: [Active]
+    word: assign.crew.manage
+    label: Add a member
+    doc: |-
+      Add a person to the crew from a day.
+    inputs:
+      member: {label: Member, max: 80, required: true, help: "user:<name>"}
+      from_day: {label: From, kind: date, help: "the first day; today when empty"}
+    computed: [account_id, from_day]
+    hooks: [prepare]
+    event: Crew.MemberAdded
+  EndCrewMember:
+    act: Crew
+    from: [Active]
+    word: assign.crew.manage
+    label: End a member
+    doc: |-
+      End a person's time in the crew; the day is the last one they are in it.
+    inputs:
+      member: {label: Member, max: 80, required: true, help: "user:<name>"}
+      to_day: {label: Last day, kind: date, help: "the last day in the crew; today when empty"}
+    computed: [account_id, to_day]
+    hooks: [prepare]
+    event: Crew.MemberEnded
+  SetForeman:
+    act: Crew
+    from: [Active]
+    word: assign.crew.manage
+    label: Set the foreman
+    doc: |-
+      Make a member the foreman from a day. A foreman set for that day or later is dropped.
+    inputs:
+      member: {label: Member, max: 80, required: true, help: "user:<name>"}
+      from_day: {label: From, kind: date, help: "the first day; today when empty"}
+    computed: [account_id, from_day]
+    hooks: [prepare]
+    event: Crew.ForemanSet
+  DisbandCrew:
+    act: Crew
+    move: disband
+    word: assign.crew.manage
+    label: Disband
+    doc: |-
+      Disband the crew: every span ends today.
+    computed: [to_day]
+    hooks: [prepare]
+    event: Crew.Disbanded
+    confirm: Disband this crew?

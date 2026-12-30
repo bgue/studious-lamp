@@ -599,8 +599,11 @@ def test_an_agent_reads_at_the_lowest_class_and_no_route_or_assign_command_is_op
     from tl_mod_route.module import ROUTE_COMMANDS
 
     rows = {c.model.__name__: c for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)}
-    assert set(rows) == set(FOURTEEN)
-    for name in ("ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"):
+    # P2-RT2A S2: who is in a crew decides who may not sign its work
+    crews = {"FormCrew", "AddCrewMember", "EndCrewMember", "SetForeman", "DisbandCrew"}
+    assert set(rows) == set(FOURTEEN) | crews
+    assert not proposed & crews and not set(marks.get("eligible", {})) & crews
+    for name in (*crews, "ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"):
         assert rows[name].meta["delegation"] == "excluded:reserved", name
     assert all(c.meta["delegation"].startswith("excluded:") for c in rows.values())
 

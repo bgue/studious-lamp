@@ -442,6 +442,12 @@ AGENT_MAY_NOT = {
     "control.command.AddStep",
     "control.command.VoidTraveler",
     "control.command.ConfirmAssignment",
+    # crews (P2-RT2A S2): who is in a crew decides who may not sign its work
+    "control.command.FormCrew",
+    "control.command.AddCrewMember",
+    "control.command.EndCrewMember",
+    "control.command.SetForeman",
+    "control.command.DisbandCrew",
     # requisitions (P2-I4A): approval, rejection and work order scheduling and close
     "control.command.ApproveRequisition",
     "control.command.RejectRequisition",

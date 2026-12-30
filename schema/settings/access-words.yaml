@@ -86,6 +86,8 @@ words:
   assign.accept: user
   # `assign.confirm` writes `Step.Confirmed` only when the actor also holds `route.step.confirm`; neither word implies the other; a walk test proves it (P2-RT1-S4).
   assign.confirm: controller
+  # crews (ADR-0070 decision 1): form, members, foreman, disband
+  assign.crew.manage: controller
   # qr: scan codes (P2-QR, ADR-0030)
   qr.view: read
   qr.issue: user

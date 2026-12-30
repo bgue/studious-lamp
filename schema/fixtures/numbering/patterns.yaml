@@ -101,6 +101,13 @@ patterns:
     template: "{project}-{type}-{seq:4}"
     type_code: ASG
     gap_free: true
+  # Crews (ADR-0070 decision 1): one gap-free count per project, P123-CRW-0001.
+  - id: assign.Crew
+    record_type: assign.Crew
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: CRW
+    gap_free: true
   # Inspection checklists and inspections (P2-INSP): one count per project each, P123-CHK-0001 and P123-INS-0001.
   - id: quality.Checklist
     record_type: quality.Checklist

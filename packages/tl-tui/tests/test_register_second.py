@@ -169,6 +169,7 @@ def test_the_second_register_opens_from_the_palette_and_reads_like_the_first() -
 def test_a_register_has_one_palette_entry_and_scaffold_keeps_its_own() -> None:
     # scaffold's entry is the hand-written one
     assert [(c.id, c.label) for c in register_commands()] == [
+        ("crews", "Crews"),
         ("systems", "Systems"),
         ("issues", "Issues"),
         ("instruments", "Instruments"),
@@ -176,13 +177,14 @@ def test_a_register_has_one_palette_entry_and_scaffold_keeps_its_own() -> None:
     ]
     with use_modules([*load_modules(), second()]):
         assert [(c.id, c.label, c.keys) for c in register_commands()] == [
+            ("crews", "Crews", ""),
             ("systems", "Systems", ""),
             ("issues", "Issues", ""),
             ("instruments", "Instruments", ""),
             ("technical-items", "Technical items", ""),
             ("toolbox-talks", "Toolbox talks", ""),
         ]
-        assert len(all_commands()) == len(APP_COMMANDS) + 5
+        assert len(all_commands()) == len(APP_COMMANDS) + 6
 
 
 def test_two_creates_ask_which_one_and_nothing_is_chosen_for_the_person() -> None:

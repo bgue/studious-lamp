@@ -129,6 +129,7 @@ WORDS = {
     "assign.offer": "user",
     "assign.accept": "user",
     "assign.confirm": "controller",
+    "assign.crew.manage": "controller",  # P2-RT2A S2
 }
 ROUTE_EVENTS = {
     "Traveler.Created": "TravelerCreatedPayload",
@@ -147,6 +148,19 @@ ASSIGN_EVENTS = {
     "Assignment.Done": "AssignmentDonePayload",
     "Assignment.Confirmed": "AssignmentConfirmedPayload",
     "Assignment.Cancelled": "AssignmentCancelledPayload",
+    # P2-RT2A S2
+    "Crew.Formed": "CrewFormedPayload",
+    "Crew.MemberAdded": "CrewMemberAddedPayload",
+    "Crew.MemberEnded": "CrewMemberEndedPayload",
+    "Crew.ForemanSet": "CrewForemanSetPayload",
+    "Crew.Disbanded": "CrewDisbandedPayload",
+}
+CREW_DAYS = {
+    "CrewFormedPayload": "from",
+    "CrewMemberAddedPayload": "from",
+    "CrewMemberEndedPayload": "to",
+    "CrewForemanSetPayload": "from",
+    "CrewDisbandedPayload": "to",
 }
 TRAVELER_MOVES = {
     ("Open", "In progress"),
@@ -368,11 +382,11 @@ def test_numbering_pattern_is_gap_free_and_allocates(
     assert keys == [first, second]
 
 
-def test_exactly_eleven_words_with_their_table_words() -> None:
+def test_exactly_twelve_words_with_their_table_words() -> None:
     words = load_access_words()
     found = {w: t for w, t in words.items() if w.startswith(("route.", "assign."))}
     assert found == WORDS
-    assert len(found) == 11
+    assert len(found) == 12
     for word, table in WORDS.items():
         assert table_word(word) == table
 
@@ -433,6 +447,12 @@ def test_assignment_acts_tag_at_and_the_other_events_tag_an_optional_at() -> Non
     for module, events in (("route", ROUTE_EVENTS), ("assign", ASSIGN_EVENTS)):
         for cls_name in events.values():
             slots = _slots(module, cls_name)
+            if cls_name in CREW_DAYS:  # a span has a first or a last day, not a moment
+                day = f"{CREW_DAYS[cls_name]}_day"
+                days = [n for n, s in slots.items() if _annotation(s, "tl:valid_time") is not None]
+                assert days == [day] and slots[day].range == "date", cls_name
+                assert _annotation(slots[day], "tl:valid_time") == CREW_DAYS[cls_name], cls_name
+                continue
             tagged = [n for n, s in slots.items() if _annotation(s, "tl:valid_time") == "at"]
             assert len(tagged) == 1, cls_name
             assert slots[tagged[0]].range == "datetime", cls_name
