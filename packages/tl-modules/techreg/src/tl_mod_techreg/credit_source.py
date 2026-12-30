@@ -8,7 +8,8 @@ item with members is earned as ``sum(credit_qty x fraction) / sum(credit_qty)`` 
 a zero sum, is ``None``: the rules of credit stand.
 
 A scope item takes credit one way: ``path_taken`` refuses a member where a traveler is, or where
-members of another item type are (their quantities are of another unit).
+members of another item type are (their quantities are of another unit). Only the type is compared:
+members of one type measured before and after a pack changed its credit unit do add up.
 
 **No viewer is applied**, to the members or to their travelers: neither the figure nor the refusal
 depends on who asks. This is the one unfiltered read of the register (owner, 2026-12-30). It gives

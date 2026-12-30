@@ -1,7 +1,7 @@
 # P2-REGISTER S7a and S7b: register credit source and one credit path (review: full, security)
 
 Branch `p2/register-s7a`. S7b was built too: Q33 was answered yes on 2026-12-30 (relayed by the coordinator);
-the "Split" text of the spec still says it waits.
+the spec on `p2/register` says so.
 
 ## Deviations and things to decide
 1. A scope item's own line percent in the IWP reads (API, MCP, CLI, TUI, work pack) also counts members the reader
@@ -13,7 +13,7 @@ the "Split" text of the spec still says it waits.
    recorded file is unchanged.
 5. Added beside the spec's interface: `HolderSource` and `TakingSource` protocols, `sources.holders`,
    `route.credit_source.recompute_scope_items`. No line in route `errors.py` (`MSG_TAKEN` is in `sources.py`).
-6. `techreg` now imports `tl_mod_awp`, which it has only through `tl-mod-route`; no dependency was added.
+6. `techreg` imports `tl_mod_awp`; the orchestrator declared it. `awp/handlers/progress.py` and its test are changed.
 
 ## Built
 - `techreg.members` (`tl_mod_techreg/credit_source.py`): the unfiltered read. It gives a fraction, a yes/no
@@ -26,7 +26,10 @@ the "Split" text of the spec still says it waits.
 
 ## Limits
 - A pair from before the rule (traveler and members) earns by the traveler. Two item types already on one scope item
-  still add up their quantities.
+  still add up their quantities, and so do members of one type whose pack changed the credit unit in between.
+- Hand-entered credit is no path: an item may join over it, and the figure is then the item's.
+- With rules of credit that are not adopted, a register act that feeds a package without a figure fails
+  (`RulesOfCreditError`), as a confirm already did.
 - An admin retract of a member link records nothing until the next recompute.
 - `VoidItem` records in its `after` hook, so that event is not in the command's answer.
 - `IWP.ProgressRecorded` carries the actor, time and correlation id (import: the run) of an act on a hidden item.
