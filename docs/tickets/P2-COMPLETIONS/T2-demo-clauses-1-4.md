@@ -86,3 +86,9 @@ None: the demo is the test.
 ## Blocked
 
 ## Decision
+2026-12-30, orchestrator: "named in the `ok` line" means the driver's own `check`/`RESULT` text, not the output of
+`tl completions generate-itrs`, which prints the subsystem and its version only. Check in the ledger that the vessel has no
+traveler, and write its number with the words "no ITR route" in the driver's line. No product change.
+
+2026-12-30, orchestrator: the two files may have 593 lines. The 420 was an estimate, and the driver of `P2-QUAL` alone has
+more than 1100. Nothing is split or cut. Reviewed by the orchestrator from the diff: pass.

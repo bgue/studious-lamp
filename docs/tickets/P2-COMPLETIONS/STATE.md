@@ -6,11 +6,11 @@ Pieces are `p2/register-comp-*`, merged one by one into `p2/register`; no own in
 S1 p mrg f 75731267d link source, tag subject, evidence author
 S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
 T1 t mrg l 73196124e ITR routes and sheets
-S3 p disp f 7ad10cb9b membership and ITRs; security re-check, then merge
-S4a p stg f - holds and open category A; after S3
+S3 p mrg f 7ad10cb9b membership and ITRs
+S4a p disp f - holds and open category A; after S3
 S4b p stg f - tables, offers, evidence list; after S4a
-S5 p stg f - two agent proposal tools; after S3
-T2 t stg f - demo clauses 1-4; after S3
+S5 p disp f - two agent proposal tools; after S3
+T2 t mrg f 0ee9d4680 demo clauses 1-4
 T4 t todo f - demo clauses 5-8; after S4b, S5, T2
 T3 t todo l - docs, AGENTS row, DEFERRED rows; last
 ## DEC
