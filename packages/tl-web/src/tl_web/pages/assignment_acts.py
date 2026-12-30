@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from starlette.datastructures import FormData
 from tl_api.auth import PRINCIPAL_KEY, guard
 from tl_api.commands import command_spec, run_command
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
 from tl_web import csrf
@@ -40,8 +41,12 @@ def _client(request: Request, principal: Principal) -> WebReadClient:
 
 def _active_crews(client: WebReadClient, project: str) -> list[dict[str, str]]:
     """The Active crews of the project the caller reads: key, name and record id (for the
-    command only; no page holds the id)."""
-    page = client.list_register(project, "crews", limit=500)
+    command only; no page holds the id). None for who may not read crews: the page opens as before
+    and the command refuses."""
+    try:
+        page = client.list_register(project, "crews", limit=500)
+    except ForbiddenError:
+        return []
     return [
         {"key": r["key"], "name": r["title"], "id": r["id"]}
         for r in page.rows

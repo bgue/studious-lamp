@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.auth import accounts, sessions
+from tl_core.auth.errors import ForbiddenError
 from tl_mod_assign.errors import (
     MSG_LINES_NOT_RECORDED,
     MSG_NOT_ASSIGNEE,
@@ -39,6 +40,7 @@ from tl_mod_assign.walk_world import (
 )
 from tl_testkit.api.harness import Harness
 from tl_web import csrf
+from tl_web.reads import WebReadClient
 
 OWN = "http://127.0.0.1"  # the test origin (conftest.OWN)
 PROJECT = "P123"
@@ -335,6 +337,23 @@ def test_the_form_lists_the_active_crews_by_key_and_name_and_no_record_id(
     assert '<optgroup label="People">' in page and '<optgroup label="Crews">' in page
     assert "Gone B" not in page and world.key(dead) not in page
     assert live not in page and dead not in page
+
+
+def test_who_may_not_read_crews_still_gets_the_form(
+    web: Web, world: WalkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crew = form_crew(world, "Concrete A", "rob")
+
+    def refused(*_: object, **__: object) -> None:
+        raise ForbiddenError("assign.view")
+
+    monkeypatch.setattr(WebReadClient, "list_register", refused)
+    path = offer_path(world, world.open_traveler)
+    page = web.get("uma", path)
+    assert page.status_code == 200 and crew_options(page.text) == []
+    before = world.count("events")
+    sent = web.post("uma", path, offer_fields("embeds", assignee=f"crew:{world.key(crew)}"))
+    assert f"! {MSG_UNKNOWN_ASSIGNEE}" in sent.text and world.count("events") == before
 
 
 def test_posting_a_crew_key_makes_a_crew_assignment(web: Web, world: WalkWorld) -> None:
