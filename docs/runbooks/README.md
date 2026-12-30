@@ -11,6 +11,7 @@ Operational procedures, one file per alert or recovery path (§24.6). Template: 
 - `simulator.md` — run, seed, inject into and check a simulated project (`tl sim`, `just seed`).
 - `quality-issues.md` — raise, sign and close quality issues; register, calibrate and fail instruments (P2-QUAL).
 - `completions.md` — put tags into a subsystem, run their ITRs, read what holds the certificate and sign it (P2-COMPLETIONS).
+- `technical-register.md` — import lines, isometrics and welds, revise them, make weld travelers, read earned progress and refusals (P2-REGISTER).
 - `rebuild-projections.md` — rebuild the `cur_*` tables from the ledger.
 - `schema-package-change.md` — change a company or project pset package.
 - `tui-dev.md` — run the TUI on the dev ledger.
