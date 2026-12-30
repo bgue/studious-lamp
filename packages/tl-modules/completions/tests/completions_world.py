@@ -9,6 +9,7 @@ superusers of route and completions. Commands run as the dispatcher runs them (`
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -28,6 +29,7 @@ from tl_mod_engineering.handlers.tags import (
     handle_create_tag,
     handle_rename_tag,
 )
+from tl_mod_schemareg.analysis import parse_content
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -154,7 +156,7 @@ class CompletionsWorld(RtWorld):
         with open_uow(self.db) as uow:
             handle_add_link(uow, cmd)
 
-    def walkdown(self, traveler: str, who: str = "rob") -> str:
+    def walkdown(self, traveler: str, who: str = "rob", value: str = "yes") -> str:
         """The walkdown form of the package, submitted on the traveler: the submission id."""
         template = self.scalar(
             "SELECT id FROM cur_forms_template WHERE form_code = :c", c="mc-walkdown"
@@ -164,6 +166,47 @@ class CompletionsWorld(RtWorld):
             "SubmitForm",
             template_id=str(template),
             subject_id=traveler,
-            answers=[answer("boundary_checked", "yes")],
+            answers=[answer("boundary_checked", value)],
         )
         return str(made.stream_id)
+
+    def itr_step(self, traveler: str, key: str, *, confirm: bool = True) -> None:
+        """One ITR step of a tag's traveler: its check sheet, recorded and by default confirmed."""
+        row = self.traveler_row(traveler)
+        doc = parse_content(PACKAGE_FILE.read_text(encoding="utf-8"))
+        [route] = [r for r in doc.routes if r.id == row["route_id"]]
+        [step] = [s for s in route.steps if s.key == key]
+        assert step.evidence is not None
+        [form] = [f for f in doc.forms if f.form_code == step.evidence.form]
+        template = self.scalar(
+            "SELECT id FROM cur_forms_template WHERE form_code = :c", c=form.form_code
+        )
+        sheet = Forms(self.db).call(
+            "rob",
+            "SubmitForm",
+            template_id=str(template),
+            subject_id=traveler,
+            answers=[answer(q["id"], "yes") for q in form.fields],
+        )
+        self.step("rob", traveler, key, evidence={"submission_id": str(sheet.stream_id)})
+        if confirm:
+            self.call(
+                "con",
+                "ConfirmStep",
+                traveler_id=traveler,
+                step_key=key,
+                attempt=1,
+                seen_fact_event_ids=self.fact_ids(traveler, key),
+            )
+
+    def itr_keys(self, traveler: str) -> list[str]:
+        raw = self.traveler_row(traveler)["steps_json"]
+        steps = json.loads(raw) if isinstance(raw, str) else raw
+        return [s["key"] for s in steps if s["included"]]
+
+    def finish_itrs(self, *tags: str) -> None:
+        """Every ITR step of each tag recorded and confirmed."""
+        for tag in tags:
+            traveler = self.traveler_of(tag)
+            for key in self.itr_keys(traveler):
+                self.itr_step(traveler, key)

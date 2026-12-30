@@ -3154,6 +3154,7 @@ dependencies = [
     { name = "tl-adapters" },
     { name = "tl-core" },
     { name = "tl-mod-engineering" },
+    { name = "tl-mod-quality" },
     { name = "tl-mod-route" },
     { name = "tl-schema" },
 ]
@@ -3165,6 +3166,7 @@ requires-dist = [
     { name = "tl-adapters", editable = "packages/tl-adapters" },
     { name = "tl-core", editable = "packages/tl-core" },
     { name = "tl-mod-engineering", editable = "packages/tl-modules/engineering" },
+    { name = "tl-mod-quality", editable = "packages/tl-modules/quality" },
     { name = "tl-mod-route", editable = "packages/tl-modules/route" },
     { name = "tl-schema", editable = "packages/tl-schema" },
 ]

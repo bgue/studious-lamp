@@ -75,6 +75,11 @@ A step with an `inspection` is outside both rules: the verification of its inspe
 or after one was done again. No shipped quality route has such a step; an edition of a company that has one should put it last.
 Travelers of scope items and register items are not ordered this way.
 
+## Open category A items, for other modules (P2-COMPLETIONS S4a)
+`tl_mod_quality.api.open_category_a(conn, record_ids, link_source=..., viewer=LOWEST)` answers, for each record, the category A
+punch items (`Open`, `Cleared`) and open deficiencies of the record and of the records that `belongs_to` it by a live link of
+that source. An item the viewer may not read is dropped and makes the record's answer `complete=False`.
+
 ## Inspections and checklists (P2-INSP slice 1, as built)
 Design: [inspections.md](../../build-spec/module-designs/inspections.md). Runbook: [inspections.md](../../runbooks/inspections.md).
 Reference: [inspections.md](../../reference/inspections.md). Package: `packages/tl-modules/quality/README.md`.

@@ -1,5 +1,9 @@
 """What a route traveler reads of a system (ADR-0051 d1): its kind picks the route
-(``applies_to.subtype``). The route module reads the record as the actor first."""
+(``applies_to.subtype``). The route module reads the record as the actor first.
+
+``blockers`` is given no viewer and needs none: every read of ``holds`` is the lowest viewer's,
+whoever acts, and a record that filter drops holds the signature. So the answer never depends on
+what the signer may see, and it names step keys only."""
 
 from __future__ import annotations
 
@@ -9,6 +13,7 @@ from typing import Any, Final
 from sqlalchemy import Connection, text
 from tl_core.modules import TravelerSubject
 
+from tl_mod_completions.holds import blockers
 from tl_mod_completions.names import SYSTEM, SYSTEM_TABLE
 
 _SQL = text(f"SELECT kind FROM {SYSTEM_TABLE} WHERE id = :id")
@@ -19,5 +24,9 @@ def _values(conn: Connection, subject_id: str) -> Mapping[str, Any]:
 
 
 SYSTEM_SUBJECT: Final = TravelerSubject(
-    record_type=SYSTEM, values=_values, subtype_field="kind", reserved=("kind",)
+    record_type=SYSTEM,
+    values=_values,
+    subtype_field="kind",
+    reserved=("kind",),
+    blockers=blockers,
 )

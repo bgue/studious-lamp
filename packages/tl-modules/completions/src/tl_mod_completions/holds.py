@@ -1,0 +1,201 @@
+"""What holds the certificate of a subsystem (ADR-0090 d5, d8, d9).
+
+``checks_of`` computes it once; ``blockers`` turns it into the step keys the route holds, so a
+table and a refusal cannot disagree.
+
+Every read here is the lowest viewer's, whoever asks: a reader, a recorder, a signer and an agent
+get one answer. A record that filter drops holds, and nothing about it leaves this module but that
+one flag (``readable``): no id, key, type or number.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from typing import Any, Final, NamedTuple
+
+from sqlalchemy import Connection, bindparam, text
+from tl_core import confidentiality
+from tl_mod_quality.api import OpenItems, open_category_a
+from tl_mod_quality.handlers.issue_shown import form_changed
+from tl_mod_quality.insp_rules import failed_questions
+from tl_mod_route.handlers.common import Fact, attempt_facts, facts_of
+from tl_mod_route.names import CONFIRMED, DONE, SUBMISSION_TABLE, TEMPLATE_TABLE, WAIVED
+from tl_mod_route.route_source import step_def
+from tl_mod_route.subject_reads import SubjectTraveler
+from tl_schema.registry import PackageError
+
+from tl_mod_completions import members as tagged
+from tl_mod_completions.names import SYSTEM_TABLE
+
+_LOWEST: Final = confidentiality.LOWEST
+#: The member states whose ITRs are counted; ``no_route`` (a class without an ITR) is not.
+_COUNTED: Final = ("itrs", "due", "other_route", "ambiguous", "no_class")
+
+_SYSTEMS = f"FROM {SYSTEM_TABLE} s JOIN cur_core_record r ON r.id = s.id WHERE s.id IN :ids"
+#: A count over the links alone: it meets the members the filter drops and names none.
+_LINKS = text(
+    "SELECT to_id, COUNT(*) AS n FROM cur_links WHERE to_id IN :ids "
+    "AND relation = 'belongs_to' AND source = 'module' AND status <> 'retracted' GROUP BY to_id"
+).bindparams(bindparam("ids", expanding=True))
+_SHEET = text(f"SELECT template_id, answers_json FROM {SUBMISSION_TABLE} WHERE id = :id")
+_FIELDS = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id")
+
+
+class Check(NamedTuple):
+    name: str
+    label: str
+    ok: bool
+    done: int | None = None  # a number of its own when ``total`` is ``None``
+    total: int | None = None
+    items: tuple[str, ...] = ()  # tag numbers or item keys that hold, all of them
+
+
+_LABELS: Final = {
+    "readable": "Every tag and item can be checked",
+    "tags": "Tags in the subsystem",
+    "current": "Tags replaced or deleted",
+    "itrs": "ITRs complete",
+    "category_a": "Category A items open",
+    "walkdown": "Walkdown has no failed answer",
+}
+_Found = tuple[tuple[Check, ...], set[str]]  # the checks, and the step keys they hold
+
+
+def checks_of(conn: Connection, system_ids: Sequence[str]) -> dict[str, tuple[Check, ...]]:
+    """The checks of each subsystem, in a fixed order; a system (``kind``) has none. When
+    ``readable`` does not hold, no check has a number or an item."""
+    return {system: checks for system, (checks, _) in _assess(conn, system_ids).items()}
+
+
+def blockers(conn: Connection, system_ids: Sequence[str]) -> dict[str, set[str]]:
+    """The signed steps of each subsystem's traveler while a check of it does not pass
+    (``TravelerSubject.blockers``)."""
+    return {system: keys for system, (_, keys) in _assess(conn, system_ids).items() if keys}
+
+
+def _assess(conn: Connection, system_ids: Sequence[str]) -> dict[str, _Found]:
+    with confidentiality.use_viewer(_LOWEST):
+        read = _systems(conn, sorted(set(system_ids)))
+        subsystems = [i for i, (_, kind) in read.items() if kind == "subsystem"]
+        linked: dict[str, int] = {}
+        for start in range(0, len(subsystems), tagged.BATCH):
+            for row in conn.execute(_LINKS, {"ids": subsystems[start : start + tagged.BATCH]}):
+                linked[str(row.to_id)] = int(row.n)
+        joined = tagged.members_of(conn, subsystems)
+        routes = {scope: _routes(scope) for scope in {read[i][0] for i in subsystems}}
+        ids = [m.tag_id for found in joined.values() for m in found]
+        tags = tagged.travelers_of(conn, ids)
+        own = tagged.travelers_of(conn, subsystems)
+        items = open_category_a(conn, subsystems, link_source="module", viewer=_LOWEST)
+        found: dict[str, _Found] = {}
+        for system in subsystems:
+            in_force, members = routes[read[system][0]], joined[system]
+            readable = (
+                linked.get(system, 0) == len(members)
+                and items[system].complete
+                and in_force is not None
+            )
+            plan = tagged.planned(members, tags, in_force or {})
+            found[system] = _subsystem(conn, plan, own.get(system), items[system], readable)
+        return found
+
+
+def _systems(conn: Connection, ids: Sequence[str]) -> dict[str, tuple[str, str]]:
+    """``(scope, kind)`` of each system the viewer reads."""
+    found: dict[str, tuple[str, str]] = {}
+    for start in range(0, len(ids), tagged.BATCH):
+        params = {"ids": list(ids[start : start + tagged.BATCH])}
+        clause, bound = confidentiality.not_hidden_for(conn, "r.id", _SYSTEMS, params)
+        statement = text(f"SELECT r.id, r.scope, s.kind {_SYSTEMS} AND {clause}")
+        statement = statement.bindparams(bindparam("ids", expanding=True))
+        for row in conn.execute(statement, {**params, **bound}):
+            found[str(row.id)] = (str(row.scope), str(row.kind))
+    return found
+
+
+def _routes(scope: str) -> tagged.Routes | None:
+    """The ITR routes in force; ``None`` when a package of the scope cannot be read."""
+    try:
+        return tagged.itr_routes(scope, strict=True)
+    except PackageError:
+        return None
+
+
+def _subsystem(
+    conn: Connection,
+    plan: Sequence[tagged.Planned],
+    traveler: SubjectTraveler | None,
+    items: OpenItems,
+    readable: bool,
+) -> _Found:
+    ended = tuple(p.member.number for p in plan if p.state == "ended")
+    counted = [p for p in plan if p.state in _COUNTED]
+    waiting = tuple(
+        p.member.number for p in counted if p.state != "itrs" or not _finished(p.traveler)
+    )
+    signed = [] if traveler is None else _signed(traveler)
+    unsigned = [
+        s for s in (traveler.steps if traveler else ()) if s.state == DONE and s.key in signed
+    ]
+    failed = False
+    if traveler and unsigned:
+        facts = facts_of(conn, traveler.traveler_id)
+        failed = any(_failed(conn, attempt_facts(facts, s.key, s.attempt)) for s in unsigned)
+    keys = tuple(i.key for i in items.items)
+    itrs_ok = not waiting and any(p.state == "itrs" for p in plan)
+    values: dict[str, tuple[bool, int | None, int | None, tuple[str, ...]]] = {
+        "readable": (readable, None, None, ()),
+        "tags": (bool(plan), len(plan), None, ()),
+        "current": (not ended, len(ended), None, ended),
+        "itrs": (itrs_ok, len(counted) - len(waiting), len(counted), waiting),
+        "category_a": (not keys, len(keys), None, keys),
+        "walkdown": (not failed, None, None, ()),
+    }
+    checks = tuple(Check(name, _LABELS[name], *value) for name, value in values.items())
+    held = set[str]() if all(c.ok for c in checks) else set(signed)
+    if not readable:
+        checks = tuple(Check(c.name, c.label, c.ok) for c in checks)
+    return checks, held
+
+
+def _finished(traveler: SubjectTraveler | None) -> bool:
+    """Every step confirmed or waived, and the traveler read in full."""
+    return (
+        traveler is not None
+        and traveler.complete
+        and bool(traveler.steps)
+        and all(s.state in (CONFIRMED, WAIVED) for s in traveler.steps)
+    )
+
+
+def _signed(traveler: SubjectTraveler) -> list[str]:
+    """The included steps a signature is on: those its route gives a sign word, and every step
+    when the route (or the step in it) no longer resolves. Never a key by name."""
+    route = traveler.route
+    return [
+        s.key
+        for s in traveler.steps
+        if route is None or (step := step_def(route, s.key)) is None or step.sign
+    ]
+
+
+def _failed(conn: Connection, facts: Sequence[Fact]) -> bool:
+    """Whether the newest fact of an attempt does not show a walkdown without a failed answer: it
+    names no sheet, the sheet or its template cannot be read, the sheet was sent again, returned
+    or voided since, or an answer fails."""
+    sheet = facts[-1].submission_id if facts else None
+    if sheet is None or confidentiality.hidden_among(conn, [sheet], _LOWEST):
+        return True
+    row = conn.execute(_SHEET, {"id": sheet}).first()
+    if row is None or confidentiality.hidden_among(conn, [str(row.template_id)], _LOWEST):
+        return True
+    fields = conn.execute(_FIELDS, {"id": row.template_id}).scalar_one_or_none()
+    if fields is None or form_changed(conn, [facts[-1]]):
+        return True
+    return bool(failed_questions(_json(fields), _json(row.answers_json)))
+
+
+def _json(value: Any) -> list[dict[str, Any]]:
+    """A JSON column (SQLite gives text, Postgres a parsed value)."""
+    return json.loads(value) if isinstance(value, str | bytes) else value
