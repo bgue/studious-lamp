@@ -36,6 +36,7 @@ from tl_mod_completions.errors import (
 from tl_mod_completions.handlers import create as completions_create
 from tl_mod_completions.traveler_subject import SYSTEM_SUBJECT
 from tl_mod_route.errors import MSG_SYSTEM_TRAVELER, RouteRuleError
+from tl_mod_route.readiness import WHY_LINKED
 from tl_mod_route.route_source import resolve_route
 from tl_schema.packages import StepInspection
 
@@ -53,14 +54,18 @@ def test_a_system_has_no_traveler(world: CompletionsWorld) -> None:
     assert _travelers(world, system) == []
 
 
-def test_a_subsystem_has_one_traveler_with_mc_ready(world: CompletionsWorld) -> None:
+def test_a_new_subsystem_has_one_traveler_whose_mc_waits_for_its_tags(
+    world: CompletionsWorld,
+) -> None:
     system = world.system()
     subsystem = world.subsystem(system)
     [traveler] = _travelers(world, subsystem)
     assert traveler["route_id"] == "subsystem-turnover"
     assert traveler["subject_type"] == "completions.System"
     views = world.views(str(traveler["id"]), "uma")
-    assert {key: str(v.state) for key, v in views.items()} == {"mc": "ready"}
+    assert {key: (str(v.state), v.why) for key, v in views.items()} == {
+        "mc": ("not_ready", WHY_LINKED)
+    }
     with open_uow(world.db, readonly=True) as uow:
         assert SYSTEM_SUBJECT.values(uow.conn(), subsystem) == {"kind": "subsystem"}
 

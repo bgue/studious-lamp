@@ -7,7 +7,7 @@ S1 p mrg f 75731267d link source, tag subject, evidence author
 S2 p mrg f 0d73051b2 module, turnover traveler, walkdown rule
 T1 t mrg l 73196124e ITR routes and sheets
 S3 p mrg f 7ad10cb9b membership and ITRs
-S4a p disp f - holds and open category A; after S3
+S4a p mrg f 3830404a1 holds and open category A
 S4b p disp f - tables, offers, evidence list; after S4a
 S5 p mrg f 69deb20f3 two agent proposal tools
 T2 t mrg f 0ee9d4680 demo clauses 1-4
@@ -58,6 +58,7 @@ Q27 The check sheet questions are demo samples; the company writes its real ones
 Q28 PERMISSION: ADR-0090 d11 says every completions command is `excluded:reserved`, but a proposal tool needs `eligible` (kit). Default: `eligible` for CreateSystem (S2) and AssignMembers, as plan and demo need; no delegation policy acts today; settle before one can accept. r2
 Q29 PERMISSION: GenerateItrs needs `route.traveler.create` besides `completions.system.edit`? (stricter) r2
 Q31 A walkdown that answers "no" to the boundary question can still be signed today. Default (S4): it cannot be signed until a new walkdown is recorded. S2 review
+"n/a" on that question signs, as only "no" fails it. S4a review
 Q32 In slice 1 a signed certificate cannot be withdrawn (no void, no reopen; a wrong signature stays). Default: accept for the demo, build the withdrawal before first site use. S2 review
 Q33 PERMISSION: something the lowest reader may not read holds the signature. The page then says "Every tag and item can be
 checked: blocked" and `n/a` for all counts, so a reader learns that something hidden exists, not what. Default: yes, hold and
@@ -71,13 +72,16 @@ Q36 A tag with no class holds the certificate until it is classed. Default: yes;
 Q37 Open category A items count when raised from the subsystem or a tag in it. An item that only has the system name typed in its
 "system" field does not count, and items on a replaced tag's old number stop counting once that tag is removed. Default: yes,
 and the runbook says so. r3
+Q38 A finished member holds for good once its class changes, its class's ITR route leaves the packages in force, or a second
+package adds one: its traveler is complete and takes no void. The only way out is to remove the tag, which drops its open
+items from the check. Default: yes for the demo, and the runbook says so; a way to redo the ITRs before first site use. S4a review
 Q30 PERMISSION: a `completions.system.edit` (user) holder links and unlinks any tag with no engineering word, and removing a tag before signing removes its hold (ADR words as designed). r2
 ## NEXT
 1. Orchestrator: finish the S3 re-check, merge S3 into `p2/register`, merge this plan branch.
 2. Dispatch S4a, S5 and T2 together (3 slots; their paths meet only in `uv.lock` and the completions docs: second one re-locks).
 3. S4b after S4a. If the S4a review changes `checks_of` or `Check`, re-read S4b section 2 first.
 4. Then a round for T4 (clauses 5 to 8) and T3, on the answers to Q31 and Q33 to Q37 or their defaults.
-5. T3 must hold these DEFERRED rows: route's "linked record" words mislead for any other hold (README, found 2); batch 1b
+5. T3: a runbook line for Q38. It must hold these DEFERRED rows: route's "linked record" words mislead for any other hold (README, found 2); batch 1b
    (attestation, report); F1; the evidence list, if S4b leaves it out.
 6. W4: security review, full gate, demo on both databases.
 ## REFS

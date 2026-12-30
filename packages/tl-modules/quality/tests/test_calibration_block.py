@@ -16,7 +16,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -72,9 +72,22 @@ def world(new_db: Callable[[], DbTarget], schema_dir: Path) -> RtWorld:
     return make_world(new_db())
 
 
+@cache
+def site_day() -> date:
+    """Today at the site (the default ``project.time_zone``), read once in a test."""
+    return datetime.now(ZoneInfo("America/Toronto")).date()
+
+
+@pytest.fixture(autouse=True)
+def one_day() -> Iterator[None]:
+    """A test that runs over midnight at the site keeps the day it began with."""
+    site_day.cache_clear()
+    yield
+    site_day.cache_clear()
+
+
 def day(offset: int = 0) -> date:
-    """A day of the site (the default ``project.time_zone``)."""
-    return datetime.now(ZoneInfo("America/Toronto")).date() + timedelta(days=offset)
+    return site_day() + timedelta(days=offset)
 
 
 def instrument(world: RtWorld, serial: str = "TW-1", interval: int = 365) -> str:

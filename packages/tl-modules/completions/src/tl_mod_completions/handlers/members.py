@@ -120,7 +120,7 @@ def handle_remove_members(uow: UnitOfWork, cmd: RemoveMembers) -> CommandResult:
     row = _subsystem(conn, cmd)
     # the only door to a link id: the retraction below checks no visibility (by_module)
     joined: dict[str, list[Member]] = {}
-    for member in members(conn, cmd.scope, cmd.system):
+    for member in members(conn, cmd.system):
         joined.setdefault(member.number, []).append(member)
     events: list[Event] = []
     for number in _numbers(cmd.tags):

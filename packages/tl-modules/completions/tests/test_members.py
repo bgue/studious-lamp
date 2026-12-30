@@ -30,7 +30,7 @@ def _links(world: CompletionsWorld, tag: str) -> list[tuple[str, str, str]]:
 
 def _numbers(world: CompletionsWorld, system: str) -> list[str]:
     with open_uow(world.db, readonly=True) as uow:
-        return [m.number for m in members(uow.conn(), SCOPE, system)]
+        return [m.number for m in members(uow.conn(), system)]
 
 
 def _refused(
@@ -231,7 +231,7 @@ def test_an_ended_member_is_still_a_member_and_can_be_removed(plant: Completions
     plant.call("uma", "AssignMembers", system=one, tags="47-P-0001")
     plant.rename(pump, "47-P-0002")
     with open_uow(plant.db, readonly=True) as uow:
-        [member] = [m for m in members(uow.conn(), SCOPE, one) if m.tag_id == pump]
+        [member] = [m for m in members(uow.conn(), one) if m.tag_id == pump]
     assert (member.state, member.voided, member.class_code) == ("Superseded", False, "Pump")
     plant.call("uma", "RemoveMembers", system=one, tags="47-P-0001", reason="replaced")
     assert _links(plant, pump)[0] == (one, "module", "retracted")

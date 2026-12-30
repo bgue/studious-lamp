@@ -21,7 +21,8 @@ a category A item is open, or the recorded walkdown failed. One function compute
 - `live_step_states` (`route/subject_reads.py:79`) filters by the current viewer; a hidden traveler is left out. `itrs` already
   means the class's one ITR route of the same package for the member's class (`members.py:99` `_is_of`).
 - A punch item is hidden with its `source_id`, an issue with its root `subject_id` (`quality/module.py:230`, `:241`).
-  Neither has a class of its own. A punch item is never raised from a traveler (`quality/handlers/punch.py:84` `source_refused`); an issue
+  Neither has a class of its own. `RaisePunchItem` refuses a traveler as source, but a failed
+  inspection of a traveler raises its items from the traveler (corrected after the review, F1); an issue
   raised on a tag's traveler has the tag as `subject_id` (`quality/handlers/issue.py` `root_of`).
 - `quality.insp_rules.failed_questions(questions, answers)` (`:49`) names the failed answers; `quality.handlers.issue_shown.
   form_changed(conn, facts)` (`:78`) says whether a sheet was sent again, returned or voided after it was recorded.

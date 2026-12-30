@@ -12,7 +12,17 @@ from tl_mod_route.errors import MSG_DOER, MSG_EVIDENCE, MSG_SIGN, RouteRuleError
 
 @pytest.fixture
 def traveler(world: CompletionsWorld) -> str:
-    return world.traveler_of(world.subsystem(world.system()))
+    """The traveler of a subsystem whose tags are finished: nothing holds its signature."""
+    return world.traveler_of(_ready(world, world.subsystem(world.system())))
+
+
+def _ready(world: CompletionsWorld, subsystem: str, number: str = "47-P-0001") -> str:
+    world.editions()
+    tag = world.tag(number, "Pump")
+    world.call("uma", "AssignMembers", system=subsystem, tags=number)
+    world.call("uma", "GenerateItrs", system=subsystem)
+    world.finish_itrs(tag)
+    return subsystem
 
 
 def _record(world: CompletionsWorld, traveler: str, who: str = "rob", **more: Any) -> None:
@@ -67,7 +77,7 @@ def test_both_words_confirm_and_the_traveler_is_complete(
 def test_a_walkdown_of_another_subsystem_is_no_evidence(world: CompletionsWorld) -> None:
     system = world.system()
     first, second = (world.subsystem(system, key=k) for k in ("200-01", "200-02"))
-    mine, other = world.traveler_of(second), world.traveler_of(first)
+    mine, other = world.traveler_of(_ready(world, second)), world.traveler_of(first)
     sheets = {about: world.walkdown(about) for about in (other, first, system, second)}
     events = world.count("events")
     for about in (other, first, system):

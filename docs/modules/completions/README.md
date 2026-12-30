@@ -1,6 +1,6 @@
 # Module spec: completions
 
-Status: slice 1 (P2-COMPLETIONS-S2, S3). Brief sections: §9 M8. Decisions: ADR-0090.
+Status: slice 1 (P2-COMPLETIONS-S2, S3, S4a). Brief sections: §9 M8. Decisions: ADR-0090.
 
 ## Purpose
 Systems and subsystems of a project, and the certificate of a subsystem as a signed step of its
@@ -30,7 +30,24 @@ member, and the generic link commands cannot change a member link. A tag belongs
 `AssignMembers` and `RemoveMembers` ask no engineering word: the module writes the link (ADR-0090 d4).
 An ITR route is a route of a package in force for `engineering.Tag` with the tag's class as subtype. A
 member reads as `ended`, `itrs` (live traveler on its class's one ITR route), `other_route` (live
-traveler on anything else: not done), `no_route`, `ambiguous` or `due`.
+traveler on anything else: not done), `no_route`, `no_class` (no class code and no traveler),
+`ambiguous` or `due`.
+
+## What holds the certificate
+While a check does not pass, the signed steps of the subsystem's traveler are neither recorded,
+confirmed nor waived, and the traveler does not complete (the route's fixed text). Refusing is free.
+`holds.checks_of` computes the checks and `holds.blockers` turns them into step keys.
+
+| Check | Does not pass when |
+|---|---|
+| `readable` | A tag or item is left out by the class filter, or a package in force cannot be read. No check then has a number or an item |
+| `tags` | The subsystem has no member |
+| `current` | A member tag was replaced or deleted |
+| `itrs` | A member is `due`, `other_route`, `ambiguous` or `no_class`, an `itrs` member has a step not confirmed or waived (or cannot be read in full), or no member is `itrs`. A `no_route` member does not count |
+| `category_a` | A category A punch item (Open or Cleared) or open deficiency is on the subsystem or a member, or came from a failed inspection of a traveler of one |
+| `walkdown` | The newest walkdown of a recorded, unsigned step has a failed answer, cannot be read, or was sent again, returned or voided. No walkdown yet passes |
+
+The checks are read at the lowest class whoever asks, so every reader and signer gets one answer.
 
 ## Words
 `completions.view` (read), `completions.system.edit` (user), `completions.cert.sign` (controller).
