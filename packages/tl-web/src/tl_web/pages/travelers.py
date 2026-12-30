@@ -22,6 +22,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
 from tl_web.app import PROJECT_ID, render
+from tl_web.pages import step_confirm
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from tl_api.routes.route import TravelerRow
 
 router = web_router()
+router.include_router(step_confirm.router)  # the check, refuse and void doors (P2-REGISTER S10)
 
 LIMIT = 200
 TRAVELER_STATES = frozenset({"Open", "In progress", "Complete", "Closed", "Void"})
@@ -126,6 +128,9 @@ def _step_dict(project: str, key: str, step: Any, mine: str | None) -> dict[str,
         "evidence": step.evidence,
         "record_form": step.state == "ready" and step.inspection_key is None,
         "action": f"{_path(project, key)}/steps/{quote(step.step_key, safe='')}/record",
+        "check": f"{_path(project, key)}/steps/{quote(step.step_key, safe='')}/confirm"
+        if step.state == step_confirm.RECORDED
+        else None,
     }
 
 
@@ -184,6 +189,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         version=row.route_version,
         state=row.state,
         offer=f"{_path(project, row.key)}/offer" if offered else None,
+        void=f"{_path(project, row.key)}/void" if row.state in OPEN_STATES else None,
         steps=steps,
         upload_url=f"/web/uploads/p/{project}",
         my_forms=f"/web/forms/my?project={project}",

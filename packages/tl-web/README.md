@@ -56,6 +56,7 @@ Path `/web/p/{project}/<slug>`.
   - `models`: the Models list, `/web/p/{project}/models`, `?status=` and `?storage=` narrow it.
 - `/web/p/{project}/pane`: the pane's frame answer; empty when the pane is off (`pane.py`).
 - `/web/me/preferences`: the signed-in person's two switches, the model pane and navigation (`preferences.py`).
+- `travelers`, `travelers/{key}`: the traveler pages; `steps/{step_key}/confirm` (and `refuse`) and `void` are in `pages/step_confirm.py`, included by `travelers` (P2-REGISTER S10).
 - Record screen `records/{record_id}?tab=`: Details, Properties, History, Links, Trace, Thread, Files.
 - File viewer `files/{file_id}/view`; bytes at `/web/files/{file_id}/content?scope=`, page 1 at
   `/web/files/{file_id}/page1.png?scope=`.

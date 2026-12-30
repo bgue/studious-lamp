@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Check step - Throughline{% endblock %}
+{% block content %}
+<div class="tl-card tl-confirm">
+<h1>Check step</h1>
+<p><a href="{{ back }}">Traveler {{ key }}</a></p>
+{% if not waiting %}
+<p>This step is not waiting for confirmation.</p>
+{% else %}
+<h2>{{ step.name }}</h2>
+<p>attempt {{ step.attempt }}; done by {{ step.recorders }}</p>
+{% if step.quantity %}<p>Quantity {{ step.quantity }}{% if step.unit %} {{ step.unit }}{% endif %}</p>{% endif %}
+<p>Done at {{ step.done_at or "" }}</p>
+{% if step.disagrees %}<p class="tl-note">the facts disagree</p>{% endif %}
+{% if step.inspection_key %}<p>Inspection {{ step.inspection_key }}</p>{% endif %}
+{% if step.assignment_key %}<p>Assignment {{ step.assignment_key }}</p>{% endif %}
+<form class="tl-form" method="post" action="{{ base }}/confirm" hx-post="{{ base }}/confirm" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="attempt" value="{{ step.attempt }}">
+<input type="hidden" name="seen" value="{{ seen }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><button type="submit">Confirm</button></p>
+</form>
+<form class="tl-form" method="post" action="{{ base }}/refuse" hx-post="{{ base }}/refuse" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="attempt" value="{{ step.attempt }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label for="reason">Reason</label><input type="text" id="reason" name="reason" maxlength="300" required></p>
+<p><button type="submit">Refuse</button></p>
+</form>
+<p id="log-status"></p>
+{% endif %}
+</div>
+{% endblock %}

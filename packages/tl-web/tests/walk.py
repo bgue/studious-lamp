@@ -484,6 +484,21 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "readers, the one 404 and the closed agent answer are walked in "
         "test_web_assignment_confirm.py"
     ),
+    # --- P2-REGISTER S10 rows (check, refuse, void)
+    **{
+        (method, path): (
+            "the check page shows one recorded step (name, quantity, count of recorders, never "
+            "who); the POSTs answer the command's refusal, a fixed text or a status word, with "
+            "no record text; the traveler comes from the server's read; the one 404 for a "
+            "hidden traveler and the closed agent answer are walked in test_web_step_confirm.py"
+        )
+        for method, path in (
+            ("GET", "/web/p/{project}/travelers/{key}/steps/{step_key}/confirm"),
+            ("POST", "/web/p/{project}/travelers/{key}/steps/{step_key}/confirm"),
+            ("POST", "/web/p/{project}/travelers/{key}/steps/{step_key}/refuse"),
+            ("POST", "/web/p/{project}/travelers/{key}/void"),
+        )
+    },
     # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
     **{
         (method, path): (
