@@ -16,6 +16,7 @@ turnover traveler.
 `subsystem-turnover`, one step `mc`, sign word `completions.cert.sign`) in the same unit of work; a
 system gets none. The other three act on a subsystem and write nothing to its stream. All four ask
 `completions.system.edit`; no command is run by an agent.
+Agents file the two proposals with the MCP tools of those names; a person accepts in the review queue.
 
 | Command | What it does |
 |---|---|

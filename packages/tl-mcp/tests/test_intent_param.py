@@ -45,6 +45,8 @@ PROPOSE_TOOLS = (
     "propose_iwp_scope",
     "propose_punch_item",  # P2-PUNCH-T05
     "propose_issue",  # P2-QUAL-Q3a
+    "propose_system",  # P2-COMPLETIONS-S5
+    "propose_members",  # P2-COMPLETIONS-S5
     "propose_progress",  # P2-I5-T12a
     "propose_week_commitment",  # P2-I5-T12a
     "propose_reservation",
