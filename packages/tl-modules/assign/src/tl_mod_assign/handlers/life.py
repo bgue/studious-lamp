@@ -58,6 +58,7 @@ from tl_mod_assign.names import (
     ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
     COUNTERED,
+    CREW_KIND,
     DONE,
     OFFERED,
     PERSON,
@@ -186,7 +187,8 @@ def handle_counter_assignment(uow: UnitOfWork, cmd: CounterAssignment) -> Comman
 
 
 def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None:
-    """The offerer or a controller, and nobody the assignment bars from signing its work."""
+    """The offerer or a controller, and nobody the assignment bars from signing its work, on the
+    offered window or on the proposed one."""
     conn = uow.conn()
     if item.offered_by != cmd.actor and not holds_word(
         conn,
@@ -196,7 +198,11 @@ def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None
         word=CONTROLLER_WORD,
     ):
         raise ForbiddenError(MSG_NOT_DECIDER)
-    if cmd.actor in crew_set.refused_set(conn, item.id):
+    barred = crew_set.refused_set(conn, item.id)
+    if item.assignee_kind == CREW_KIND and item.counter_start and item.counter_end:
+        spans = crew_set.spans_of(conn, item.assignee_id)
+        barred |= spans.anyone_within(item.counter_start, item.counter_end)
+    if cmd.actor in barred:
         raise ForbiddenError(MSG_OWN_WORK)
 
 

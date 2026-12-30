@@ -245,6 +245,22 @@ def test_only_the_offerer_or_a_controller_outside_the_work_answers(
     _answer(world, "uma", crew, accept)
 
 
+@pytest.mark.parametrize("accept", [True, False])
+def test_a_member_on_the_proposed_days_only_does_not_answer(
+    world: RtWorld, at: Clock, accept: bool
+) -> None:
+    traveler = world.traveler()
+    crew = _crew(world, "rob")
+    offered = _offer(world, crew, traveler, "formwork")
+    _member(
+        world, "AddCrewMember", crew, "con", from_day=NEW_START
+    )  # a controller who joins after the offered window
+    _counter(world, "rob", offered)
+    assert "user:con" not in _set(world, offered)
+    _says(world, ForbiddenError, ae.MSG_OWN_WORK, lambda: _answer(world, "con", offered, accept))
+    _answer(world, "uma", offered, accept)
+
+
 def test_an_offerer_who_is_the_assignee_does_not_answer(world: RtWorld, at: Clock) -> None:
     mine = _offer(world, "user:uma", world.traveler(), kind="person")
     _counter(world, "uma", mine)
