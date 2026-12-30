@@ -1,8 +1,9 @@
 """Confirm and refuse a recorded step (ADR-0040 decision 23); the checks the assign module reuses.
 
 The doer set of an attempt is read from the ledger (every ``recorded_by`` of its ``Step.Recorded``
-events and the proposer of each), never from the body or the projection cache. A confirmer who is
-in it, or who is the assignee of a line for the step, is refused. What the confirmer saw is the
+events and the proposer of each), never from the body or the projection cache. The author of a check
+sheet a fact names is a doer too. A confirmer who is in it, or who is the assignee of a line for the
+step, is refused. What the confirmer saw is the
 list of fact event ids they give: a fact they did not see that disagrees with every fact they did
 (quantity, lot) refuses the confirmation; one that agrees does not. Hidden, absent, voided and
 another project's traveler answer with one text.
@@ -50,6 +51,7 @@ from tl_mod_route.handlers.common import (
     load_traveler,
     move,
     require_project,
+    sheet_authors,
     silent,
     version_of,
 )
@@ -227,6 +229,9 @@ def check_step(
     if seen is not None and step_key in linked_of(conn, traveler):
         raise RouteStateError(MSG_LINKED)
     if actor in doer_set(facts, step_key, attempt):
+        raise ForbiddenError(MSG_DOER)
+    sheets = attempt_facts(facts, step_key, attempt)
+    if actor in sheet_authors(conn, sheets, must_read=seen is not None):
         raise ForbiddenError(MSG_DOER)
     if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)

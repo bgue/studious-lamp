@@ -5176,7 +5176,8 @@
                 "rule",
                 "enricher",
                 "import",
-                "mapping"
+                "mapping",
+                "module"
             ],
             "title": "LinkSource",
             "type": "string"

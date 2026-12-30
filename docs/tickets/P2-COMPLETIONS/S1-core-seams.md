@@ -27,17 +27,21 @@ Three small seams completions stands on, each useful without it.
   as `tl_mod_techreg/traveler_subject.py` `_standard_values` does (copy the few lines; no dependency on techreg).
 - `module.py`: `traveler_subjects=("tl_mod_engineering.traveler_subject:TAG_SUBJECT",)`.
 - The route module reads the tag as the actor before calling `values`; the function decides no visibility.
+- `values` refuses a `Superseded` or `Deleted` tag, as techreg refuses an item that is not Active (review F1).
+- `applies_to.subtype` of an `engineering.Tag` route is a tag class code (`ControlValve`); every other record type keeps the
+  lower case code (`tl_schema/packages.py`; D9, review F2, F3).
 
 ## 3. The author of a check sheet is a doer of the step
 - `packages/tl-modules/route/src/tl_mod_route/handlers/confirm.py` `check_step` (the assign module reuses it): for each
   fact of the open attempt that names a `submission_id` (`handlers/common.py` `Fact`):
   - on a confirm (`seen is not None`), if the submission is hidden from the current viewer
     (`confidentiality.is_hidden`), raise `ForbiddenError` with exactly
-    `this step has evidence you may not read, so you cannot confirm it` (new in `errors.py`);
+    `this step has evidence you may not read, so you cannot confirm or waive it` (new in `errors.py`);
   - if the `author` of that row in `cur_forms_submission` (`names.SUBMISSION_TABLE`) is the actor, raise
     `ForbiddenError(MSG_DOER)` (`the person who did a step may not confirm it`), for confirm and refuse alike.
   - The same author rule on a waiver: `handlers/acts.py` `check_waive` builds its own doer set; the author of a sheet named by a fact of
   any attempt it looks at is a doer there too (ADR-0090 d6: the doer set gains the author, for every traveler). One shared helper.
+  A sheet of any such attempt that is hidden from the actor refuses the waiver with the same text (D10); a refusal stays free.
 Never read the author of a submission the viewer filter hides.
 - Quality issues get this rule too: their sign, refuse and waive acts and their offers go through these checks. An offer must not be
   made to the author. `docs/tickets/P2-QUAL/STATE.md` Q15 is answered by this (accepted with ADR-0090 on 2026-12-20): say so there and in
@@ -67,7 +71,8 @@ that signs its own sheet is changed to another person, and reported). `uv run py
 
 ## Allowed paths
 The files named above, `route/handlers/{acts,common}.py`, their generated output, the demo drivers of the two demos, `docs/reference/openapi.json`, tests under `packages/tl-core/tests`,
-`packages/tl-modules/{engineering,route,assign}/tests`, pin files a new enum value moves, the piece report
+`packages/tl-modules/{engineering,route,assign,quality}/tests`, `integration/contract.py` (`RESERVED_LINK_SOURCES`),
+`tl_schema/packages.py` and `packages/tl-schema/tests/test_route_format.py`, pin files a new enum value moves, the piece report
 `docs/reports/P2-COMPLETIONS/S1.md`.
 Do not touch the model or drawing viewers (tl-core viewer code, `packages/tl-modules/models`,
 `docs/reference/viewer-contract`, the PDF pane, viewer pages of tl-web).

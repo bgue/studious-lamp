@@ -2,7 +2,7 @@
 r1 (2026-12-29): re-plan only; no suite, `just check` not re-run (ck=0 is the base as merged). README "Re-plan r1" wins.
 Pieces are `p2/register-comp-*`, cut from `p2/comp-plan`, merged one by one into `p2/register`; no own integration branch.
 ## BOARD
-S1 p disp f - link source, tag subject, evidence author
+S1 p mrg f 948ae3d75 link source, tag subject, evidence author
 S2 p disp f - module spine, turnover traveler
 T1 t todo l - ITR routes and check sheets; after S2
 S3 p todo f - assign, remove, generate; after S1 S2 T1
@@ -18,6 +18,9 @@ D5 2026-12-29 Demo package lives in `dev/seed/demo_project/data/`, not `schema/f
 D6 2026-12-29 Slice 1 needs neither register S7 nor P2-RT2A; `open_issues` and `itp_compliance` not needed
 D7 2026-12-29 Generic link acts refused on `module` links, else any link user empties a subsystem past its hold (S1)
 D8 2026-12-29 Orchestrator check of r1: the author rule covers waivers and quality issues (ADR-0090 d6 says every traveler; closes P2-QUAL Q15); the certificate shows members changed since signing.
+D9 2026-12-29 After S1: `applies_to.subtype` is a tag class code for `engineering.Tag` routes only (`Pump`; review F2); T1 and S3 name classes as the standards spell them.
+D10 2026-12-29 After S1: a waiver, like a confirm, is refused when a sheet of any attempt is hidden from the actor; a refusal stays free.
+D11 2026-12-29 For S3 (S1 review note): a person's own `belongs_to` on the same two records makes the module's `AddLink` raise DuplicateLinkError; S3 reserves `completions.System` in `MODULE_COMMAND_TARGETS` or handles the duplicate.
 ## SEC
 none yet. Wave review at W4 over `<p2/completions base>..<head>`: S1 doer and links, S4 filtered reads in the blocker.
 ## OPEN
@@ -27,6 +30,7 @@ Q21 Membership removable only through completions? default yes needs owner raise
 Q22 A tag whose class has no ITR does not hold the certificate? default yes needs owner raised r1
 Q23 Accept the proposed ADR-0090 amendment lines (README)? needs owner raised r1
 Q24 `tl_mod_quality/traveler_subject.py` `_blockers` reads with no viewer filter; accept or change? needs owner raised r1
+Q25 A tag is renamed, split, merged or deleted after it joined a subsystem or got its ITRs (S1 review N1: its traveler can still complete, its successor has none). Default (S4): the old tag holds the certificate as `replaced or deleted` until a person removes it; the successor is assigned and gets its own ITRs. needs owner raised S1 review
 ## NEXT
 1. S1 and S2 run side by side (builder), full review each.
 2. After S2 merges: write T1 (Haiku; checklist of 01-tiers §6) and S3 spec.

@@ -291,6 +291,8 @@ ROUTE_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 #: ``<module>.<Class>``, the record type a route applies to.
 ROUTE_RECORD_TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_]*\.[A-Z][A-Za-z0-9]*")
 ROUTE_SUBTYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}(\.[a-z][a-z0-9_-]{0,31})?")
+#: The subtype of a tag is its class code (``ControlValve``, ADR-0090 d2), compared exactly.
+ROUTE_TAG_CLASS_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,127}")
 #: An access word, ``<module>.<word>...``; which words a route may name is rule R008.
 ROUTE_SIGN_PATTERN = r"^[a-z][a-z_]*(\.[a-z][a-z_]*)+$"
 ROUTE_UNIT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._%-]{0,19}")
@@ -354,12 +356,18 @@ class RouteAppliesTo(StrictModel):
             raise ValueError(f"commodity {value!r} must be a lower case code")
         return value
 
-    @field_validator("subtype")
-    @classmethod
-    def _subtype_shape(cls, value: str | None) -> str | None:
-        if value is not None and ROUTE_SUBTYPE_PATTERN.fullmatch(value) is None:
-            raise ValueError(f"subtype {value!r} must be a lower case code, with at most one dot")
-        return value
+    @model_validator(mode="after")
+    def _subtype_shape(self) -> RouteAppliesTo:
+        if self.subtype is None:
+            return self
+        if self.record_type == "engineering.Tag":
+            if ROUTE_TAG_CLASS_PATTERN.fullmatch(self.subtype) is None:
+                raise ValueError(f"subtype {self.subtype!r} must be a tag class code")
+        elif ROUTE_SUBTYPE_PATTERN.fullmatch(self.subtype) is None:
+            raise ValueError(
+                f"subtype {self.subtype!r} must be a lower case code, with at most one dot"
+            )
+        return self
 
     @model_validator(mode="after")
     def _one_narrowing(self) -> RouteAppliesTo:

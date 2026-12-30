@@ -1516,7 +1516,8 @@
         "rule",
         "enricher",
         "import",
-        "mapping"
+        "mapping",
+        "module"
        ],
        "type": "string"
       },
@@ -48768,7 +48769,8 @@
         "rule",
         "enricher",
         "import",
-        "mapping"
+        "mapping",
+        "module"
        ],
        "type": "string"
       },

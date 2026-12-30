@@ -92,7 +92,8 @@ The routes of edition 1.2.0:
 | `this step needs a sent <form> form about this issue, made since the last signature` | Submit the form with `--subject` the issue, then record |
 | `the steps before this one are not signed yet: ...` | Sign or waive those first |
 | `recorded before <step> was done again; refuse it and record it again` | The earlier work changed after this check: refuse, check again, record |
-| `the person who did a step may not confirm it` | Another controller signs |
+| `the person who did a step may not confirm it` | Another controller signs. Who did it: the recorder, a proposer and the author of the check sheet |
+| `this step has evidence you may not read, so you cannot confirm or waive it` | A controller cleared for the sheet signs |
 | `... needs the controller access word for route on project:...` | An admin grants `superuser` on `route` |
 | `this change needs the step Client concurrence ...` | Raising the severity needs that step: a controller adds it (`POST /commands/AddStep`; there is no `tl` verb), then edit |
 | `attach the certificate to the instrument first`; `to use "...", pass certificate ...` | Steps 2 and 3 above |

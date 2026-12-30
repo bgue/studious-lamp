@@ -71,7 +71,7 @@ Q11 voiding an open CAR releases its NCR (controller, reason). default yes. need
 Q12 a CAR names one NCR; added links hold nothing; several NCRs need one CAR each. default accept. needs owner raised r9
 Q13 issue step evidence: newest form and new photos since the last sign, no picker (web traveler page picks). default yes. needs owner raised r9
 Q14 The demo project has no quality routes adopted: `tl quality raise` answers "no route is in force" until an admin publishes and adopts `co.acme.quality-routes@1.0.0`. default: the seed adopts it with Q4. done with Q4
-Q15 may a person sign an issue step whose form they filled in, when another person recorded the step? Today yes: the route counts the recorder as the doer; the signer now sees whose form it is. default: stays. needs owner raised Q3b review F7
+Q15 may a person sign an issue step whose form they filled in, when another person recorded the step? Answered no by ADR-0090 d6, accepted 2026-12-20 (built in P2-COMPLETIONS S1): the author of a check sheet is a doer of the step. closed, raised Q3b review F7
 Q16 U4b: in `hard` mode, is a reject or conditional reading with a bad instrument refused too? default no: a failed result is a safety fact, recorded with a warning. needs owner raised r10
 Q17 U4b: no `issue-calibration` route in force when a calibration fails. default the failure is still recorded, no issue, raised by hand later. needs owner raised r10
 Q18 U4b: results already recorded or verified with a failed instrument. default nothing by itself: the impact read lists them, a person decides in the CAL issue. needs owner raised r10

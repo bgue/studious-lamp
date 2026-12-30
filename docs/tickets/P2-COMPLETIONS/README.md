@@ -91,7 +91,9 @@ ADR-0090 does need an amendment. The owner accepts the lines, then the ADR gains
 - d3, d5: "Slice 1 has no `completions` package section: ITR routes hold construction checks only and MC waits for every
   such traveler to be Complete. Phases arrive with the second certificate."
 - d6: "Slice 1 signs through `ConfirmStep` under the ready blocker, without attestation. The attestation is built before
-  first site use. Evidence a confirmer cannot read refuses the confirm."
+  first site use. Evidence a confirmer cannot read refuses the confirm; a hidden check sheet refuses a waiver too."
+- d2 (route format, S1): "`applies_to.subtype` of an `engineering.Tag` route is a tag class code; other types keep the lower
+  case code. A replaced or deleted tag takes no traveler."
 - d8: "Completions reads open category-A punch items and deficiencies through `open_category_a`; `open_issues` is not
   needed for it."
 - d10: "Direct route create and void of a system's traveler are refused from slice 2."

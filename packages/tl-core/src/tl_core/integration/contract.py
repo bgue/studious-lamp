@@ -74,8 +74,9 @@ RESERVED_SOURCE_PREFIXES = ("inbound:", "rule:", "enricher:", "action:", "thread
 #: Correlation and causation ids the server sets for automation.
 RESERVED_CORRELATION_PREFIXES = ("inbound:", "rule:", "action:", "dispatch:")
 #: Link sources only a server path may claim. ``rule``, ``enricher``, ``import`` and ``mapping`` are
-#: already reserved (ADR-0010 second addendum); ``thread_dispatch`` joins them.
-RESERVED_LINK_SOURCES = ("rule", "enricher", "import", "mapping", "thread_dispatch")
+#: already reserved (ADR-0010 second addendum); ``thread_dispatch`` joins them,
+#: and ``module``, a link a module keeps through its own commands (ADR-0090 d4).
+RESERVED_LINK_SOURCES = ("rule", "enricher", "import", "mapping", "thread_dispatch", "module")
 #: The pset layer only the enrichment service writes: ``psets.enrich.<enricher>.<property>``.
 #: Phase 0 already reserves it (``tl_core.services.psets.READ_ONLY_ROOTS``, layer ``enrichment`` in
 #: ``tl_core.projection.pset.classify``); FANOUT D6.

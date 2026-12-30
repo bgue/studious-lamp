@@ -42,6 +42,8 @@ enums:
       enricher:
       import:
       mapping:
+      module:
+        description: A link a module keeps through its own commands.
   LinkRelation:
     description: >-
       Built-in relation codes (brief 7.1). Documentation only: the vocabulary is extensible, so link rows

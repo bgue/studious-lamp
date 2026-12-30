@@ -1291,7 +1291,8 @@
               "rule",
               "enricher",
               "import",
-              "mapping"
+              "mapping",
+              "module"
             ],
             "title": "Link Source",
             "type": "string"
@@ -54746,7 +54747,8 @@
               "rule",
               "enricher",
               "import",
-              "mapping"
+              "mapping",
+              "module"
             ],
             "title": "Link Source",
             "type": "string"
