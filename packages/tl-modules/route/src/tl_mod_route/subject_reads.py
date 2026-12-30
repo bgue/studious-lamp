@@ -73,6 +73,7 @@ class SubjectTraveler:
     #: ``False``: the stored steps or a step's inspection could not be read, so ``steps`` may say
     #: less than was done. A caller that refuses on done work refuses on this too.
     complete: bool = True
+    package: str = ""  # ``name@version`` of the pinned route
 
 
 def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, SubjectTraveler]:
@@ -127,7 +128,7 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
             steps.append(StepNow(key, state, 1 if row is None else row.attempt, quantity))
         out.setdefault(
             str(head["subject_id"]),
-            SubjectTraveler(found, routes[pinned], tuple(steps), planned, complete),
+            SubjectTraveler(found, routes[pinned], tuple(steps), planned, complete, pinned[0]),
         )
     return out
 
