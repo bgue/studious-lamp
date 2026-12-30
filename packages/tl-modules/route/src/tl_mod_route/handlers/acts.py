@@ -30,7 +30,6 @@ from tl_mod_route.errors import (
     MSG_DOER,
     MSG_HELD,
     MSG_INSPECTION_STEP,
-    MSG_ISSUE_TRAVELER,
     MSG_LINKED,
     MSG_NO_STEP,
     MSG_NOT_DONE,
@@ -38,6 +37,7 @@ from tl_mod_route.errors import (
     MSG_STRICT,
     MSG_TRAVELER_STATE,
     MSG_UNKNOWN,
+    OWNED_TRAVELER,
     RouteRuleError,
     RouteStateError,
 )
@@ -67,7 +67,6 @@ from tl_mod_route.names import (
     CONFIRMED,
     HELD,
     IN_PROGRESS,
-    ISSUE,
     OPEN,
     START_PHASE,
     STEP_ADDED,
@@ -292,8 +291,8 @@ def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
     require_project(cmd)
     cmd = correlated(cmd)
     traveler = load_traveler(uow, cmd.scope, cmd.traveler_id)
-    if traveler.subject_type == ISSUE:
-        raise RouteRuleError(MSG_ISSUE_TRAVELER)
+    if traveler.subject_type in OWNED_TRAVELER:
+        raise RouteRuleError(OWNED_TRAVELER[traveler.subject_type])
     events = void_traveler(uow, cmd, traveler, cmd.reason)
     return CommandResult(
         stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events

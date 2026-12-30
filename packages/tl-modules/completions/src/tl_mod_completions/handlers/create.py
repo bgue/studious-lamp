@@ -26,6 +26,7 @@ from tl_schema.registry import PackageError
 
 from tl_mod_completions._kit import CreateSystem
 from tl_mod_completions.errors import (
+    MSG_GATE,
     MSG_NEEDS_PARENT,
     MSG_NO_PARENT,
     MSG_NO_ROUTE,
@@ -77,6 +78,11 @@ def _require_system(conn: Connection, scope: str, parent_id: str) -> None:
         raise RecordNotFoundError(MSG_UNKNOWN)
     if row.kind != KIND_SYSTEM:
         raise KitRuleError(MSG_NEEDS_PARENT)
+
+
+def _no_gate(uow: UnitOfWork, cmd: CreateTraveler, **step: str) -> str:
+    """The turnover traveler has no gate inspection: no quality word is asked by this command."""
+    raise KitRuleError(MSG_GATE)
 
 
 def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
@@ -134,6 +140,7 @@ def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
                 route_id=route.id,
                 route_version=route.version,
             ),
+            plan=_no_gate,  # the internal part of this command, which owns the subject
         )
         events.extend(traveler.events)
     return CommandResult(

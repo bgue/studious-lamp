@@ -23,8 +23,11 @@ from tl_core.services.records import (
     handle_update_record,
     handle_void_record,
 )
-from tl_mod_completions.errors import MSG_NEEDS_PARENT, MSG_NO_PARENT, MSG_NO_ROUTE
+from tl_mod_completions.errors import MSG_GATE, MSG_NEEDS_PARENT, MSG_NO_PARENT, MSG_NO_ROUTE
 from tl_mod_completions.traveler_subject import SYSTEM_SUBJECT
+from tl_mod_route.errors import MSG_SYSTEM_TRAVELER, RouteRuleError
+from tl_mod_route.handlers import create as route_create
+from tl_schema.packages import StepInspection
 
 SCOPE = "project:P123"
 
@@ -173,3 +176,44 @@ def test_the_generic_record_commands_refuse_a_system(world: CompletionsWorld) ->
         with pytest.raises(UnsupportedRecordTypeError), open_uow(world.db) as uow:
             handler(uow, command)
     assert world.count("events") == events
+
+
+def test_the_route_commands_neither_make_nor_void_a_turnover_traveler(
+    world: CompletionsWorld,
+) -> None:
+    """ADR-0090 d10: only CreateSystem makes it, whatever route words the person holds."""
+    system = world.system()
+    subsystem = world.subsystem(system)
+    traveler = world.traveler_of(subsystem)
+    route = {
+        "route_package": "co.acme.completions@1.0.0",
+        "route_id": "subsystem-turnover",
+        "route_version": 1,
+    }
+    events = world.count("events")
+    for subject in (system, subsystem):
+        with pytest.raises(RouteRuleError) as caught:
+            world.call("con", "CreateTraveler", subject_id=subject, **route)
+        assert str(caught.value) == MSG_SYSTEM_TRAVELER
+    with pytest.raises(RouteRuleError) as caught:
+        world.call("con", "VoidTraveler", traveler_id=traveler, reason="no")
+    assert str(caught.value) == MSG_SYSTEM_TRAVELER
+    assert world.count("events") == events
+
+
+def test_a_turnover_route_with_an_inspection_step_is_refused(
+    world: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command asks its own word only, so it plans no gate inspection."""
+    system = world.system()
+    real = route_create.resolve_route
+
+    def gated(package: str, route_id: str, version: int) -> Any:
+        route = real(package, route_id, version)
+        gate = StepInspection(point="hold", checklist="mc-check", party="contractor")
+        return route.model_copy(
+            update={"steps": [s.model_copy(update={"inspection": gate}) for s in route.steps]}
+        )
+
+    monkeypatch.setattr(route_create, "resolve_route", gated)
+    _refused(world, KitRuleError, MSG_GATE, kind="subsystem", parent_id=system)

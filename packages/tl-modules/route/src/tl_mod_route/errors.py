@@ -12,6 +12,8 @@ from typing import Final
 
 from tl_core.services.errors import ServiceError
 
+from tl_mod_route.names import ISSUE, SYSTEM
+
 
 class RouteError(ServiceError):
     """Base of the module's expected failures."""
@@ -50,6 +52,9 @@ MSG_SEEN: Final = "say which facts you saw for each step"
 MSG_STRICT: Final = "a strict route takes no waiver"
 MSG_DEEP_SUBJECT: Final = "that record cannot have a traveler"
 MSG_ISSUE_TRAVELER: Final = "the traveler of an issue is made and voided with the issue"
+MSG_SYSTEM_TRAVELER: Final = "the traveler of a subsystem is made and voided with the subsystem"
+#: The subject types whose traveler the route's own commands neither make nor void, and the words.
+OWNED_TRAVELER: Final = {ISSUE: MSG_ISSUE_TRAVELER, SYSTEM: MSG_SYSTEM_TRAVELER}
 
 # --- states (``RouteStateError``) --------------------------------------------------------------
 MSG_EXISTS: Final = "that record already has a traveler for that route"

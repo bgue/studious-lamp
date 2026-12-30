@@ -36,11 +36,11 @@ from tl_mod_route.errors import (
     MSG_DEEP_SUBJECT,
     MSG_EXISTS,
     MSG_INPUTS,
-    MSG_ISSUE_TRAVELER,
     MSG_LIVE_OTHER,
     MSG_NOT_FOR_SUBJECT,
     MSG_SUBTYPE,
     MSG_UNKNOWN,
+    OWNED_TRAVELER,
     RouteRuleError,
     RouteStateError,
 )
@@ -54,7 +54,6 @@ from tl_mod_route.handlers.common import (
 )
 from tl_mod_route.names import (
     INTERNAL,
-    ISSUE,
     IWP,
     SCOPE_ITEM,
     TRAVELER,
@@ -160,8 +159,8 @@ def create_traveler(
     known = subjects()
     subject: RecordRef = load_record(uow, cmd.scope, cmd.subject_id, tuple(known))
     entry = known[subject.record_type]
-    if plan is None and subject.record_type == ISSUE:
-        raise RouteRuleError(MSG_ISSUE_TRAVELER)
+    if plan is None and subject.record_type in OWNED_TRAVELER:
+        raise RouteRuleError(OWNED_TRAVELER[subject.record_type])
     # one depth rule: the subject may name a record, and that record names none
     root = named_subject(conn, subject.id)
     if root is not None and named_subject(conn, root) is not None:
