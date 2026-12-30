@@ -86,3 +86,6 @@ None: the demo is the test.
 ## Blocked
 
 ## Decision
+2026-12-30, orchestrator: "named in the `ok` line" means the driver's own `check`/`RESULT` text, not the output of
+`tl completions generate-itrs`, which prints the subsystem and its version only. Check in the ledger that the vessel has no
+traveler, and write its number with the words "no ITR route" in the driver's line. No product change.
