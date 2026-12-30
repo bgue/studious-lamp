@@ -16,4 +16,6 @@ build/
 dev/data/
 .worktrees/
 .gate/
+# written by every terminal picture test; it lists the whole environment of the run
+snapshot_report.html
 .accept/
