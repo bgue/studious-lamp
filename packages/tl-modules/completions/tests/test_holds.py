@@ -8,7 +8,7 @@ filter drops holds, and nothing about it is told.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -17,8 +17,9 @@ from completions_world import CompletionsWorld
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
-from tl_core.modules import ConfidentialSource, load_modules, use_modules
+from tl_core.modules import ConfidentialSource, ModuleHookError, load_modules, use_modules
 from tl_core.schema_provider import get_provider
+from tl_core.services.errors import RecordNotFoundError
 from tl_mod_assign.walk_world import count_statements
 from tl_mod_completions import holds
 from tl_mod_completions import members as completions_members
@@ -491,27 +492,33 @@ def test_a_sheet_returned_or_voided_after_the_record_holds(
 
 
 @contextmanager
-def _classed_tags(plant: Plant, restricted: str) -> Iterator[None]:
-    """Give ``engineering.Tag`` a real class source: one tag restricted, every other internal."""
+def _classed(
+    plant: Plant, restricted: str, record_type: str, module: str, table: str
+) -> Iterator[None]:
+    """Give a record type a real class source: one record restricted, every other internal."""
     plant.sql("CREATE TABLE demo_tag (id TEXT PRIMARY KEY, cls TEXT)")
-    for row in plant.world.rows("SELECT id FROM cur_engineering_tag"):
+    for row in plant.world.rows(f"SELECT id FROM {table}"):
         plant.sql(
             "INSERT INTO demo_tag VALUES (:i, :c)",
             i=row["id"],
             c="restricted" if row["id"] == restricted else "internal",
         )
     source = ConfidentialSource(
-        record_types=frozenset({"engineering.Tag"}),
+        record_types=frozenset({record_type}),
         table="demo_tag",
         id_column="id",
         class_column="cls",
     )
     specs = [
-        replace(m, confidential=(*m.confidential, source)) if m.name == "engineering" else m
+        replace(m, confidential=(*m.confidential, source)) if m.name == module else m
         for m in load_modules()
     ]
     with use_modules(specs):
         yield
+
+
+def _classed_tags(plant: Plant, restricted: str) -> AbstractContextManager[None]:
+    return _classed(plant, restricted, "engineering.Tag", "engineering", "cur_engineering_tag")
 
 
 READERS = ("con2", "dora", "ada")  # a plain user, a document controller, an admin
@@ -550,6 +557,25 @@ def test_a_restricted_member_holds_for_every_reader_and_is_not_told(cleared: Pla
     with _classed_tags(cleared, tag):
         _shut_for_all(cleared, "47-P-0002", key, tag)
         cleared.held(cleared.waive)
+
+
+def test_a_restricted_subsystem_is_signed_by_nobody(cleared: Plant) -> None:
+    """Its traveler is dropped with it: with no keys to hold, the act fails instead of passing. A
+    person who does not read the subsystem gets the refusal of a traveler that is not there."""
+    cleared.record()
+    before = cleared.world.count("events")
+    with _classed(
+        cleared, cleared.sub, "completions.System", "completions", "cur_completions_system"
+    ):
+        for who in ("dora", "ada"):
+            with pytest.raises(ModuleHookError):
+                cleared.confirm(who)
+        with pytest.raises(RecordNotFoundError):
+            cleared.confirm("con2")
+        with open_uow(cleared.world.db, readonly=True) as uow:
+            assert holds.checks_of(uow.conn(), [cleared.sub]) == {}
+    assert cleared.world.count("events") == before
+    cleared.confirm("dora")
 
 
 def test_a_member_link_whose_tag_row_is_missing_holds(cleared: Plant) -> None:

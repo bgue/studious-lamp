@@ -37,6 +37,7 @@ has no table. Precedent `techreg/sections.py`.
 | `tags` "Tags" | Tag, Class, ITR steps, Status | `plan_itrs` as the reader. Steps `2 of 2` (confirmed or waived of all) or empty. Status: `complete`, `in progress`, `ITRs not generated` (`due`), `no ITR for this class`, `no class`, `on another route`, `more than one ITR route`, `replaced or deleted` |
 | `before-mc` "Before mechanical completion" | Check, State, Count, Items | `holds.checks_of` of S4a, in its order. State `ok` or `blocked`. Count `3 of 7`, a number, or `n/a`. Items: the first 20 keys, then `and 4 more` |
 | `certificate` "Certificate" | Step, Fact, Value | per step with `sign`: Recorded by, Signed by (or Waived by), Signed on, Changed since signing, Open now |
+- `checks_of` has no entry for a subsystem the lowest viewer does not read: then show the one row `readable` as `blocked`.
 - `before-mc` is never computed again here: the page and the hold cannot disagree. It is read at the lowest class for every
   reader; when `readable` does not hold, every count is `n/a` and no item is named (ADR-0090 d9). The `readable` row is shown
   only when it is blocked.

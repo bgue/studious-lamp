@@ -16,6 +16,7 @@ from typing import Any, Final, NamedTuple
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
+from tl_core.modules import ModuleHookError
 from tl_mod_quality.api import OpenItems, open_category_a
 from tl_mod_quality.handlers.issue_shown import form_changed
 from tl_mod_quality.insp_rules import failed_questions
@@ -29,6 +30,7 @@ from tl_mod_completions import members as tagged
 from tl_mod_completions.names import SYSTEM_TABLE
 
 _LOWEST: Final = confidentiality.LOWEST
+MSG_UNREAD: Final = "what holds the certificate cannot be read"
 #: The member states whose ITRs are counted; ``no_route`` (a class without an ITR) is not.
 _COUNTED: Final = ("itrs", "due", "other_route", "ambiguous", "no_class")
 
@@ -70,7 +72,14 @@ def checks_of(conn: Connection, system_ids: Sequence[str]) -> dict[str, tuple[Ch
 
 def blockers(conn: Connection, system_ids: Sequence[str]) -> dict[str, set[str]]:
     """The signed steps of each subsystem's traveler while a check of it does not pass
-    (``TravelerSubject.blockers``)."""
+    (``TravelerSubject.blockers``).
+
+    ``ModuleHookError`` for a system the lowest viewer does not read: its traveler is dropped with
+    it, so its steps are unknown and "nothing holds" would be a guess. Only a person who reads the
+    traveler asks, so the error tells nobody else that it exists."""
+    with confidentiality.use_viewer(_LOWEST):
+        if len(_systems(conn, sorted(set(system_ids)))) != len(set(system_ids)):
+            raise ModuleHookError(MSG_UNREAD)
     return {system: keys for system, (_, keys) in _assess(conn, system_ids).items() if keys}
 
 

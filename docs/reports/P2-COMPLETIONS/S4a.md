@@ -1,10 +1,11 @@
 # P2-COMPLETIONS-S4a: certificate holds
 
 ## Deviations and gaps
-- `gate-pg` is not green: 1368 passed, 1 failed, `quality/tests/test_calibration_block.py::
-  test_the_earlier_failures_are_named_when_there_is_more_than_one[sqlite]`. This piece does not import or change what
-  it tests. Its trace was overwritten by the next gate. The test alone and its whole file then passed (86 of 86, both
-  adapters), and it passed in the SQLite gate. Cause not found.
+- After the hand-back the orchestrator wrote two changes. `blockers` raises `ModuleHookError` for a system the lowest viewer
+  does not read (open question 2): it had no entry, so the step passed. `quality/tests/test_calibration_block.py`, outside
+  the allowed paths, reads the site's day once in a test.
+- The one red test of `gate-pg` (1368 passed, 1 failed, in that file) ran over midnight in Toronto. Reproduced by moving the
+  clock a day: the old test fails, the new one passes. No product code was at fault.
 - `just gate-changed` was not run (orchestrator instruction); the full suite runs on GitHub.
 - `members(conn, system_id)` lost its `scope` argument: the scope is the system's own, as `members_of` takes it.
 - `checks_of` gives no entry for a `system`, nor for an id that is not read (hidden or absent).
@@ -13,7 +14,7 @@
 - The walkdown also holds when its template cannot be read ("a dropped sheet or template").
 - Existing tests changed because an unready subsystem is now held: a new subsystem's `mc` reads `not_ready`
   (`linked`), not `ready` (`test_create_system.py`); `test_sign_mc.py` signs a subsystem with a finished pump.
-- No edit outside the allowed paths. No baseline or permission snapshot written.
+- No other edit outside the allowed paths. No baseline or permission snapshot written.
 
 ## Built
 - `quality/api.py`: `open_category_a`, `OpenItem`, `OpenItems`.
@@ -23,14 +24,13 @@
 - New workspace dependency `tl-mod-quality` (`uv.lock`). Module READMEs of completions and quality.
 - Production code: 253 added lines, about 223 net, without blanks, comments and docstrings (imports counted). Stop 260.
 
-## Open questions (not decided)
-1. A dropped member traveler reads `due` only when its class has an ITR route. For a `no_route` member (a vessel with a
-   hand-made traveler) it reads `no_route`, which passes, where the visible traveler would read `other_route` and hold.
-2. A dropped turnover traveler of the subsystem gives no step keys, so `blockers` has no entry.
-Both need a broken ledger (a missing subject row): no declared confidentiality source covers these travelers. Closing
-them needs a second read of traveler ids outside the filter, which the spec does not allow.
+## Limits
+- A dropped member traveler on a class without an ITR route reads `no_route`, which passes; the visible one would read
+  `other_route`. A traveler hides only with its tag, and a hidden tag holds, so this needs a broken ledger.
+- A restricted subsystem can be signed by nobody, and a list that holds its traveler fails for the people who read it. No
+  class source covers systems today; one that does must bring its own answer (`test_a_restricted_subsystem_...`).
 
-## Gates (code at 2411f4835)
+## Gates (code at 2411f4835, before the two changes above; the later run is in APPROVALS)
 - `just check`: pass.
 - `just gate` completions, quality, route: 1067 passed. `just gate tests/tools`: 357 passed.
 - `just gate-pg` completions, quality: 1368 passed, 1 failed (above).
