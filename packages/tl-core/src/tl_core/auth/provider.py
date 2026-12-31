@@ -43,6 +43,9 @@ class PasswordIdentityProvider:
 #: (``agent_must_propose``) is a second layer on the routes that change records.
 AGENT_ACTIONS = frozenset(
     {
+        # P2-RT2A S7a (ADR-0070 decision 7): the traveler and assignment lists and details, read
+        # with the module view word at the lowest clearance; no command of either is an agent action
+        "assign.view",
         "auth.me",
         "auth.sign_out",
         "correspondence.read",
@@ -65,6 +68,7 @@ AGENT_ACTIONS = frozenset(
         "proposal.reject",
         "record.read",
         "reference.read",
+        "route.view",
         # P2-AGENTREAD (owner decision Q9, 2026-12-11): an agent reads a certified schedule like any
         # other schedule read; the route still asks for the `schedule.view` word on the project.
         "schedule.certified.read",

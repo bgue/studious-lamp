@@ -128,5 +128,6 @@ def spec() -> ModuleSpec:
         commands="tl_mod_route.module:ROUTE_COMMANDS",
         read_routers=("tl_mod_route.routes:router",),
         offline_drafts={},
+        tools=("tl_mod_route.tools:register_route_tools",),
         cli_groups=("tl_mod_route.cli:traveler_app",),
     )

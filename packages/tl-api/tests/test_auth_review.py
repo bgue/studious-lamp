@@ -354,6 +354,8 @@ AGENT_MAY = {
     "proposal.reject",
     "record.read",
     "reference.read",
+    "route.view",  # P2-RT2A S7a: traveler reads, with the route.view word
+    "assign.view",  # P2-RT2A S7a: assignment reads, with the assign.view word
     "schedule.certified.read",  # P2-AGENTREAD (Q9): read with the schedule.view word
     "setting.read",
     "standards.read",
@@ -370,8 +372,8 @@ AGENT_MAY_NOT = {
     "core.constraint.waive",  # P2-I5-S4b: a waived clear is a person's act (controller word)
     "awp.worker.run",  # P2-I5-S4b: the awp worker word is a controller word, never an agent's
     "requisitions.view",  # P2-I4A-T04c1: requisition and work order reads are closed to agents
-    "route.view",  # P2-RT1 T0a: reads closed to agents until RT-2a
-    "assign.view",  # P2-RT1 T0a: reads closed to agents until RT-2a
+    "route.reconfiguration.read",  # P2-RT2A S7a: preview and due list stay closed (ADR-0070 d7)
+    "assign.my_work.read",  # P2-RT2A S7a: my-work stays closed (ADR-0070 d7)
     "activity.read",  # P2-INS-S1: the activity read is closed to agents until allowed
     "insights.note_need",  # P2-INS-S2: telemetry write, closed to agents
     "admin.integration.action.define",

@@ -82,6 +82,7 @@ KIT = KitModule(
             ),
             slug="crews",
             view_word="assign.view",
+            agent_read=True,
             states=("Active", "Disbanded"),
             closed=("Disbanded",),
             columns=(

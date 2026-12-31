@@ -127,6 +127,7 @@ READING = (
     }  # P2-SCH2-T05: four certified-schedule reads
     | {"get_locations", "list_models", "get_model"}  # P2-MOD2 S5: locations and the Models reads
     | {"list_register", "get_register_record"}  # P2-KIT-S6: the registers agents may read
+    | {"list_travelers", "get_traveler", "list_assignments", "get_assignment"}  # P2-RT2A S7a
 )
 TOOLS = (
     READING

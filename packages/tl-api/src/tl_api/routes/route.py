@@ -3,11 +3,12 @@ through the S4 views of ``tl_mod_route.views``.
 
 Thin: one call into ``tl_mod_route.views`` per route, through the request's viewer
 (``current_viewer()``, which the API middleware sets; the views default to the lowest clearance).
-Every route first passes ``guard(VIEW_WORD)`` (authentication and the agent rules; agents hold no
-``route.view``), then the access word ``route.view`` the caller holds on the project, through
-``require_word``, before any lookup. A hidden, missing or other-project traveler answers the one
-404 text (the key is not echoed). No route writes. The
-two reconfiguration reads are ``tl_mod_route.reconfigure_reads`` (ADR-0070 d5).
+Every route first passes a guard (authentication and the agent rules), then the access word
+``route.view`` the caller holds on the project, through ``require_word``, before any lookup. An
+agent passes the guard of the list and the detail; the preview and the due list guard
+``RECONFIGURATION_ACTION``, which is closed to agents (ADR-0070 d7). A hidden, missing or
+other-project traveler answers the one 404 text (the key is not echoed). No route writes. The two
+reconfiguration reads are ``tl_mod_route.reconfigure_reads`` (ADR-0070 d5).
 """
 
 from __future__ import annotations
@@ -50,6 +51,8 @@ Ctx = Annotated[ApiContext, Depends(get_ctx)]
 VIEW_WORD: Final = "route.view"
 #: The module the role resolver is asked about for the word.
 ACCESS_MODULE: Final = "route"
+#: The guard action of the preview and the due list; they ask the same word ``VIEW_WORD``.
+RECONFIGURATION_ACTION: Final = "route.reconfiguration.read"
 #: One text for a missing and a hidden traveler: the key is not echoed.
 MSG_NOT_FOUND: Final = "no traveler"
 
@@ -65,6 +68,22 @@ def view_reader(
 ) -> str:
     """Authentication and the agent rules (``guard``), then the access word ``route.view`` the
     caller holds on the project, before any read. A refusal is the API's 403 ``forbidden``."""
+    _require_view(ctx, project, principal)
+    return actor
+
+
+def reconfiguration_reader(
+    project: str,
+    ctx: Ctx,
+    actor: Annotated[str, Depends(guard(RECONFIGURATION_ACTION))],
+    principal: Annotated[Principal, Depends(current_principal)],
+) -> str:
+    """``view_reader`` for the preview and the due list: the same word, an action no agent has."""
+    _require_view(ctx, project, principal)
+    return actor
+
+
+def _require_view(ctx: ApiContext, project: str, principal: Principal) -> None:
     with ctx.backend(True) as uow:
         require_word(
             uow.conn(),
@@ -74,10 +93,10 @@ def view_reader(
             word=normalise_word(VIEW_WORD),
             what=VIEW_WORD,
         )
-    return actor
 
 
 Reader = Annotated[str, Depends(view_reader)]
+ReconfigurationReader = Annotated[str, Depends(reconfiguration_reader)]
 
 #: What a ``datetime-local`` field posts: a date and a time with no offset.
 _WALL = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?")
@@ -138,7 +157,7 @@ def get_traveler(ctx: Ctx, actor: Reader, project: str, key: str) -> TravelerDet
 )
 def preview_reconfiguration(
     ctx: Ctx,
-    actor: Reader,
+    actor: ReconfigurationReader,
     project: str,
     key: str,
     target_version: Annotated[
@@ -158,7 +177,7 @@ def preview_reconfiguration(
 @router.get("/projects/{project}/reconfiguration-due", operation_id="list_reconfiguration_due")
 def list_reconfiguration_due(
     ctx: Ctx,
-    actor: Reader,
+    actor: ReconfigurationReader,
     project: str,
     after: Annotated[
         str | None, Query(max_length=200, description="The `next` of the page before.")

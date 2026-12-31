@@ -129,5 +129,6 @@ def spec() -> ModuleSpec:
         kit=KIT,
         actions={CREW: actions_hook(KIT, "Crew")},
         offline_drafts={},
+        tools=("tl_mod_assign.tools:register_assign_tools",),
         cli_groups=("tl_mod_assign.cli:assign_app",),
     )
