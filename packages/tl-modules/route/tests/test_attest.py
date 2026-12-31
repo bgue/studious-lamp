@@ -306,8 +306,14 @@ def test_the_detail_shows_no_code_for_a_held_step_or_a_failed_read(
 
 
 def test_the_command_line_prints_the_counts_and_sends_the_code(
-    signed: RtWorld, subject: Subject
+    tmp_path: Path, subject: Subject
 ) -> None:
+    """A ledger file on either run: on a server ledger the command line needs a sign-in."""
+    with _signed_world(lambda: tmp_path / "cli.db", tmp_path) as world:
+        _confirm_on_the_command_line(world)
+
+
+def _confirm_on_the_command_line(signed: RtWorld) -> None:
     traveler = _recorded(signed)
     key = str(signed.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=traveler))
     app = typer.Typer()
