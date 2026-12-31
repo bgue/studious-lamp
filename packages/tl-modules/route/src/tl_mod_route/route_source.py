@@ -78,6 +78,16 @@ def require_in_force(scope: str, package: str) -> None:
         raise RouteRuleError(MSG_ROUTE_NOT_IN_FORCE)
 
 
+def adopted_package(scope: str, name: str) -> str:
+    """``name@version`` of the package ``name`` as ``scope`` has it in force: the version the
+    project adopted, or the one of the schema directory. ``RouteRuleError``
+    (``MSG_ROUTE_NOT_IN_FORCE``) when there is none."""
+    for ref in get_provider().effective(scope).packages:
+        if ref.name == name:
+            return f"{name}@{ref.version}"
+    raise RouteRuleError(MSG_ROUTE_NOT_IN_FORCE)
+
+
 def pinned_route(
     package: str, route_id: str, version: int, steps: Sequence[Mapping[str, Any]]
 ) -> RouteDef:

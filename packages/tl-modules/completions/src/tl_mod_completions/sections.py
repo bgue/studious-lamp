@@ -74,12 +74,19 @@ def _tags(plan: Sequence[Planned]) -> KitSection:
             plain(p.member.number),
             plain(p.member.class_code or ""),
             _steps(p),
-            _STATUS.get(p.state) or ("complete" if holds.finished(p.traveler) else "in progress"),
+            status_of(p),
         )
         for p in plan[:MAX_TAGS]
     )
     note = TAGS_NOTE if len(plan) > MAX_TAGS else ""
     return KitSection("tags", "Tags", note, ("Tag", "Class", "ITR steps", "Status"), rows)
+
+
+def status_of(planned: Planned) -> str:
+    """The word for where a member tag's ITRs stand (the Tags table and ``tl report``)."""
+    return _STATUS.get(planned.state) or (
+        "complete" if holds.finished(planned.traveler) else "in progress"
+    )
 
 
 def _steps(planned: Planned) -> str:

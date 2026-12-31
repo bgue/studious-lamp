@@ -2,14 +2,15 @@
 
 The administrator ``mokafor`` publishes ``co.acme.routes@1.0.0`` through the schema registry. The
 author (``ipetrov``, the document controller) drafts, analyses and submits it, because approval
-refuses the author. No scope adopts the package. For the first two ``concrete`` scope items of P200
-in key order, ``lhartmann`` creates a traveler on the route ``concrete-pour`` version 1. On the
-first traveler, ``lhartmann`` offers the formwork, rebar and embeds steps to ``pnair`` for the two
-days from TODAY, and ``pnair`` accepts. The second traveler stays Open with no assignment. Nothing
-is recorded or confirmed here: the demo script does that. When P200 has fewer than two concrete
-scope items, the section first creates them through the scope-item command (decision D37). If no
-concrete item is found after that, the section says so in one line and builds nothing. Draws:
-none; every event falls on its day through ``world.on(day)``, never after TODAY.
+refuses the author. ``mokafor`` then adopts it for P200, before the first traveler. For the first
+two ``concrete`` scope items of P200 in key order, ``lhartmann`` creates a traveler on the route
+``concrete-pour`` version 1. On the first traveler, ``lhartmann`` offers the formwork, rebar and
+embeds steps to ``pnair`` for the two days from TODAY, and ``pnair`` accepts. The second traveler
+stays Open with no assignment. Nothing is recorded or confirmed here: the demo script does that.
+When P200 has fewer than two concrete scope items, the section first creates them through the
+scope-item command (decision D37). If no concrete item is found after that, the section says so in
+one line and builds nothing. Draws: none; every event falls on its day through ``world.on(day)``,
+never after TODAY.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from tl_mod_awp.commands import CreateScopeItem
 from tl_mod_awp.handlers.scope import handle_create_scope_item
 from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.handlers.create import handle_create_traveler
+from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
     ApproveSchemaPackage,
@@ -146,6 +148,22 @@ def _publish(world: World) -> None:
     )
 
 
+def _adopt(world: World) -> None:
+    """P200 adopts the published route package (ADR-0070 d6); its approver does it."""
+    name, version = PACKAGE.split("@")
+    _run(
+        world,
+        ADMIN,
+        PUBLISH_DAY,
+        handle_adopt_schema_package,
+        AdoptSchemaPackage,
+        scope=COMPANY,
+        project=PROJECT.removeprefix("project:"),
+        package=name,
+        version=version,
+    )
+
+
 def _concrete_items(world: World) -> list[dict[str, Any]]:
     return world.rows(_ITEMS_SQL, s=PROJECT, c=COMMODITY, v=False)
 
@@ -186,6 +204,7 @@ def build(world: World, rng: random.Random) -> None:
     provider.attach_registry(LedgerRegistrySource(factory, ttl=0))
     with use_provider(provider):
         _publish(world)
+        _adopt(world)
         travelers: list[str] = []
         for index, item in enumerate(items[:TRAVELERS]):
             made = _run(
