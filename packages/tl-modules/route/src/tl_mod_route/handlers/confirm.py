@@ -71,6 +71,7 @@ from tl_mod_route.names import (
     START_PHASE,
     STEP_CONFIRM_REFUSED,
     STEP_CONFIRMED,
+    SYSTEM,
     T_COMPLETE,
     T_START,
     TRAVELER,
@@ -145,12 +146,15 @@ def require_sign(conn: Connection, actor: str, traveler: TravelerRow, step: Step
 def steps_before(route: RouteDef, key: str) -> set[str]:
     """The keys of every step before ``key``, followed to the end (through steps a traveler left
     out): a step follows those it names in ``after`` and the gates earlier in the route, and a gate,
-    which cannot name ``after``, follows every earlier step (as publish rule R008 reads it)."""
+    which cannot name ``after``, follows every earlier step (as publish rule R008 reads it). So does
+    a signed step of a turnover traveler: its signatures stand and are withdrawn in route order."""
+    turnover = route.applies_to.record_type == SYSTEM
     follows: dict[str, set[str]] = {}
     earlier: list[str] = []
     gates: list[str] = []
     for step in route.steps:
-        follows[step.key] = {*step.after, *gates, *(earlier if step.gate else ())}
+        every = step.gate or (turnover and step.sign is not None)
+        follows[step.key] = {*step.after, *gates, *(earlier if every else ())}
         earlier.append(step.key)
         if step.gate:
             gates.append(step.key)

@@ -26,6 +26,7 @@ from test_holds import (  # pyright: ignore[reportPrivateUsage]
 )
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.modules import ModuleHookError
 from tl_core.services.commands import Command
 from tl_core.services.errors import ServiceError
 from tl_mod_assign.errors import MSG_SIGN_ON_TRAVELER, AssignStateError
@@ -34,8 +35,10 @@ from tl_mod_completions.sections import system_sections
 from tl_mod_route.errors import (
     MSG_ATTEST_CHANGED,
     MSG_ATTEST_NEEDED,
+    MSG_BEFORE,
     MSG_CANNOT_RECONFIGURE,
     MSG_REDONE,
+    MSG_SIGNED_AFTER,
     RouteStateError,
 )
 from tl_mod_route.handlers.common import load_traveler
@@ -164,6 +167,24 @@ def _voided(plant: Plant) -> None:
     )
 
 
+def walkdown_of(plant: Plant) -> str:
+    rows = plant.world.rows("SELECT id FROM cur_forms_submission WHERE subject_id = :s", s=plant.mc)
+    [row] = rows
+    return str(row["id"])
+
+
+def _returned_walkdown(plant: Plant) -> None:
+    Forms(plant.world.db).call(
+        "ada", "ReturnFormSubmission", submission_id=walkdown_of(plant), note="redo"
+    )
+
+
+def _voided_walkdown(plant: Plant) -> None:
+    Forms(plant.world.db).call(
+        "ada", "VoidFormSubmission", submission_id=walkdown_of(plant), reason="wrong"
+    )
+
+
 def _redone(plant: Plant) -> None:
     """A new attempt of an ITR step, as the route opens one (no command of a person does, on a
     finished traveler)."""
@@ -184,7 +205,19 @@ def _replaced(plant: Plant) -> None:
     plant.world.rename(plant.pump, "47-P-0009")
 
 
-@pytest.mark.parametrize("change", [_returned, _voided, _redone, _added, _removed, _replaced])
+@pytest.mark.parametrize(
+    "change",
+    [
+        _returned,
+        _voided,
+        _returned_walkdown,
+        _voided_walkdown,
+        _redone,
+        _added,
+        _removed,
+        _replaced,
+    ],
+)
 def test_a_change_of_what_was_covered_says_so(
     plant: Plant, change: Callable[[Plant], None]
 ) -> None:
@@ -211,14 +244,57 @@ def test_a_member_that_changes_state_alone_says_so(
         assert certificate(plant)["Records covered"] == CHANGED
 
 
-def test_the_sheet_status_alone_says_so(plant: Plant) -> None:
-    """An accepted sheet still stands, and is not the sheet as it was signed."""
+def test_accepting_a_sheet_is_no_change(plant: Plant) -> None:
+    """It stands as it was recorded: a routine accept must not hide a later real change."""
     sign(plant)
     before = now(plant)
     Forms(plant.world.db).call(
         "ada", "AcceptFormSubmission", submission_id=sheet_of(plant), note="Fine"
     )
-    assert now(plant)["hash"] != before["hash"]
+    assert now(plant)["hash"] == before["hash"]
+    _returned_walkdown(plant)
+    assert certificate(plant)["Records covered"] == CHANGED
+
+
+def _hide(monkeypatch: pytest.MonkeyPatch, sheet: str) -> None:
+    real = cf.hidden_among
+
+    def hidden(conn: Any, ids: Any, viewer: Any = None) -> set[str]:
+        return real(conn, ids, viewer) | ({sheet} & set(ids))
+
+    monkeypatch.setattr(cf, "hidden_among", hidden)
+
+
+def test_a_hidden_walkdown_shows_no_count_and_signs_nothing(
+    plant: Plant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sign(plant)
+    with monkeypatch.context() as patch:
+        _hide(patch, walkdown_of(plant))
+        shown = certificate(plant)
+        assert [shown[r] for r in ROWS] == ["n/a"] * 4
+        with pytest.raises(ModuleHookError):
+            now(plant)
+    assert certificate(plant)["Records covered"] == SAME
+
+
+def test_the_sheet_of_a_waived_step_is_not_asked(
+    plant: Plant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing tells that it was restricted, or returned, after the signature."""
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    traveler = plant.world.traveler_of(tag)
+    sheets: list[str] = []
+    for key in plant.world.itr_keys(traveler):
+        sheets.append(plant.world.itr_step(traveler, key, confirm=False))
+        plant.world.call(
+            "con", "WaiveStep", traveler_id=traveler, step_key=key, attempt=1, reason="n/a"
+        )
+    sign(plant)
+    Forms(plant.world.db).call("ada", "ReturnFormSubmission", submission_id=sheets[0], note="x")
+    _hide(monkeypatch, sheets[1])
+    assert certificate(plant)["Records covered"] == SAME
 
 
 def test_two_states_with_different_counts_have_different_codes(plant: Plant) -> None:
@@ -377,8 +453,8 @@ def test_a_system_traveler_is_not_reconfigured(plant: Plant) -> None:
 @pytest.fixture
 def chain(bare: CompletionsWorld, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Plant:
     """A turnover route ``mc`` (signed), ``client``, ``rfc`` (signed). ``rfc`` takes the walkdown
-    too: a signed step recorded without a sheet would hold the certificate. It is a gate: only a
-    step that names what it follows, or a gate, comes after the steps before it."""
+    too: a signed step recorded without a sheet would hold the certificate. It names nothing it
+    follows and is no gate: a signed step of a turnover traveler follows every step before it."""
     signed = "        sign: completions.cert.sign\n"
     content = completions_world.PACKAGE_FILE.read_text(encoding="utf-8")
     assert content.count(signed) == 1
@@ -386,7 +462,6 @@ def chain(bare: CompletionsWorld, monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
         "      - key: client\n        name: Client look\n        instruction: 'Look.'\n"
         f"      - key: rfc\n        name: {RFC}\n        instruction: 'Sign it.'\n"
         "        evidence: {form: mc-walkdown, version: 1}\n"
-        "        gate: true\n"
     )
     file = tmp_path / "chain.yaml"
     file.write_text(content.replace(signed, signed + more + signed), encoding="utf-8")
@@ -422,6 +497,41 @@ def test_work_recorded_before_a_withdrawal_signs_nothing_after_it(chain: Plant) 
     chain.confirm(attempt=2)
     words = MSG_REDONE.format(step=f"{MC} (mc)")
     unchanged(chain, RouteStateError, words, lambda: _confirm(chain, "rfc"))
+    unchanged(chain, RouteStateError, words, lambda: _waive_rfc(chain))
+
+
+def _waive_rfc(plant: Plant) -> None:
+    plant.world.call(
+        "con",
+        "WaiveStep",
+        traveler_id=plant.mc,
+        step_key="rfc",
+        attempt=1,
+        reason="not needed",
+        attest_hash=plant.world.code(plant.mc, "rfc"),
+    )
+
+
+def test_the_second_signature_waits_for_every_step_before_it(chain: Plant) -> None:
+    _record_rfc(chain)
+    for act in (lambda: _confirm(chain, "rfc"), lambda: _waive_rfc(chain)):
+        both = MSG_BEFORE.format(steps=f"{MC} (mc), Client look (client)")
+        unchanged(chain, RouteStateError, both, act)
+
+
+def test_a_signature_is_reopened_by_a_withdrawal_only(chain: Plant) -> None:
+    """``AddStep`` asks no reason: it opens neither a signed step nor one a signature rests on."""
+
+    def add(key: str) -> None:
+        chain.world.call("con", "AddStep", traveler_id=chain.mc, step_key=key, cause_ref=chain.sub)
+
+    sign(chain)
+    unchanged(chain, RouteStateError, MSG_SIGNED_AFTER, lambda: add("mc"))
+    chain.world.step("rob", chain.mc, "client")
+    _confirm(chain, "client")
+    add("client")  # nothing signed comes after it yet
+    chain.world.call("con", "WithdrawCertificate", system=chain.sub, reason="wrong boundary")
+    assert chain.world.step_state(chain.mc, "mc") != "confirmed"
 
 
 def test_each_standing_signature_keeps_its_own_record(chain: Plant) -> None:

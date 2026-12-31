@@ -5,8 +5,9 @@
 whoever acts, and a record that filter drops holds the signature. So the answer never depends on
 what the signer may see, and it names step keys only.
 
-A signature keeps what it covered (``attest.py``). The steps are confirmed and waived in order, so
-work recorded before a withdrawal signs nothing after it (ADR-0090 d5)."""
+A signature keeps what it covered (``attest.py``). The steps are confirmed and waived in order, and
+a signed step comes after every step before it in the route, so work recorded before a withdrawal
+signs nothing after it, by a confirm or a waiver (ADR-0090 d5)."""
 
 from __future__ import annotations
 

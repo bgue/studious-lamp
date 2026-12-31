@@ -1,6 +1,6 @@
 # P2-COMPLETIONS-S11 — redo ITRs (Q38) and the hold on an ended check sheet (Q41)
 
-Status: built, in security review; Q45 and Q46 answered by the owner | kind: piece | tier: builder | review: full (security)
+Status: merged (2026-12-31); Q45 and Q46 answered by the owner | kind: piece | tier: builder | review: full (security)
 Branch: `p2/register-comp-s11` | Stop: 200 production lines. No approval is recorded.
 
 ## Goal

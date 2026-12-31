@@ -81,6 +81,7 @@ MSG_SHEET_ENDED: Final = (
     "refuse the step and record it again"
 )
 MSG_ATTEMPT_OPEN: Final = "that step still has an open attempt"
+MSG_SIGNED_AFTER: Final = "a signature stands on this step; withdraw it first"
 MSG_LINKED: Final = "this step waits for a linked record to be closed"
 MSG_ATTEST_NEEDED: Final = "this signature is sent with its sign code; look at the step again"
 MSG_ATTEST_CHANGED: Final = "what this signature covers changed; look again"

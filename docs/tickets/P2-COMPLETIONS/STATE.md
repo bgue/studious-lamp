@@ -7,9 +7,9 @@ T1-T4 t mrg - - slice 1
 T5 t mrg f a1859437a report; ready
 T6 t mrg l bdd6f1057 own check sheets runbook; ready
 S10 p mrg f caa33fa76 withdraw; G8 pending
-S11 p gr f fed025dd0 redo and sheet hold; in security review
+S11 p mrg f 9dda47ae0 redo and sheet hold; G9 pending
 S8 p mrg f 15a607a9a confirm hook; G6 pending
-S9 p gr f 98c9a265d frozen record; in security review
+S9 p gr f 0399f6573 frozen record; review fixes
 T7 t todo f - demo 9-13; after S9 S10 S11
 T8 t todo l - docs 1b; after S9 S10 S11
 ## DEC
@@ -30,8 +30,8 @@ W4 wave review: 4 MD fixed (S6, S7), 4 LO answered (`W4-security-review.md`).
 Q47-Q49 can wait (`OWNER-QUESTIONS.md`)
 ## NEXT
 1. Dispatch T5 and T6 (ready, no shared file).
-2. S11: review, hosted run, merge.
-3. S9.
+2. S9: fixes of the security review, hosted run, merge.
+3. T7 and T8 after it.
 4. T7 (paste signatures first), T8; security review of S8 to S11; full gate; increment report.
 5. Owner gates G1, G2, G3, G5 (slice 1) and G6 to G10 (1b) pending.
 ## REFS
