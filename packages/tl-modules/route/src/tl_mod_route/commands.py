@@ -26,6 +26,7 @@ MAX_INPUTS = 20
 MAX_INPUT_TEXT = 200
 MAX_SEEN = 50
 MAX_EVIDENCE_IDS = 10
+ATTEST_PATTERN = r"^[0-9a-f]{64}$"
 QUANTITY_PATTERN = r"^[0-9]{1,12}(\.[0-9]{1,3})?$"
 _INPUT_KEY = re.compile(r"^[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_]{0,63}){0,3}$")
 
@@ -125,9 +126,11 @@ class _OnAttempt(_OnStep):
 
 
 class ConfirmStep(_OnAttempt):
-    """Confirm a recorded step. ``seen_fact_event_ids`` are the fact events the confirmer saw."""
+    """Confirm a recorded step. ``seen_fact_event_ids`` are the fact events the confirmer saw.
+    ``attest_hash`` is the sign code the signer was shown, for a step that has one."""
 
     seen_fact_event_ids: list[str] = Field(min_length=1, max_length=MAX_SEEN)
+    attest_hash: str | None = Field(default=None, pattern=ATTEST_PATTERN)
 
     @field_validator("seen_fact_event_ids")
     @classmethod
@@ -172,9 +175,10 @@ class LiftHold(_OnStep):
 
 class WaiveStep(_OnAttempt):
     """Waive the open attempt of a step: it needs no work and earns no credit. Not on a strict
-    route."""
+    route. ``attest_hash`` is the sign code the signer was shown, for a step that has one."""
 
     reason: str = Field(min_length=1, max_length=MAX_REASON)
+    attest_hash: str | None = Field(default=None, pattern=ATTEST_PATTERN)
 
     @field_validator("reason")
     @classmethod

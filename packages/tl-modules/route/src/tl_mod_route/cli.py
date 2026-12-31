@@ -13,7 +13,7 @@ rule. No output carries an id or a hash, but for the fact event ids `confirm` pr
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Annotated, Any, NoReturn
 
 import typer
@@ -202,6 +202,11 @@ def _run[C: Command](
             return handler(uow, command).version
 
 
+def _covers(counts: Mapping[str, int]) -> str:
+    """What the signature covers, as counts."""
+    return "covers  " + ", ".join(f"{cell(name, 64)} {n}" for name, n in sorted(counts.items()))
+
+
 @traveler_app.command("confirm")
 def traveler_confirm(
     ctx: typer.Context,
@@ -233,6 +238,7 @@ def traveler_confirm(
         *([f"inspection  {cell(step.inspection_key)}"] if step.inspection_key else []),
         *([f"assignment  {cell(step.assignment_key)}"] if step.assignment_key else []),
         f"facts  {' '.join(seen)}",
+        *([] if step.attest is None else [_covers(step.attest.counts)]),
     ]
     typer.echo("\n".join(lines))
     if not yes:
@@ -240,6 +246,7 @@ def traveler_confirm(
     version = _run(
         db, handle_confirm_step, ConfirmStep, actor=who, scope=scope, traveler_id=found.row.id,
         step_key=step_key, attempt=step.attempt, seen_fact_event_ids=seen,
+        attest_hash=None if step.attest is None else step.attest.hash,
     )  # fmt: skip
     typer.echo(f"confirmed {found.row.key} {step_key}  version {version}")
 

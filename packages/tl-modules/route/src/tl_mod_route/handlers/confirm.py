@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core.auth.access_words import load_access_words, table_word
@@ -42,6 +43,7 @@ from tl_mod_route.errors import (
     RouteRuleError,
     RouteStateError,
 )
+from tl_mod_route.handlers.attest import require_attest
 from tl_mod_route.handlers.common import (
     Fact,
     append,
@@ -262,6 +264,7 @@ def confirmed_event(
     seen: Sequence[str],
     actor: str,
     assignment_id: str | None,
+    attest: dict[str, Any] | None = None,
 ) -> NewEvent:
     return NewEvent(
         event_type=STEP_CONFIRMED,
@@ -273,6 +276,7 @@ def confirmed_event(
                 "seen_fact_event_ids": list(seen),
                 "confirmed_by": actor,
                 "assignment_id": assignment_id,
+                **({} if attest is None else {"attest": attest}),
             }
         ),
     )
@@ -392,6 +396,9 @@ def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:
     if traveler.subject_type == ISSUE:  # no assignment of one, so this is its only confirm
         facts = facts_of(uow.conn(), traveler.id)
         require_sheet_stands(uow.conn(), attempt_facts(facts, cmd.step_key, cmd.attempt))
+    step = step_def(route, cmd.step_key)
+    assert step is not None  # an included step of the pinned route
+    attest = require_attest(uow.conn(), traveler, step, cmd.attest_hash)
     written = append(
         uow,
         cmd,
@@ -399,7 +406,13 @@ def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:
         TRAVELER,
         [
             confirmed_event(
-                traveler.id, cmd.step_key, cmd.attempt, cmd.seen_fact_event_ids, cmd.actor, None
+                traveler.id,
+                cmd.step_key,
+                cmd.attempt,
+                cmd.seen_fact_event_ids,
+                cmd.actor,
+                None,
+                attest,
             )
         ],
     )

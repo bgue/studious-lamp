@@ -168,6 +168,11 @@ classes:
         required: true
       assignment_id:
         description: "The assignment the confirmation came through, or null."
+      attest:
+        range: Any
+        description: "Object {hash, counts}: the sign code and counts of what the signature covers; left out when none."
+        annotations:
+          tl:json: true
       at:
         range: datetime
         description: "When it happened in the field; absent means the recorded time."
@@ -308,6 +313,11 @@ classes:
       waived_by:
         description: "The account id of who waived it."
         required: true
+      attest:
+        range: Any
+        description: "Object {hash, counts}: the sign code and counts of what the signature covers; left out when none."
+        annotations:
+          tl:json: true
       at:
         range: datetime
         description: "When it happened in the field; absent means the recorded time."

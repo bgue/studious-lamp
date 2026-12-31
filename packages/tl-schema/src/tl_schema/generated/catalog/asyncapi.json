@@ -94726,6 +94726,9 @@
                       "description": "The attempt.",
                       "type": "integer"
                     },
+                    "attest": {
+                      "description": "Object {hash, counts}: the sign code and counts of what the signature covers; left out when none."
+                    },
                     "confirmed_by": {
                       "description": "The account id of who confirmed.",
                       "type": "string"
@@ -95883,6 +95886,9 @@
                     "attempt": {
                       "description": "The attempt.",
                       "type": "integer"
+                    },
+                    "attest": {
+                      "description": "Object {hash, counts}: the sign code and counts of what the signature covers; left out when none."
                     },
                     "feed_policy": {
                       "const": "none",
