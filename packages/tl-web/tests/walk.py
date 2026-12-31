@@ -488,6 +488,12 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "line 'On site' (no record text); the readers, the hidden-equals-missing answer and the "
         "closed agent answer are walked in test_web_assignment_acts.py"
     ),
+    ("POST", "/web/p/{project}/assignments/{key}/cancel"): (
+        "a write of an assignment by key: the answer is the refusal of the command, the fixed "
+        "check text or the status line 'Cancelled' (no record text; the reason is never echoed); "
+        "the readers, the hidden-equals-missing answer and the closed agent answer are walked in "
+        "test_web_assignment_acts.py"
+    ),
     ("POST", "/web/p/{project}/assignments/{key}/missed"): (
         "a write of an assignment by key: the answer is the refusal of the command, the fixed "
         "check text or the status line 'Marked missed' (no record text; the reason is never "

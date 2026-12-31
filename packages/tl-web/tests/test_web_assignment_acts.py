@@ -28,6 +28,7 @@ from tl_mod_assign.errors import (
     MSG_LINES_NOT_RECORDED,
     MSG_NOT_ASSIGNEE,
     MSG_NOT_DECIDER,
+    MSG_NOT_OFFERER,
     MSG_NOT_PAST,
     MSG_STATE,
     MSG_STEP_ON_ASSIGNMENT,
@@ -959,3 +960,62 @@ def test_on_the_way_on_site_and_missed_are_refused_and_hidden_is_missing(
         assert secret_key not in hidden.body
     assert count(world, "Assignment.OnTheWay") == before
     assert count(world, "Assignment.Missed") == 0
+
+
+# --- cancel (P2-RT2A T9) --------------------------------------------------------------------------
+
+
+def test_the_offerer_cancels_with_a_reason_and_without_one_nothing_is_written(
+    web: Web, world: WalkWorld
+) -> None:
+    key = world.key(world.open_assignment)
+    page = f"/web/p/{PROJECT}/assignments/{key}"
+    assert f'action="{page}/cancel"' in web.get("uma", page).text
+    assert f'action="{page}/cancel"' not in web.get("rob", page).text  # the assignee declines
+    before = count(world, "Assignment.Cancelled")
+    refused = web.post("uma", f"{page}/cancel", {"reason": ""})
+    assert refused.status_code == 422 and BAD in refused.text
+    refused = web.post("rob", f"{page}/cancel", {"reason": "no"})
+    assert f"! {MSG_NOT_OFFERER}" in refused.text
+    assert count(world, "Assignment.Cancelled") == before
+
+    sent = web.post("uma", f"{page}/cancel", {"reason": "rained off"})
+    assert sent.status_code == 200 and sent.text.strip().endswith("Cancelled</div>")
+    assert count(world, "Assignment.Cancelled") == before + 1
+    assert history(web, world, "uma", world.open_assignment)["Cancel reason"] == "rained off"
+    assert f'action="{page}/cancel"' not in web.get("uma", page).text
+
+
+def test_cancel_is_shown_beside_confirm_on_done_work_and_not_on_site(
+    web: Web, world: WalkWorld
+) -> None:
+    made = world.call(
+        "uma",
+        "OfferAssignment",
+        assignee_id="user:rob",
+        window_start="2026-12-02",
+        window_end="2026-12-03",
+        lines=[{"kind": "work", "text": "Sweep"}],
+    )
+    work = str(made.stream_id)
+    page = f"/web/p/{PROJECT}/assignments/{world.key(work)}"
+    for command in ("AcceptAssignment", "MarkOnSite"):
+        world.call("rob", command, assignment_id=work)
+    assert f"{page}/cancel" not in web.get("uma", page).text
+    world.call("rob", "MarkAssignmentDone", assignment_id=work)
+    shown = web.get("uma", page).text
+    assert f"{page}/confirm" in shown and f"{page}/cancel" in shown
+
+
+def test_cancel_is_closed_to_the_agent_without_csrf_and_hidden_is_missing(
+    web: Web, world: WalkWorld
+) -> None:
+    base, why = f"/web/p/{PROJECT}/assignments", {"reason": "no"}
+    path = f"{base}/{world.key(world.open_assignment)}/cancel"
+    assert web.post("bot", path, why).status_code == 401
+    assert web.post("uma", path, why, token=None).status_code == 403
+    hidden, missing = (
+        answer_of_response(web.post("rob", f"{base}/{key}/cancel", why))
+        for key in (world.key(world.secret_assignment), MISSING_KEY)
+    )
+    assert_hidden_equals_missing(hidden, missing)
