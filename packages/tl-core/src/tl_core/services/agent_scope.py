@@ -48,7 +48,7 @@ _TYPES_SQL = text("SELECT type FROM cur_core_record WHERE id IN :ids").bindparam
 )
 
 
-def _closed_record_types() -> frozenset[str]:
+def closed_record_types() -> frozenset[str]:
     """The record types of the modules closed to agents: every command of the module is
     ``excluded:reserved`` and it gives an agent none to propose."""
     commands = module_commands()
@@ -78,7 +78,7 @@ def names_a_closed_record(conn: Connection, agent: str, command_type: str, paylo
     readable = sorted(carried - hidden)
     if not readable:
         return False
-    closed = _closed_record_types()
+    closed = closed_record_types()
     return any(str(row[0]) in closed for row in conn.execute(_TYPES_SQL, {"ids": readable}))
 
 

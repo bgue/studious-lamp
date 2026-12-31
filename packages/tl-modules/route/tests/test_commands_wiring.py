@@ -68,10 +68,16 @@ def test_the_word_of_each_confirming_command_is_a_controller_word() -> None:
     assert table_word("route.step.hold") == "user"
 
 
-def test_nothing_is_proposable() -> None:
+#: P2-RT2A S7b: what an agent may propose; a person with the command's word accepts.
+PROPOSED = {"CreateTraveler", "RecordStep", "SetTravelerLocation"}
+
+
+def test_three_commands_are_proposable_and_open_to_a_user() -> None:
     spec = next(m for m in load_modules() if m.name == "route")
-    assert tuple(spec.proposable) == ()
-    assert not {p.model.__name__ for p in module_proposables().values()} & set(WORDS)
+    assert {(p.model.__name__, p.access) for p in spec.proposable} == {
+        (n, "user") for n in PROPOSED
+    }
+    assert {p.model.__name__ for p in module_proposables().values()} & set(WORDS) == PROPOSED
 
 
 def test_the_signing_commands_carry_an_exclusion_mark_and_every_command_is_listed() -> None:
@@ -80,8 +86,10 @@ def test_the_signing_commands_carry_an_exclusion_mark_and_every_command_is_liste
         assert rows[name].meta["delegation"].startswith("excluded:")
     for name, row in rows.items():
         assert row.meta["delegation"].startswith("excluded:"), name
-        assert name in EXCLUSIONS["commands"], name
-        assert EXCLUSIONS["commands"][name].strip()
+        if name in PROPOSED:
+            assert name not in EXCLUSIONS["commands"], name
+            continue
+        assert EXCLUSIONS["commands"][name].strip(), name
 
 
 def test_a_traveler_allows_no_generic_command() -> None:

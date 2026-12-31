@@ -18,7 +18,7 @@ def test_spec_loads_with_one_record_type_and_one_projector() -> None:
     assert [type(p) for p in projectors()] == [TravelerProjector]
 
 
-def test_eleven_commands_no_proposal_no_draft() -> None:
+def test_eleven_commands_three_proposals_no_draft() -> None:
     built = spec()
     assert [c.model.__name__ for c in ROUTE_COMMANDS] == [
         "CreateTraveler",
@@ -34,7 +34,11 @@ def test_eleven_commands_no_proposal_no_draft() -> None:
         "SetTravelerLocation",
     ]
     assert built.commands == "tl_mod_route.module:ROUTE_COMMANDS"
-    assert tuple(built.proposable) == ()
+    assert [p.tool for p in built.proposable] == [
+        "propose_traveler",
+        "propose_step_record",
+        "propose_traveler_location",
+    ]
     assert dict(built.offline_drafts) == {}
     assert dict(built.generic_commands) == {}
     assert not built.company_roles

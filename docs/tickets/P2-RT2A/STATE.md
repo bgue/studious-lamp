@@ -20,14 +20,15 @@ T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
 S6b p mrg f 2160ccadf preview, due list, location
 S7a p mrg f 3d213dd7f agent reads; G3 pending
-S7b p disp f 9b7fde805 four propose tools; in security review
+S7b p mrg f 9b7fde805 four propose tools; G3 pending
+S7c p mrg f 0b5fdb702 review fixes; re-check pass
 W6a t mrg f 094af114c web preview, apply
 W6c t mrg f 1c37bbdbd web due list
 W6b t mrg f d91cc4e9b web location, links
 W6d t mrg f fe31cff1f tl traveler four verbs
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
-T10a t todo f - demo clauses 8, 9; after S7b
-T10b t todo l - runbook, READMEs; after S7b
+T10a t disp f - demo clauses 8, 9
+T10b t disp l - runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
 S8b p todo f - adoption flip; parked at G6
@@ -66,6 +67,9 @@ S5 F1 HI fixed (S5.md; hidden source id in Offered); core SCANNED_STREAM_TYPES e
 S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
 Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
+
+S7c re-check: pass; F11 LO fixed; F12 tell the owner under G3: a forms template whose `accepts_as` names one of the four may run it for a controller
+S7b review: 0 HI, F1 to F5 MD, F6 to F10 LO; fixes in S7c; new agent links to travelers, assignments, crews accepted with a test (tell the owner, G3)
 
 ## OPEN
 Q13 cancel a done assignment; needs owner raised r2 (default built)

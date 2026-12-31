@@ -105,12 +105,14 @@ class _OnStep(_Strict):
 
 class RecordStep(_OnStep):
     """Record that a step was done: a fact, stamped with the actor and the server time. A second
-    fact for the same attempt corroborates the first. ``done_at`` defaults to now."""
+    fact for the same attempt corroborates the first. ``done_at`` defaults to now. ``attempt`` is
+    the attempt the caller saw: the step on another one refuses the command."""
 
     done_at: datetime | None = None
     quantity: str | None = Field(default=None, pattern=QUANTITY_PATTERN)
     evidence: StepEvidence | None = None
     assignment_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
+    attempt: int | None = Field(default=None, ge=1)
 
     @field_validator("done_at")
     @classmethod

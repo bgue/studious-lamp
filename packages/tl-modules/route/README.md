@@ -4,13 +4,18 @@ Purpose: travelers (ADR-0040, P2-RT1; brief §14 work packaging). One record typ
 carried through the steps of a pinned route; a step is recorded as a fact and confirmed by a person who did not do it, and the confirm
 moves the IWP's earned percent. Online only, a person assignee only.
 
-## Commands (hook `commands` = `tl_mod_route.module:ROUTE_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
+## Commands (hook `commands` = `tl_mod_route.module:ROUTE_COMMANDS`; all `delegation: excluded:reserved`; three proposable)
 | Command | Word | Purpose |
 |---|---|---|
 | `CreateTraveler` | `route.traveler.create` | pin a route, plan and link the gate inspections in one unit |
 | `RecordStep` | `route.step.record` | record a step as a fact (quantity, evidence by form code and photo) |
 | `HoldStep` | `route.step.hold` | hold a step |
 | `ConfirmStep`, `RefuseStep`, `LiftHold` | `route.step.confirm` | sign off, refuse, lift a hold; never the doer or the assignee |
+
+An agent may **propose** `CreateTraveler`, `RecordStep` and `SetTravelerLocation` (MCP `propose_traveler`, `propose_step_record`,
+`propose_traveler_location`); a person with the command's word accepts and is the one who did it. Nothing else of this module.
+A proposed record keeps the time and the attempt the agent saw; `Step.Recorded.proposal` names the proposal and its proposer,
+who then counts as a doer. Arguments name records by key; a value shaped like a record id is refused.
 `assign.confirm` also confirms a step, and only when the actor holds both words (see `tl_mod_assign`).
 Step guards (P2-RT2A S1, `tl_mod_assign.step_guard`): a step on an open assignment line is confirmed only through the assignment, and a person barred from its work is refused.
 Crews (P2-RT2A): an assignment may name a crew; the foreman accepts, a member records and reports done, and the crew of a work day is barred from signing it.

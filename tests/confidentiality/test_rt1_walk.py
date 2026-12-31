@@ -638,11 +638,14 @@ def test_the_doers_and_the_assignee_may_not_confirm_whichever_words_they_hold(
 # --- the agent walk ------------------------------------------------------------------------------
 
 
-def test_an_agent_reads_at_the_lowest_class_and_no_route_or_assign_command_is_open_to_it() -> None:
+def test_an_agent_reads_at_the_lowest_class_and_no_route_or_assign_command_runs_for_it() -> None:
     agent = READERS["agent"]
     assert (agent.level, agent.account, agent.system) == (0, "", False)
     proposed = {item.model.__name__ for item in module_proposables().values()}
-    assert not proposed & set(NAMED)
+    # P2-RT2A S7b: four are proposable, and a person accepts each (tests/services/
+    # test_never_delegable.py holds the closed list)
+    offered = {"CreateTraveler", "RecordStep", "SetTravelerLocation", "OfferAssignment"}
+    assert proposed & set(NAMED) == offered
     marks = tomllib.loads((TOOLS / "delegation_marks.toml").read_text())
     assert not set(marks.get("eligible", {})) & set(NAMED)
     from tl_mod_assign.module import ASSIGN_COMMANDS
