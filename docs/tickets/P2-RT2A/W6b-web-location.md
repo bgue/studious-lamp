@@ -1,6 +1,6 @@
 # W6b web: set where a traveler is; links to reconfigure
 
-kind: ticket | tier: haiku | review: full | Status: draft (after S6b, W6a, W6c) | Branch `p2/register-rt2a-w6b`
+kind: ticket | tier: haiku | review: full | Status: ready (base: W6c, W6d, S6b, T8a and the slice-2 fixes) | Branch `p2/register-rt2a-w6b`
 Size about 60 lines plus 90 of tests
 
 ## Goal

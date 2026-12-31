@@ -24,8 +24,10 @@ from sqlalchemy import Connection, bindparam, text
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.sql.elements import TextClause
 from tl_core import confidentiality
+from tl_core.auth.module_roles import holder_for_actor
 from tl_core.constraints.guard import OPEN_STATES, SEVERITY_BLOCKING
 from tl_core.routes import RouteDef
+from tl_core.subject_chain import is_issue_traveler
 
 from tl_mod_route import readiness
 from tl_mod_route.names import (
@@ -333,6 +335,8 @@ def traveler_list(
     of an issue is in neither: the issue register shows it (ADR-0051; its detail still reads)."""
     if state is not None and state not in STATES:
         raise ValueError(MSG_STATE)
+    if subject_key is not None and "\0" in subject_key:  # no key holds one; Postgres refuses it
+        return TravelerPage(rows=[], total=0)
     params: dict[str, Any] = {
         "open": OPEN,
         "scope": scope,
@@ -372,6 +376,8 @@ def traveler_detail(
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> TravelerDetail | None:
     """One traveler with its steps; ``None`` when it is absent, in another project or hidden."""
+    if "\0" in key:  # no key holds one; Postgres refuses it
+        return None
     visible, extra = confidentiality.not_hidden_each("r.id", viewer)
     statement = text(
         f"SELECT {_COLUMNS} {_FROM} WHERE r.scope = :scope AND r.key = :key AND r.voided = :no "
@@ -393,6 +399,25 @@ def traveler_detail(
         route_hash=pinned.route_hash,
         version=int(raw["version"]),
     )
+
+
+def traveler_detail_for(
+    conn: Connection,
+    scope: str,
+    key: str,
+    actor: str,
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> TravelerDetail | None:
+    """``traveler_detail`` as ``actor`` is answered. For an agent the traveler of an issue is
+    missing too: issues are closed to agents (ADR-0051), and it carries the key and title of one."""
+    found = traveler_detail(conn, scope, key, viewer=viewer)
+    if found is None:
+        return None
+    # the kind is the account's: a dev token may name an agent after a person's account
+    if not actor.startswith("agent:") and holder_for_actor(conn, actor).kind != "agent":
+        return found
+    return None if is_issue_traveler(conn, found.row.id) else found
 
 
 def next_ready_step(

@@ -11,7 +11,7 @@ records:
     plural: crews
     slug: crews
     view_word: assign.view
-    agent_read: false  # S7 turns it on
+    agent_read: true  # P2-RT2A S7a (ADR-0070 d1: a crew is open to every reader)
     export: none
     hidden: {open: "a crew names no subject and is at the lowest class (ADR-0070 d1)"}
     closed: [Disbanded]

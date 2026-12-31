@@ -1575,6 +1575,11 @@
    "module": null,
    "word": "user"
   },
+  "SetTravelerLocation": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.record"
+  },
   "SignIssueStep": {
    "delegation": "excluded:reserved",
    "module": "quality",

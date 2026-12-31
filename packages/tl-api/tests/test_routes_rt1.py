@@ -3,8 +3,9 @@
 The world is ``tl_mod_assign.walk_world.WalkWorld`` (the S4 harness): an open scope item and a
 restricted one, a traveler and an assignment on each. The routes are called over HTTP as the
 people of the walk (``user`` rob, ``controller`` dora, ``admin`` ada) and as the agent token
-``bot``, which no route admits. A hidden record answers as one that never existed; no response a
-reader outside ``MAY_READ_SECRET`` is given holds a word of the restricted line. SQLite only.
+``bot``, which every route but ``my-work`` admits (P2-RT2A S7a). A
+hidden record answers as one that never existed; no response a reader outside ``MAY_READ_SECRET``
+is given holds a word of the restricted line. SQLite only.
 """
 
 from __future__ import annotations
@@ -259,10 +260,12 @@ def test_no_token_is_a_401(web: Web, url: str) -> None:
 
 
 @pytest.mark.parametrize("url", FIVE)
-def test_an_agent_token_is_a_403_on_all_five_routes(world: WalkWorld, web: Web, url: str) -> None:
+def test_an_agent_token_reads_the_lists_and_details_and_not_my_work(
+    world: WalkWorld, web: Web, url: str
+) -> None:
     key = world.key(world.open_traveler)
     filled = url.format(traveler=key, assignment=world.key(world.open_assignment))
-    assert web.get("agent", filled).status == 403
+    assert web.get("agent", filled).status == (403 if MY_WORK in url else 200)
 
 
 @pytest.mark.parametrize("reader", ["user", "controller", "admin"])

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema
 from tl_mod_assign.testing import RtWorld, provider
+
+# the tests of the two reconfigure reads use the helpers of test_reconfigure
+sys.path.insert(0, str(Path(__file__).parent))
 
 
 @pytest.fixture

@@ -42,6 +42,7 @@ STEP_WAIVED: Final = "Step.Waived"
 STEP_ADDED: Final = "Step.Added"
 TRAVELER_VOIDED: Final = "Traveler.Voided"
 TRAVELER_RECONFIGURED: Final = "Traveler.Reconfigured"
+TRAVELER_LOCATION_SET: Final = "Traveler.LocationSet"
 TRAVELER_EVENTS: Final = frozenset(
     {
         TRAVELER_CREATED,
@@ -54,6 +55,7 @@ TRAVELER_EVENTS: Final = frozenset(
         STEP_ADDED,
         TRAVELER_VOIDED,
         TRAVELER_RECONFIGURED,
+        TRAVELER_LOCATION_SET,
     }
 )
 

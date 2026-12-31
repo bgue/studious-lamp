@@ -2,9 +2,10 @@
 
 The entry point ``throughline.modules`` / ``route`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Traveler`` is ``draft_only``, with no offline
-drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: ten commands, none
-proposable (ADR-0040 decision 17; ADR-0051 decision 8). ``Confirm``, ``Refuse`` and ``LiftHold`` are
-signing acts (``delegation: excluded:reserved``; no delegation policy may name them); the others
+drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: eleven commands,
+none proposable (ADR-0040 decision 17; ADR-0051 decision 8). ``Confirm``, ``Refuse`` and
+``LiftHold`` are signing acts (``delegation: excluded:reserved``; no delegation policy may name
+them); the others
 carry the same mark: no agent path exists.
 """
 
@@ -27,11 +28,17 @@ from tl_mod_route.commands import (
     ReconfigureTraveler,
     RecordStep,
     RefuseStep,
+    SetTravelerLocation,
     VoidTraveler,
     WaiveStep,
 )
 from tl_mod_route.credit_source import register as register_credit_source
-from tl_mod_route.handlers.acts import handle_add_step, handle_void_traveler, handle_waive_step
+from tl_mod_route.handlers.acts import (
+    handle_add_step,
+    handle_set_traveler_location,
+    handle_void_traveler,
+    handle_waive_step,
+)
 from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_step
 from tl_mod_route.handlers.create import handle_create_traveler
 from tl_mod_route.handlers.reconfigure import handle_reconfigure_traveler
@@ -84,6 +91,12 @@ ROUTE_COMMANDS: tuple[RouteCommand, ...] = (
         TRAVELER_RECONFIGURE,
         {"delegation": EXCLUDED_RESERVED},
     ),
+    RouteCommand(
+        SetTravelerLocation,
+        handle_set_traveler_location,
+        STEP_RECORD,
+        {"delegation": EXCLUDED_RESERVED},
+    ),
 )
 
 
@@ -115,5 +128,6 @@ def spec() -> ModuleSpec:
         commands="tl_mod_route.module:ROUTE_COMMANDS",
         read_routers=("tl_mod_route.routes:router",),
         offline_drafts={},
+        tools=("tl_mod_route.tools:register_route_tools",),
         cli_groups=("tl_mod_route.cli:traveler_app",),
     )

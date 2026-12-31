@@ -476,3 +476,32 @@ classes:
         required: true
     examples:
       - value: '{"added": [], "changed": ["fit"], "dropped": [], "earned_after": "0", "earned_before": "0", "feed_policy": "none", "from_package": "co.acme.routes@1.0.0", "from_version": 1, "gate_inspections": {}, "kept": [], "reason": "New revision", "reconfigured_by": "user:sue", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "route_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "route_package": "co.acme.routes@1.1.0", "route_version": 2, "steps": [{"key": "fit", "included": true, "reason": null}], "subject_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3", "subject_type": "awp.ScopeItem"}'
+  TravelerLocationSetPayload:
+    is_a: EventPayload
+    description: >-
+      Where the carried thing is, said by a person. Stream type `route.Traveler`. It changes no step,
+      readiness or credit.
+    annotations:
+      tl:event_type: Traveler.LocationSet
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      location_ref:
+        description: "The location, at most 40 characters."
+        required: true
+      set_by:
+        description: "The account id of who said it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"feed_policy": "none", "location_ref": "Grid B4", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "set_by": "user:rob"}'

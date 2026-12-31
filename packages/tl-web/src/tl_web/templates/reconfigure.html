@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Reconfigure traveler - Throughline{% endblock %}
+{% block content %}
+<div class="tl-card tl-reconfigure">
+<h1>Reconfigure traveler</h1>
+<p><a href="{{ back }}">Traveler {{ key }}</a></p>
+<p>Target version {{ version }} of {{ package }}</p>
+<p>Added: {{ added|join(", ") or "none" }}</p>
+<p>Dropped: {{ dropped|join(", ") or "none" }}</p>
+<p>Changed: {{ changed|join(", ") or "none" }}</p>
+<p>Kept: {{ kept|join("; ") or "none" }}</p>
+<p>Inspections to plan: {{ to_plan|join(", ") or "none" }}</p>
+<p>Inspections to cancel: {{ to_cancel|join(", ") or "none" }}</p>
+<p>Earned before: {{ before }}</p>
+<p>Earned after: {{ after }}</p>
+{% if completes %}<p>This completes the traveler</p>{% endif %}
+<form class="tl-form" method="post" action="{{ base }}" hx-post="{{ base }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="target_version" value="{{ version }}">
+<input type="hidden" name="delta_hash" value="{{ delta_hash }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label for="reason">Reason</label><input type="text" id="reason" name="reason" maxlength="300" required></p>
+<p><button type="submit">Reconfigure</button></p>
+</form>
+<p id="log-status"></p>
+</div>
+{% endblock %}

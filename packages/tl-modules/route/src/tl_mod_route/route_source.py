@@ -55,6 +55,20 @@ def resolve_route(package: str, route_id: str, version: int) -> RouteDef:
     raise RouteRuleError(MSG_ROUTE_UNKNOWN)
 
 
+def highest_version(package: str, route_id: str) -> int | None:
+    """The highest version of the route ``route_id`` that ``package`` (``name@version``) carries;
+    ``None`` when the package is not registered or has no route of that id."""
+    name, number = split_package(package)
+    registry = getattr(get_provider(), "registry", None)
+    if registry is None:
+        return None
+    try:
+        doc = registry().get(name, number)
+    except PackageError:
+        return None
+    return max((r.version for r in doc.routes if r.id == route_id), default=None)
+
+
 def require_in_force(scope: str, package: str) -> None:
     """``RouteRuleError`` unless ``package`` (``name@version``) is the version ``scope`` has in
     force. For a new traveler only: a running one keeps the version it was made with."""

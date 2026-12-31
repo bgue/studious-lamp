@@ -783,7 +783,7 @@ def test_the_register_routes_show_each_reader_only_what_they_may_read(
             return client.get(path, params=params, headers=headers)  # noqa: B023
 
         if reader == "bot":  # an agent: the scaffold register is not open to it
-            assert [r["slug"] for r in get(base).json()] == ["systems"]
+            assert [r["slug"] for r in get(base).json()] == ["crews", "systems"]
             for path in (listing, f"{listing}/export", options, f"{listing}/records/{missing}"):
                 assert get(path).status_code == 403, path
             for row in made.values():

@@ -10,13 +10,17 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 from tl_core.modules import ModuleHookError, TravelerSubject, resolve_traveler_subjects
 
 from tl_mod_route.names import IWP, IWP_RELATION, SCOPE_ITEM, SCOPE_ITEM_TABLE
 
-_ITEM_SQL = text(f"SELECT commodity, qty, uom FROM {SCOPE_ITEM_TABLE} WHERE id = :id")
-_PSETS_SQL = text("SELECT psets_json FROM cur_core_record WHERE id = :id")
+_ITEM_SQL = text(
+    f"SELECT id, commodity, qty, uom FROM {SCOPE_ITEM_TABLE} WHERE id IN :ids"
+).bindparams(bindparam("ids", expanding=True))
+_PSETS_SQL = text("SELECT id, psets_json FROM cur_core_record WHERE id IN :ids").bindparams(
+    bindparam("ids", expanding=True)
+)
 _IWP_SQL = text(
     "SELECT l.to_id FROM cur_links l JOIN cur_core_record r ON r.id = l.to_id "
     "WHERE l.from_id = :item AND l.relation = :relation AND l.status <> 'retracted' "
@@ -34,15 +38,25 @@ def _flatten(prefix: str, node: Any, into: dict[str, Any]) -> None:
         into[prefix] = node
 
 
+def scope_item_values(conn: Connection, ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """``subject_values`` of many scope items in two statements, by id."""
+    found: dict[str, dict[str, Any]] = {i: {} for i in ids}
+    if not found:
+        return found
+    for row in conn.execute(_ITEM_SQL, {"ids": list(found)}).mappings():
+        found[str(row["id"])].update({k: v for k, v in row.items() if k != "id" and v is not None})
+    for record_id, raw in conn.execute(_PSETS_SQL, {"ids": list(found)}):
+        psets: Any = (
+            {} if raw is None else (json.loads(raw) if isinstance(raw, str | bytes) else raw)
+        )
+        for pset, props in dict(psets).items():
+            _flatten(f"psets.{pset}", props, found[str(record_id)])
+    return found
+
+
 def subject_values(conn: Connection, subject_id: str) -> dict[str, Any]:
     """The flat values a route's ``when`` reads: the item's fields, then ``psets.<pset>.<prop>``."""
-    row = conn.execute(_ITEM_SQL, {"id": subject_id}).mappings().first()
-    values: dict[str, Any] = {} if row is None else {k: v for k, v in row.items() if v is not None}
-    raw = conn.execute(_PSETS_SQL, {"id": subject_id}).scalar_one_or_none()
-    psets: Any = {} if raw is None else (json.loads(raw) if isinstance(raw, str | bytes) else raw)
-    for pset, props in dict(psets).items():
-        _flatten(f"psets.{pset}", props, values)
-    return values
+    return scope_item_values(conn, [subject_id])[subject_id]
 
 
 def _iwps_of_item(conn: Connection, item_id: str) -> Sequence[str]:

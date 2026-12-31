@@ -83,6 +83,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         2,  # the forms module's distribution commands (P2-SITEFORMS S4)
         1,  # the requisitions module's FulfilRequisition (P2-REQ1 S3)
         1,  # the route module's ReconfigureTraveler (P2-RT2A S6a)
+        1,  # the route module's SetTravelerLocation (P2-RT2A S6b)
     )
     assert len(COMMANDS) == sum(counts)
 

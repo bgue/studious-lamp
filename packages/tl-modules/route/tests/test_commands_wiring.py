@@ -24,6 +24,7 @@ WORDS = {
     "AddStep": "route.step.confirm",
     "VoidTraveler": "route.traveler.void",
     "ReconfigureTraveler": "route.traveler.reconfigure",
+    "SetTravelerLocation": "route.step.record",
 }
 SIGNING = (
     "ConfirmStep",

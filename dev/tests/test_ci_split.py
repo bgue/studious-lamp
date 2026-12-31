@@ -1,7 +1,7 @@
-"""The three longest flat test directories are split in two chunks each, and the committed durations
+"""The longest flat test directories are split in two chunks each, and the committed durations
 file is the T3a tool's output (P2-CI, T4b): whole names are gone from the part list, the header is
 present, and measured rows number at least 60. tl-core is split too (P2-CI-SP5): its chunks take the
-nested test directories, and its slowest file is a part of its own. tl-web stays whole."""
+nested test directories, and its slowest file is a part of its own. tl-web has three chunks."""
 
 from __future__ import annotations
 
@@ -10,7 +10,17 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DURATIONS = REPO / "docs" / "reports" / "P2-CI" / "ci-durations.txt"
-SPLIT = ["mod-documents", "tl-mcp", "mod-models"]
+SPLIT = [
+    "mod-documents",
+    "tl-mcp",
+    "mod-models",
+    "mod-route",
+    "mod-quality",
+    "mod-awp",
+    "mod-completions",
+    "mod-techreg",
+    "tl-web",
+]
 
 
 def _parts() -> list[str]:
@@ -24,7 +34,7 @@ def _parts() -> list[str]:
     return out.stdout.split()
 
 
-def test_split_parts_have_two_chunks_each() -> None:
+def test_split_parts_have_at_least_two_chunks_each() -> None:
     parts = _parts()
     for name in SPLIT:
         assert f"{name}-1" in parts, f"{name}-1 missing from the part list"
@@ -35,6 +45,16 @@ def test_whole_split_names_are_gone() -> None:
     parts = _parts()
     for name in SPLIT:
         assert name not in parts, f"{name} still a whole part"
+
+
+def test_every_file_of_a_split_directory_runs_in_exactly_one_part() -> None:
+    parts = _parts()
+    for name in SPLIT:
+        folder = f"tl-modules/{name.removeprefix('mod-')}" if name.startswith("mod-") else name
+        tests = REPO / "packages" / folder / "tests"
+        files = sorted(p.relative_to(REPO).as_posix() for p in tests.rglob("test_*.py"))
+        chunks = [p for p in parts if p.rpartition("-")[0] == name]
+        assert files and sorted(t for p in chunks for t in _targets(p)) == files, name
 
 
 CORE = REPO / "packages" / "tl-core" / "tests"

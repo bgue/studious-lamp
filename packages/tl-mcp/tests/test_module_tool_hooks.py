@@ -83,6 +83,10 @@ OLD_TOOL_NAMES = frozenset(
         "list_form_templates",
         "list_gas_tests",
         "list_inspections",
+        "list_travelers",  # P2-RT2A S7a: traveler and assignment reads
+        "get_traveler",
+        "list_assignments",
+        "get_assignment",
         "list_isolations",
         "list_iwp_scope",
         "list_iwps",
@@ -210,7 +214,8 @@ def test_every_installed_tools_ref_resolves_to_a_callable() -> None:
     # P2-MOD2 S5 added a registrar (the three Models reads)
     # P2-QUAL-Q3a added a registrar (the issue proposal)
     # P2-COMPLETIONS-S5 added a registrar (the system and member proposals)
-    assert count == 20
+    # P2-RT2A S7a added two registrars (the traveler and the assignment reads)
+    assert count == 22
 
 
 def test_a_module_tool_is_closed_until_its_action_is_allowed(

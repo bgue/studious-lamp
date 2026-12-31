@@ -157,13 +157,13 @@ def _holds(conn: Connection, traveler: TravelerRow) -> _Holds:
     return _Holds(work, lined, open_, inspected, set(linked_of(conn, traveler)))
 
 
-def _target_package(traveler: TravelerRow) -> str:
-    """The version of the pinned package in force for the scope, else the pinned one."""
-    name, _ = split_package(traveler.route_package)
-    for ref in get_provider().effective(traveler.scope).packages:
+def target_package(scope: str, pinned: str) -> str:
+    """The version of the ``pinned`` package in force for the scope, else the pinned one."""
+    name, _ = split_package(pinned)
+    for ref in get_provider().effective(scope).packages:
         if ref.name == name:
             return f"{name}@{ref.version}"
-    return traveler.route_package
+    return pinned
 
 
 def _earned(conn: Connection, traveler: TravelerRow) -> str | None:
@@ -219,7 +219,7 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
         or is_long_traveler(conn, traveler.id)
     ):
         raise RouteStateError(MSG_CANNOT_RECONFIGURE)
-    package = _target_package(traveler)
+    package = target_package(traveler.scope, traveler.route_package)
     target = resolve_route(package, traveler.route_id, target_version)
     entry = subjects()[traveler.subject_type]
     require_record_type(target, traveler.subject_type)

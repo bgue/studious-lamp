@@ -3,9 +3,10 @@ and the caller's own open work of a day, through the S4 views of ``tl_mod_assign
 
 Thin: one call into ``tl_mod_assign.views`` per route, through the request's viewer
 (``current_viewer()``, which the API middleware sets; the views default to the lowest clearance).
-Every route first passes ``guard(VIEW_WORD)`` (authentication and the agent rules; agents hold no
-``assign.view``), then the access word ``assign.view`` the caller holds on the project, through
-``require_word``, before any lookup. A hidden, missing or other-project assignment answers the one
+Every route first passes a guard (authentication and the agent rules), then the access word
+``assign.view`` the caller holds on the project, through ``require_word``, before any lookup. An
+agent passes the guard of the list and the detail; ``my-work`` guards ``MY_WORK_ACTION``, which is
+closed to agents (ADR-0070 d7). A hidden, missing or other-project assignment answers the one
 404 text (the key is not echoed). ``my-work`` lists the caller's own open assignments; ``today``
 defaults to the day on the project's site. No route writes.
 """
@@ -45,6 +46,8 @@ Ctx = Annotated[ApiContext, Depends(get_ctx)]
 VIEW_WORD: Final = "assign.view"
 #: The module the role resolver is asked about for the word.
 ACCESS_MODULE: Final = "assign"
+#: The guard action of ``my-work``; it asks the same word ``VIEW_WORD``.
+MY_WORK_ACTION: Final = "assign.my_work.read"
 #: One text for a missing and a hidden assignment: the key is not echoed.
 MSG_NOT_FOUND: Final = "no assignment"
 
@@ -73,6 +76,22 @@ def view_reader(
 ) -> str:
     """Authentication and the agent rules (``guard``), then the access word ``assign.view`` the
     caller holds on the project, before any read. A refusal is the API's 403 ``forbidden``."""
+    _require_view(ctx, project, principal)
+    return actor
+
+
+def my_work_reader(
+    project: str,
+    ctx: Ctx,
+    actor: Annotated[str, Depends(guard(MY_WORK_ACTION))],
+    principal: Annotated[Principal, Depends(current_principal)],
+) -> str:
+    """``view_reader`` for ``my-work``: the same word, an action no agent has."""
+    _require_view(ctx, project, principal)
+    return actor
+
+
+def _require_view(ctx: ApiContext, project: str, principal: Principal) -> None:
     with ctx.backend(True) as uow:
         require_word(
             uow.conn(),
@@ -82,10 +101,10 @@ def view_reader(
             word=normalise_word(VIEW_WORD),
             what=VIEW_WORD,
         )
-    return actor
 
 
 Reader = Annotated[str, Depends(view_reader)]
+MyWorkReader = Annotated[str, Depends(my_work_reader)]
 
 
 def acts_of(
@@ -153,7 +172,7 @@ def get_assignment(ctx: Ctx, actor: Reader, project: str, key: str) -> Assignmen
 @router.get("/projects/{project}/my-work", operation_id="my_work_today")
 def my_work_today(
     ctx: Ctx,
-    actor: Reader,
+    actor: MyWorkReader,
     project: str,
     today: Annotated[
         date | None, Query(description="The day (YYYY-MM-DD); the server date when absent.")

@@ -86,6 +86,7 @@ POLICY_EVENT_TYPES: frozenset[str] = frozenset(
         "Step.Added",
         "Traveler.Voided",
         "Traveler.Reconfigured",
+        "Traveler.LocationSet",
         "Assignment.Offered",
         "Assignment.Accepted",
         "Assignment.Done",

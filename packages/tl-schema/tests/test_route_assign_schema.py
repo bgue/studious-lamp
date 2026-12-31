@@ -152,6 +152,7 @@ ROUTE_EVENTS = {
     "Step.Added": "StepAddedPayload",
     "Traveler.Voided": "TravelerVoidedPayload",
     "Traveler.Reconfigured": "TravelerReconfiguredPayload",
+    "Traveler.LocationSet": "TravelerLocationSetPayload",
 }
 ASSIGN_EVENTS = {
     "Assignment.Offered": "AssignmentOfferedPayload",

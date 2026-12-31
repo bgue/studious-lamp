@@ -905,7 +905,7 @@ TRAVELER_LABELS = tuple(f"traveler of the {label}" for label in ISSUE_LABELS)
 ALL_LABELS = ISSUE_LABELS + TRAVELER_LABELS
 #: Only the closed NCR has a file (the photo of its correction).
 FILELESS = tuple(label for label in ALL_LABELS if label != "closed NCR")
-NO_ROUTE_VIEW = (403, "route.view is not open to agents")
+NO_TRAVELER = (404, "no traveler")  # to an agent the traveler of an issue is a missing one
 NO_REGISTER = (403, "this register is not open to agents")
 NO_ISSUE_TRAVELERS = (200, '"total": 0')  # the traveler log leaves out the travelers of issues
 NO_FILES = (200, "[]")  # a record without files lists none, as a never-made id does
@@ -915,8 +915,8 @@ SILENT_DOORS: dict[str, tuple[tuple[str, ...], tuple[int, str]]] = {
     f"{READ_ONLY}: GET /records/{{id}}/files": (FILELESS, NO_FILES),
     f"{AGENT}: GET /records/{{id}}/files": (FILELESS, NO_FILES),
     f"{READ_ONLY}: GET travelers?subject_key": (ISSUE_LABELS, NO_ISSUE_TRAVELERS),
-    f"{AGENT}: GET travelers?subject_key": (ISSUE_LABELS, NO_ROUTE_VIEW),
-    f"{AGENT}: GET travelers/{{key}}": (TRAVELER_LABELS, NO_ROUTE_VIEW),
+    f"{AGENT}: GET travelers?subject_key": (ISSUE_LABELS, NO_ISSUE_TRAVELERS),
+    f"{AGENT}: GET travelers/{{key}}": (TRAVELER_LABELS, NO_TRAVELER),
     f"{AGENT}: GET register record": (ISSUE_LABELS, NO_REGISTER),
     f"{AGENT}: GET /records/{{id}}/activity": (
         ALL_LABELS,
@@ -931,7 +931,7 @@ SILENT_LISTS: dict[str, tuple[int, str]] = {
     f"{AGENT}: GET the register, list open": NO_REGISTER,
     f"{AGENT}: GET the export (csv)": NO_REGISTER,
     f"{AGENT}: GET the export (jsonl)": NO_REGISTER,
-    f"{AGENT}: GET travelers": NO_ROUTE_VIEW,
+    f"{AGENT}: GET travelers": NO_ISSUE_TRAVELERS,
 }
 
 

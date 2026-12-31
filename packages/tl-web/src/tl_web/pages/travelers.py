@@ -164,6 +164,8 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
                 shown["submissions"] = read[wanted]
         steps.append(shown)
     offered = row.state in OPEN_STATES and not issue
+    open_now = row.state in OPEN_STATES  # the form and both links: Open or In progress only
+    base = _path(project, row.key)
     return render(
         request,
         "traveler.html",
@@ -174,7 +176,11 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         version=row.route_version,
         state=row.state,
         offer=f"{_path(project, row.key)}/offer" if offered else None,
-        void=f"{_path(project, row.key)}/void" if row.state in OPEN_STATES else None,
+        void=f"{_path(project, row.key)}/void" if open_now else None,
+        place=row.location_ref or "",
+        location=f"{base}/location" if open_now else None,
+        reconfigure=f"{base}/reconfiguration" if open_now else None,
+        due=f"/web/p/{project}/reconfiguration-due" if open_now else None,
         steps=steps,
         upload_url=f"/web/uploads/p/{project}",
         my_forms=f"/web/forms/my?project={project}",

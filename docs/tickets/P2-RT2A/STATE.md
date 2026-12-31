@@ -18,18 +18,18 @@ T5 t mrg f 08b817717 demo clauses 4-6
 T6 t mrg l 5f530ae4 runbook, module pages, DEFERRED
 T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
-S6b p disp f - preview, due list, location
-S7a p todo f - agent reads; after S6b
-S7b p todo f - four propose tools; after S7a
-W6a t todo f - web preview, apply; after S6b
-W6c t todo f - web due list; after W6a
-W6b t todo f - web location, links; after W6c
-W6d t todo f - tl traveler four verbs; after S6b
+S6b p mrg f 2160ccadf preview, due list, location
+S7a p mrg f 3d213dd7f agent reads; G3 pending
+S7b p disp f 9b7fde805 four propose tools; in security review
+W6a t mrg f 094af114c web preview, apply
+W6c t mrg f 1c37bbdbd web due list
+W6b t mrg f d91cc4e9b web location, links
+W6d t mrg f fe31cff1f tl traveler four verbs
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
-T8b t todo f - demo clause 7; after T8a, W6b
 T10a t todo f - demo clauses 8, 9; after S7b
 T10b t todo l - runbook, READMEs; after S7b
-S8a p todo f - seed, demos adopt; after T8b, S7b
+T8b t mrg f d762acd52 demo clause 7
+S8a p disp f - seed, demos adopt
 S8b p todo f - adoption flip; parked at G6
 
 ## DEC

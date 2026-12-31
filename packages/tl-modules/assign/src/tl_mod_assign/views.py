@@ -309,6 +309,8 @@ def assignment_list(
     for a state that is not one or a day that is not a date."""
     if state is not None and state not in STATES:
         raise ValueError(MSG_STATE)
+    if assignee_id is not None and "\0" in assignee_id:  # no id holds one; Postgres refuses it
+        return AssignmentPage(rows=[], total=0)
     params: dict[str, Any] = {
         "offered": OFFERED,
         "scope": scope,
@@ -346,6 +348,8 @@ def assignment_detail(
 ) -> AssignmentDetail | None:
     """One assignment with its lines; ``None`` when it is absent, in another project or hidden
     (at most five statements)."""
+    if "\0" in key:  # no key holds one; Postgres refuses it
+        return None
     visible, extra = confidentiality.not_hidden_each("r.id", viewer)
     source, found = _filtered(
         viewer, {"offered": OFFERED, "scope": scope, "key": key, "no": False, **extra}
