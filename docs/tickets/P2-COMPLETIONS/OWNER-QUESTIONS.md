@@ -43,3 +43,24 @@ completion certificate of a subsystem.
 Separately from these questions, the schema, access-word and wording approvals of this work (gates G1, G2, G3 and G5 in the plan) are
 still pending with you. One low-risk security note is open: an agent's pending proposal keeps tag numbers as text, which
 matters only once tags can be restricted.
+
+## Slice 1b: new questions (2026-12-31)
+
+A "sign code" is a short fingerprint of what a signature rests on. It is shown with the signature button and sent back
+with it.
+
+### Answer before the piece is built
+| # | Plain question | Recommended default | Piece |
+|---|---|---|---|
+| Q42 | What should the frozen record of a signature hold? | **Counts and a fingerprint:** number of tags, ITR steps verified and waived, and a fingerprint that shows whether those records changed later. No copy of tag numbers or answers. It is worked out as the reader with the lowest clearance sees it (ADR-0090 d6 said the signer). No: say what a printed certificate must list. | S9 |
+| Q43 | PERMISSION: may a certificate still be signed or waived without the sign code, through any door? | **No.** Web and command line send it for you; the API must send it; confirming it through an assignment is refused. ADR-0090 d6 amended: the module declares the check beside its holds, not through a new plug-in list. | S8 |
+| Q44 | PERMISSION: who may withdraw a signed certificate? | **Anyone who may sign it,** alone, with a reason that is kept; the signer may withdraw their own. No: a second person must confirm a withdrawal (more to build). | S10 |
+| Q45 | When ITRs are redone, is the whole tag redone or one step? | **The whole tag:** its ITR sheets are filled and verified again; the old ones stay in history. This works for a changed class, a changed route and a voided sheet alike. No: a second way is needed for one step. | S11 |
+| Q46 | PERMISSION: who may redo ITRs, and when? | **Someone who may edit systems and may also void travelers;** never while the subsystem's certificate is signed (withdraw it first). No: say who. | S11 |
+
+### Can wait (built with the default, changeable later)
+| # | Plain question | Recommended default |
+|---|---|---|
+| Q47 | After a redo, a tag whose class has no ITR route any more gets no new ITR. May it then stop holding the certificate (as Q22)? | Yes, and it is listed as "no ITR for this class". |
+| Q48 | A check sheet is voided after the certificate was signed. Should the certificate be withdrawn by itself? | No: the page says the covered records changed; a person withdraws. |
+| Q49 | Should the report `tl report completions` name who recorded and who verified each ITR? | No names, only tag, step and state. |
