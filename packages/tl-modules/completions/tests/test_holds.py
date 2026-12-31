@@ -125,6 +125,7 @@ class Plant:
             step_key="mc",
             attempt=attempt,
             seen_fact_event_ids=self.world.fact_ids(self.mc, "mc", attempt),
+            attest_hash=self.world.code(self.mc, who=who),
         )
 
     def waive(self, who: str = "con", attempt: int = 1) -> None:
@@ -135,6 +136,7 @@ class Plant:
             step_key="mc",
             attempt=attempt,
             reason="not needed",
+            attest_hash=self.world.code(self.mc, who=who),
         )
 
     def refuse(self, who: str = "con2") -> None:

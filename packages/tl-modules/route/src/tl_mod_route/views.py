@@ -199,8 +199,15 @@ def steps_of(
     the linked inspections, the open blocking constraints) and one call of the blocker of each
     subject type that has one; the caller has already read each traveler as ``viewer``. An
     assignment or inspection the viewer may not read gives no key."""
+    return _read_steps(conn, travelers, viewer)[0]
+
+
+def _read_steps(
+    conn: Connection, travelers: Sequence[Pinned], viewer: confidentiality.Viewer
+) -> tuple[dict[str, list[StepRow]], dict[str, Collection[str]]]:
+    """``steps_of``, with the steps a linked record holds by subject id."""
     if not travelers:
-        return {}
+        return {}, {}
     ids = [t.id for t in travelers]
     visible, extra = confidentiality.not_hidden_each("ar.id", viewer)
     latest: dict[str, dict[str, Any]] = {}  # traveler id + step key -> the newest attempt
@@ -237,7 +244,7 @@ def steps_of(
             traveler.id in blocked,
             linked.get(traveler.subject_id, ()),
         )
-    return found_steps
+    return found_steps, linked
 
 
 def _steps_of_one(
@@ -374,14 +381,14 @@ def traveler_list(
     return TravelerPage(rows=[_row(raw, steps[str(raw["id"])]) for raw in raws], total=int(total))
 
 
-def _with_codes(conn: Connection, pinned: Pinned, steps: list[StepRow]) -> list[StepRow]:
+def _with_codes(
+    conn: Connection, pinned: Pinned, steps: list[StepRow], held: Collection[str]
+) -> list[StepRow]:
     """``steps`` with the sign code of each one a signer may be shown now. A code that cannot be
     worked out is left out: the traveler still reads, and the confirm refuses."""
     route = _route(pinned)
     if route is None or all(s.state != DONE for s in steps):
         return steps
-    linked = readiness.linked_steps(conn, pinned.subject_type, [pinned.subject_id])
-    held = linked.get(pinned.subject_id, ())
     found: list[StepRow] = []
     for row in steps:
         step = step_def(route, row.step_key)
@@ -401,8 +408,10 @@ def traveler_detail(
     key: str,
     *,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
+    codes: bool = True,
 ) -> TravelerDetail | None:
-    """One traveler with its steps; ``None`` when it is absent, in another project or hidden."""
+    """One traveler with its steps; ``None`` when it is absent, in another project or hidden.
+    ``codes=False`` for a caller that shows no sign code: none is worked out."""
     if "\0" in key:  # no key holds one; Postgres refuses it
         return None
     visible, extra = confidentiality.not_hidden_each("r.id", viewer)
@@ -418,7 +427,10 @@ def traveler_detail(
     if raw is None:
         return None
     pinned = _pinned(raw)
-    steps = _with_codes(conn, pinned, steps_of(conn, [pinned], viewer=viewer)[pinned.id])
+    read, held = _read_steps(conn, [pinned], viewer)
+    steps = read[pinned.id]
+    if codes:
+        steps = _with_codes(conn, pinned, steps, held.get(pinned.subject_id, ()))
     return TravelerDetail(
         row=_row(raw, steps),
         steps=steps,
@@ -456,7 +468,7 @@ def next_ready_step(
 ) -> StepRow | None:
     """The first ``ready`` step in file order; ``None`` when none is, or the traveler is absent,
     in another project or hidden."""
-    found = traveler_detail(conn, scope, key, viewer=viewer)
+    found = traveler_detail(conn, scope, key, viewer=viewer, codes=False)
     if found is None:
         return None
     return next((s for s in found.steps if s.state == READY), None)

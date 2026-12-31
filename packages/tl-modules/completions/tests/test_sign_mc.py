@@ -38,6 +38,7 @@ def _confirm(world: CompletionsWorld, traveler: str, who: str) -> None:
         step_key="mc",
         attempt=1,
         seen_fact_event_ids=world.fact_ids(traveler, "mc"),
+        attest_hash=world.code(traveler, who=who),
     )
 
 

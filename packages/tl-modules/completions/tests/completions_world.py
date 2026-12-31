@@ -29,6 +29,7 @@ from tl_mod_engineering.handlers.tags import (
     handle_create_tag,
     handle_rename_tag,
 )
+from tl_mod_route.views import traveler_detail
 from tl_mod_schemareg.analysis import parse_content
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
 from tl_mod_schemareg.handlers.packages import (
@@ -122,6 +123,17 @@ class CompletionsWorld(RtWorld):
         return str(
             self.scalar("SELECT id FROM cur_route_traveler WHERE subject_id = :s", s=subject)
         )
+
+    def code(self, traveler: str, key: str = "mc", who: str = "uma") -> str | None:
+        """The sign code ``who`` reads on the traveler; ``None`` when none is shown."""
+        found = self.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=traveler)
+        with open_uow(self.db, readonly=True) as uow:
+            conn = uow.conn()
+            viewer = cf.viewer_for_actor(conn, f"user:{who}")
+            with cf.use_viewer(viewer):
+                detail = traveler_detail(conn, SCOPE, str(found), viewer=viewer)
+        steps = [] if detail is None else detail.steps
+        return next((s.attest.hash for s in steps if s.step_key == key and s.attest), None)
 
     def tag(self, number: str, class_code: str, scope: str = SCOPE) -> str:
         """A tag of a class of the standards (``editions`` loads them)."""

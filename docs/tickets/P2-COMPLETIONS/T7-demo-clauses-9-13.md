@@ -1,7 +1,7 @@
 # P2-COMPLETIONS-T7 — demo clauses 9 to 13
 
-Status: draft (release after S9, S10, S11 and T5 are merged; the supervisor pastes their signatures first)
-Tier: implementer | kind: ticket | review: full | Branch: `p2/register-comp-t7`
+Status: ready (2026-12-31, on the S9 branch)
+Tier: builder | kind: ticket | review: full | Branch: `p2/register-comp-t7`
 
 ## Goal
 `just demo P2-COMPLETIONS` shows slice 1b on both databases, continuing from clause 8.
@@ -18,7 +18,8 @@ Tier: implementer | kind: ticket | review: full | Branch: `p2/register-comp-t7`
 ## Context (read these, nothing else)
 - `dev/demos/P2-COMPLETIONS.sh`, `dev/demos/p2_completions_demo.py`
 - `docs/runbooks/completions.md`
-- the signatures pasted here at release
+- `schema/modules/completions/kit.yaml` (`WithdrawCertificate`, `RedoItrs`); `docs/reports/P2-COMPLETIONS/{S8,S9,S10,S11}.md`;
+  `completions/tests/{test_redo.py,test_withdraw.py,test_attest.py}` for calls and texts
 
 ## Allowed paths
 `dev/demos/P2-COMPLETIONS.sh`, `dev/demos/p2_completions_demo_b.py` (create, at most 380 lines; import the helpers of the

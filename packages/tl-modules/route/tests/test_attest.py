@@ -212,9 +212,8 @@ def test_a_code_is_sixty_four_lower_case_hex() -> None:
             WaiveStep.model_validate({**base, "reason": "r", "attest_hash": bad})
 
 
-def _offered(world: RtWorld, traveler: str) -> tuple[str, list[dict[str, Any]]]:
-    """A done assignment of the signed ``rebar`` step, and what a confirmer saw."""
-    made = world.call(
+def _offer(world: RtWorld, traveler: str) -> Any:
+    return world.call(
         "uma",
         "OfferAssignment",
         assignee_id="user:rob",
@@ -222,6 +221,15 @@ def _offered(world: RtWorld, traveler: str) -> tuple[str, list[dict[str, Any]]]:
         window_end="2026-12-03",
         lines=[{"kind": "step", "traveler_id": traveler, "step_key": "rebar"}],
     )
+
+
+def _offered(world: RtWorld, traveler: str) -> tuple[str, list[dict[str, Any]]]:
+    """A done assignment of the signed ``rebar`` step, and what a confirmer saw. It is offered
+    while the subject declares no ``attest``: with one, the offer is refused."""
+    entry = subjects.SCOPE_ITEM_SUBJECT
+    with pytest.MonkeyPatch.context() as earlier:
+        earlier.setattr(subjects, "SCOPE_ITEM_SUBJECT", replace(entry, attest=None))
+        made = _offer(world, traveler)
     assignment = str(made.stream_id)
     world.call("rob", "AcceptAssignment", assignment_id=assignment)
     world.step("ria", traveler, "formwork")
@@ -243,6 +251,15 @@ def test_an_assignment_confirm_of_such_a_step_is_refused(signed: RtWorld, subjec
     # the way through: cancel the assignment, then sign on the traveler with the code
     signed.call("uma", "CancelAssignment", assignment_id=assignment, reason="Sign on traveler")
     assert _call(signed, "ConfirmStep", traveler, attest_hash=CODE).events
+
+
+def test_an_offer_of_such_a_step_is_refused(signed: RtWorld, subject: Subject) -> None:
+    traveler = signed.traveler()
+    events = signed.count("events")
+    with pytest.raises(ae.AssignStateError) as caught:
+        _offer(signed, traveler)
+    assert str(caught.value) == ae.MSG_SIGN_ON_TRAVELER
+    assert signed.count("events") == events and subject.asked == 0
 
 
 def test_an_assignment_confirm_without_attest_is_as_before(signed: RtWorld) -> None:
@@ -316,6 +333,28 @@ def test_the_detail_shows_the_code_of_a_done_signed_step_only(
     assert page.total == 1 and subject.asked == 1  # the list asks nothing
     _call(signed, "ConfirmStep", traveler, attest_hash=CODE)
     assert _shown(signed, traveler) is None  # signed
+
+
+def test_the_detail_asks_what_holds_once_and_a_next_step_read_asks_no_code(
+    signed: RtWorld, subject: Subject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traveler = _recorded(signed)
+    key = str(signed.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=traveler))
+    holds_asked: list[int] = []
+
+    def blockers(_conn: Connection, ids: Any) -> dict[str, list[str]]:
+        holds_asked.append(len(ids))
+        return {}
+
+    entry = replace(subjects.SCOPE_ITEM_SUBJECT, blockers=blockers)
+    monkeypatch.setattr(subjects, "SCOPE_ITEM_SUBJECT", entry)
+    with open_uow(signed.db, readonly=True) as uow:
+        found = views.traveler_detail(uow.conn(), SCOPE, key)
+        assert found is not None and any(s.attest for s in found.steps)
+        assert holds_asked == [1] and subject.asked == 1
+        views.next_ready_step(uow.conn(), SCOPE, key)
+        bare = views.traveler_detail(uow.conn(), SCOPE, key, codes=False)
+    assert bare is not None and not any(s.attest for s in bare.steps) and subject.asked == 1
 
 
 @pytest.mark.parametrize("flag", ["held", "fails", "breaks"])

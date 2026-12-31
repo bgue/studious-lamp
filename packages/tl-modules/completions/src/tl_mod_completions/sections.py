@@ -23,7 +23,7 @@ from tl_mod_route.names import CONFIRMED, STEP_CONFIRMED, STEP_WAIVED, WAIVED
 from tl_mod_route.route_source import step_def
 from tl_mod_route.subject_reads import live_step_states
 
-from tl_mod_completions import holds
+from tl_mod_completions import attest, holds
 from tl_mod_completions.members import Planned, plan_itrs
 from tl_mod_completions.names import CERTIFICATE_WITHDRAWN, KIND_SUBSYSTEM
 
@@ -31,6 +31,14 @@ MAX_TAGS: Final = 200
 MAX_ITEMS: Final = 20
 TAGS_NOTE: Final = f"the first {MAX_TAGS} tags"
 NO_NUMBER: Final = "n/a"
+NO_CHANGE: Final = "no change"
+CHANGED: Final = "changed since signing"
+#: The rows of what a signature covered, with the count each of the first three shows.
+_COVERED: Final = (
+    ("Tags covered", "tags"),
+    ("ITR steps verified", "itr_steps_confirmed"),
+    ("ITR steps waived", "itr_steps_waived"),
+)
 _STATUS: Final = {
     "due": "ITRs not generated",
     "no_route": "no ITR for this class",
@@ -145,6 +153,7 @@ def _certificate(
             by, label, signer, on, changed = "", "Signed by", "", "", ""
             event, body = newest.get(key, (None, {}))
             since = 0  # the place of a standing signature in the ledger
+            covered: list[tuple[str, str]] = []
             if event is not None and stands.get(key) == int(body["attempt"]):
                 since = int(event.seq)
                 facts = attempt_facts(recorded, key, int(body["attempt"]))
@@ -156,8 +165,9 @@ def _certificate(
                 signer = plain(name_of(conn, str(body["waived_by" if waived else "confirmed_by"])))
                 on = _day(conn, scope, event.recorded_at)
                 changed = _changed(conn, system, int(event.seq))
+                covered = _covered(conn, system, key, body.get("attest"), open_now)
             said = [("Recorded by", by), (label, signer), ("Signed on", on)]
-            said += [("Changed since signing", changed), ("Open now", open_now)]
+            said += [("Changed since signing", changed), *covered, ("Open now", open_now)]
             gone = withdrawn.get(key)
             if gone is not None and int(gone[0].seq) > since:
                 said += [
@@ -168,6 +178,21 @@ def _certificate(
             name = key if step is None else step.name
             rows.extend((name, fact, value) for fact, value in said)
     return KitSection("certificate", "Certificate", "", ("Step", "Fact", "Value"), tuple(rows))
+
+
+def _covered(
+    conn: Connection, system: str, key: str, kept: Mapping[str, Any] | None, open_now: str
+) -> list[tuple[str, str]]:
+    """What the signature kept, and whether those records are the same now. ``n/a`` for all of it
+    when the lowest viewer cannot check the subsystem; nothing for a step no code covers."""
+    if kept is None:
+        return []
+    now = None if open_now == NO_NUMBER else attest.covered(conn, system, key)
+    if now is None:
+        return [(label, NO_NUMBER) for label, _ in _COVERED] + [("Records covered", NO_NUMBER)]
+    same = NO_CHANGE if now["hash"] == kept["hash"] else CHANGED
+    counts = [(label, str(kept["counts"][name])) for label, name in _COVERED]
+    return [*counts, ("Records covered", same)]
 
 
 def _day(conn: Connection, scope: str, recorded_at: object) -> str:
@@ -216,4 +241,4 @@ def _changed(conn: Connection, system: str, signed: int) -> str:
         for word, found in (("added", added), ("removed", removed))
         if found
     ]
-    return "; ".join(said) or "no change"
+    return "; ".join(said) or NO_CHANGE

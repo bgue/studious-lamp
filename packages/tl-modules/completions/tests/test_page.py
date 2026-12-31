@@ -200,6 +200,10 @@ def test_the_signature_and_the_tags_changed_since_it(plant: Plant) -> None:
         "Signed by": "Con2",
         "Signed on": day,
         "Changed since signing": "no change",
+        "Tags covered": "2",
+        "ITR steps verified": "2",
+        "ITR steps waived": "0",
+        "Records covered": "no change",
         "Open now": "0",
     }
     assert certificate(plant) == signed
@@ -271,12 +275,16 @@ def test_a_step_opened_again_after_its_signature_shows_none(
     mc, rfc = "Mechanical completion", "Ready for commissioning"
     sign(plant)
     assert shown()[mc]["Signed by"] == "Con2" and shown()[rfc] == none
-    bare.call("con", "AddStep", traveler_id=plant.mc, step_key="mc", cause_ref=plant.pump)
-    assert shown() == {mc: none, rfc: none}
-    plant.record()
-    assert shown() == {mc: none, rfc: none}
+    bare.call("con", "WithdrawCertificate", system=plant.sub, reason="wrong boundary")
+    for record in (lambda: None, plant.record):
+        record()
+        found = shown()
+        assert found[rfc] == none and found[mc]["Withdrawn by"] == "Con"
+        assert found[mc]["Signed by"] == found[mc]["Signed on"] == ""
     plant.confirm(attempt=2)
-    assert shown()[mc]["Signed by"] == "Con2"
+    found = shown()
+    assert found[mc]["Signed by"] == "Con2" and "Withdrawn by" not in found[mc]
+    assert found[rfc] == none
 
 
 def test_a_name_with_a_line_break_does_not_break_the_page(plant: Plant) -> None:

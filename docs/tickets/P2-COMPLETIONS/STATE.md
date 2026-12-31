@@ -9,9 +9,9 @@ T6 t mrg l bdd6f1057 own check sheets runbook; ready
 S10 p mrg f caa33fa76 withdraw; G8 pending
 S11 p mrg f 9dda47ae0 redo and sheet hold; G9 pending
 S8 p mrg f 15a607a9a confirm hook; G6 pending
-S9 p gr f 0399f6573 frozen record; review fixes
-T7 t todo f - demo 9-13; after S9 S10 S11
-T8 t todo l - docs 1b; after S9 S10 S11
+S9 p mrg f 64dfaefd6 covered record; G7 pending
+T7 t mrg f d925a0b12 demo 9-13
+T8 t mrg l a185b91ab docs 1b
 ## DEC
 D1-D30 slice 1, in the history of this file (commit 01367ed51); still in force.
 D31 2026-12-31 hook = `TravelerSubject.attest` beside `blockers`, not an entry point group (S8; Q43)
@@ -29,11 +29,8 @@ W4 wave review: 4 MD fixed (S6, S7), 4 LO answered (`W4-security-review.md`).
 ## OPEN
 Q47-Q49 can wait (`OWNER-QUESTIONS.md`)
 ## NEXT
-1. Dispatch T5 and T6 (ready, no shared file).
-2. S9: fixes of the security review, hosted run, merge.
-3. T7 and T8 after it.
-4. T7 (paste signatures first), T8; security review of S8 to S11; full gate; increment report.
-5. Owner gates G1, G2, G3, G5 (slice 1) and G6 to G10 (1b) pending.
+1. Slice 1b is done; report `docs/reports/P2-COMPLETIONS.md`.
+2. Owner gates G1, G2, G3, G5 (slice 1) and G6 to G10 (1b) pending; Q47 to Q50 can wait.
 ## REFS
 README "Re-plan r5", "Re-plan r1". Specs S8-sign-seam, S9-covered-record, S10-withdraw, S11-redo-itrs; tickets
 T5-report, T6-own-check-sheets, T7-demo-clauses-9-13, T8-docs-1b. `OWNER-QUESTIONS.md`.

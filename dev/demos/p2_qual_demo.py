@@ -545,7 +545,7 @@ def register_rows(world: World) -> str:
         ("list", every, exported()),
         ("open", opened, exported("--list", "open")),
     ):
-        check(rows and export, f"{name}: no rows")
+        check(bool(rows and export), f"{name}: no rows")
         # whole rows: the command line prints the columns alone, as the export does
         check(rows == export, f"{name} and its export differ")
     all_keys = {r["key"] for r in every}
@@ -613,7 +613,11 @@ def act_fields(command: str, issue: str, step: str) -> dict[str, Any]:
 def agent(world: World) -> str:
     tools = agent_session([])[0]
     found = [t for t in tools if "issue" in t.lower() or "step" in t.lower()]
-    check(found == ["propose_issue"], f"the agent's issue and step tools are {found}")
+    # the second is for travelers of tags and scope items; that it finds no issue's is shown below
+    check(
+        found == ["propose_issue", "propose_step_record"],
+        f"the agent's issue and step tools are {found}",
+    )
     events = world.events()
     before = world.scalar("SELECT COUNT(*) FROM cur_quality_issue")
     failed, got, said = agent_call(
@@ -654,6 +658,22 @@ def agent(world: World) -> str:
         )
     check(world.events() == events, "an agent's step command wrote events")
     ok("8. the five step commands answer the agent 403 agent_must_propose with its message")
+    traveler = world.one(
+        "SELECT id FROM cur_route_traveler WHERE subject_id = :i", i=str(row["id"])
+    )["id"]
+    key = world.key(str(traveler))
+    never = f"{key[:-4]}9999"
+    said_of = []
+    for one in (key, never):
+        failed, _, said = agent_call(
+            "propose_step_record",
+            {"project": PROJECT, "traveler_key": one, "step_key": "disposition"},
+        )
+        check(failed, f"propose_step_record took {one}")
+        said_of.append(said.replace(one, "KEY"))
+    check(said_of[0] == said_of[1], f"the traveler of the issue shows: {said_of}")
+    check(world.events() == events, "a refused propose_step_record wrote events")
+    ok("8. propose_step_record answers for the issue's traveler as for one that was never made")
     world.put(proposed=str(row["id"]))
     return "the agent proposed, a person accepted; no tool and no command lets it act on a step"
 
@@ -972,7 +992,7 @@ def check_lists(listing: dict[str, Callable[[], Answer]], named: set[str], befor
             check(text in body, f"{name}: the answer lacks {text!r}: {body[:200]}")
         found = sorted(v for v in named if v in body)
         if before and name not in SILENT_LISTS:
-            check(found, f"{name} names no issue before the restriction")
+            check(bool(found), f"{name} names no issue before the restriction")
         else:
             when = "before" if before else "after"
             check(not found, f"LEAK {name} {when} the restriction: names {found[:4]}")

@@ -80,6 +80,7 @@ SHEET_OF = {
     ("itr-valve-manual", "a-install"): "itr-valve-a01",
 }
 MSG_DOER = "the person who did a step may not confirm it"
+MSG_CODE = "this signature is sent with its sign code; look at the step again"
 MSG_WAITING = "no tag of this subsystem is waiting for ITRs"
 MSG_NO_ROUTE = "no ITR route"
 
@@ -765,12 +766,27 @@ def sign_off(world: World) -> str:
             seen_fact_event_ids=fact_ids(world, tid, "mc", 2),
         )
     ok(f"6. {WORD} may not confirm mc: {MSG_DOER}; {lh} may not: {MSG_SIGN}")
+    seen = fact_ids(world, tid, "mc", 2)
+    refused(
+        world,
+        hs,
+        409,
+        MSG_CODE,
+        "ConfirmStep",
+        traveler_id=tid,
+        step_key="mc",
+        attempt=2,
+        seen_fact_event_ids=seen,
+    )
+    code = steps_by_key(world, world.key(tid))["mc"]["attest"]["hash"]
+    ok(f"6. {hs} may not confirm mc without the sign code of the traveler: {MSG_CODE}")
     world.api(hs).ok(
         "ConfirmStep",
         traveler_id=tid,
         step_key="mc",
         attempt=2,
-        seen_fact_event_ids=fact_ids(world, tid, "mc", 2),
+        seen_fact_event_ids=seen,
+        attest_hash=code,
     )
     status = world.scalar("SELECT status FROM cur_core_record WHERE id = :i", i=tid)
     check(status == "Complete", f"the turnover traveler is {status}, not Complete")
@@ -779,6 +795,11 @@ def sign_off(world: World) -> str:
         "the first pump signed; punch and deficiency closed; the walkdown refused, then mc "
         "confirmed; turnover Complete"
     )
+
+
+COVERED = ("Tags covered", "ITR steps verified", "ITR steps waived", "Records covered")
+#: What the signature of clause 6 covered of 200-01.
+SIGNED_COVER = dict(zip(COVERED, ("13", "16", "0", "no change"), strict=True))
 
 
 def certificate(world: World) -> str:
@@ -792,6 +813,10 @@ def certificate(world: World) -> str:
     check(facts["Changed since signing"] == "no change", facts["Changed since signing"])
     check(facts["Open now"] == "0", f"Open now {facts['Open now']}")
     ok("7. certificate: recorded by Priya Nair, signed by Hana Sato, no change, open now 0")
+    covered = {name: facts.get(name) for name in COVERED}
+    check(covered == SIGNED_COVER, f"covered {covered}")
+    said = ", ".join(f"{name} {value}" for name, value in covered.items())
+    ok(f"7. certificate: {said}")
 
     pump = [t for t in tags if t["cls"] == "Pump"][0]
     world.api(USER).ok(
@@ -800,6 +825,7 @@ def certificate(world: World) -> str:
     facts = certificate_facts(world, "200-01")
     check(facts["Open now"] == "1", f"Open now {facts['Open now']} after a punch item")
     check(facts["Signed by"] == "Hana Sato", f"Signed by {facts['Signed by']} after a change")
+    check(facts["Records covered"] == "no change", facts["Records covered"])
     ok(f"7. {USER} raises a category A punch item on a pump: open now 1; signed by unchanged")
 
     vessel = [t for t in tags if t["cls"] == "Vessel"][0]
@@ -814,6 +840,8 @@ def certificate(world: World) -> str:
         facts["Changed since signing"] == f"removed: {vessel['number']}",
         f"Changed since signing is {facts['Changed since signing']}",
     )
+    check(facts["Records covered"] == "changed since signing", facts["Records covered"])
+    check(facts["Tags covered"] == SIGNED_COVER["Tags covered"], facts["Tags covered"])
     ok(f"7. {USER} removes {vessel['number']} with a reason: {facts['Changed since signing']}")
     return (
         "the certificate shows the signers; a later punch item and a removal are shown as changes"

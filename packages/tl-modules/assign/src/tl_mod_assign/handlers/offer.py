@@ -5,7 +5,8 @@ each step line; a crew is one of the project, Active, with a foreman today, whos
 and of the window may all read it. Any other answer is the one text an unknown account gets
 (L-P1-I7A-15). The step lines
 of one offer belong to one traveler that is Open or In progress, each names an included step that
-is ``ready`` or ``not_ready``, and a step is on at most one open assignment. The record is made
+is ``ready`` or ``not_ready``, and a step is on at most one open assignment. A step signed with a
+code (``TravelerSubject.attest``) is signed on its traveler and is not offered. The record is made
 first and ``Assignment.Offered`` is a second append of the same unit (the event names the
 record's id).
 """
@@ -25,6 +26,7 @@ from tl_core.services.records import create_module_record
 from tl_core.subject_chain import is_issue_traveler, is_long_traveler
 from tl_core.uow import UnitOfWork
 from tl_mod_route.errors import MSG_TRAVELER_STATE
+from tl_mod_route.handlers.attest import declared
 from tl_mod_route.handlers.common import load_record, load_traveler, record_state
 from tl_mod_route.handlers.step import views_for
 from tl_mod_route.names import (
@@ -44,6 +46,7 @@ from tl_mod_assign.errors import (
     MSG_LINES,
     MSG_LONG_TRAVELER,
     MSG_ONE_TRAVELER,
+    MSG_SIGN_ON_TRAVELER,
     MSG_STATE,
     MSG_STEP_NOT_OFFERABLE,
     MSG_STEP_ON_ASSIGNMENT,
@@ -180,6 +183,9 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
                 or view.state not in (READY, NOT_READY)
             ):
                 raise AssignRuleError(MSG_STEP_NOT_OFFERABLE)
+            # the assignment's confirm carries no code: the work would end where it cannot go on
+            if declared(traveler.subject_type, step) is not None:
+                raise AssignStateError(MSG_SIGN_ON_TRAVELER)
             if conn.execute(
                 _OPEN_LINE_SQL,
                 {"traveler": traveler.id, "step": key, "states": list(ASSIGNMENT_OPEN_STATES)},

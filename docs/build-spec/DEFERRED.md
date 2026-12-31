@@ -450,7 +450,6 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Item | Why deferred | Phase |
 |---|---|---|
 | The route's refusal "this step waits for a linked record to be closed" misleads for the other holds of a certificate (no tag, ITR not verified, replaced tag, failed walkdown) | One fixed route text for every ready blocker; the subsystem page says which check blocks | With the next route piece |
-| Completions batch 1b: the attestation (preview with counts and hash, refusal when it moved, stored counts, refusal of a bare confirm of a signed System step) and `tl report completions` | The demo signs without a frozen count (owner question Q19) | Before first site use |
 | A pending members proposal stores tag numbers as text, and the filter of a proposal's readers works on record ids (S3 review, F1) | No tag has a class today, so none can be restricted | Before a tag can be restricted |
 | A second signed step on a turnover route (ready for commissioning) without a check sheet can be recorded but neither confirmed nor waived: the walkdown check fails a step that has no sheet (S4b review) | The sample route has one signed step, and it has a sheet | With slice 2, before that step is added |
 | The web evidence list of a turnover step reads 500 sheets of a form in the project and then picks the subsystem's, so a sheet past the cut cannot be cited there (S4b) | No project is near 500 walkdowns | With the next web piece |
@@ -458,6 +457,9 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | An assignment marked Done whose step was then refused and waived stays Done for good: it can be neither cancelled nor confirmed (wave review, N3; older than completions) | The traveler goes on without it; only the assignment list shows it | With the next assignment piece |
 | A redo asks the other subsystems of a tag for a standing signature (`signed_at`, `_refuse_signed_for`) and passes when such a subsystem is hidden from the actor or has no turnover traveler (S11 re-check, G1) | Not reachable: a system has no class and no void | Refuse instead, before a system can be voided or restricted |
 | Photos and material lots recorded on voided ITR work may be named again after a redo; only the check sheet may not (S11 re-check, G2) | The sample ITRs ask for no photo, and the rule (Q45) speaks of sheets | When a company ITR route asks for photos |
+| On a turnover route with a second signature: it reads `ready` before the first is signed, a record made then is refused as "recorded before ... was done again", and a confirmed step without a signature stays confirmed when an earlier signature is withdrawn (S9 re-check, G2) | The sample route has one signed step | Before a route with a second signature is used |
+| `GET /projects/{project}/schema/impact` returns no `digest`, though its text says the digest confirms an adoption: `ImpactReport.digest` is a plain property (T7) | The terminal prints the digest; an API client reads it only from the 409 text | With the next schema registry piece |
+| On a SQLite ledger file in dev, a read with the session of an account disabled since sign-in falls back to the file's owner instead of being refused (`tl_cli/session.py` `session_viewer`, T7) | The file's owner can read the file anyway; on Postgres the fallback is the lowest viewer | With the next change of the terminal's sessions |
 
 ## P2-REGISTER S7 follow-ups (2026-12-30)
 | Item | Why deferred | Phase |

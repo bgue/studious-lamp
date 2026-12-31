@@ -35,6 +35,7 @@ from tl_mod_route.errors import (
     MSG_NO_STEP,
     MSG_NOT_DONE,
     MSG_NOT_WAIVABLE,
+    MSG_SIGNED_AFTER,
     MSG_STRICT,
     MSG_TRAVELER_STATE,
     MSG_UNKNOWN,
@@ -61,8 +62,10 @@ from tl_mod_route.handlers.common import (
 from tl_mod_route.handlers.confirm import (
     complete_if_finished,
     is_ordered,
+    require_not_redone,
     require_sign,
     require_signed_before,
+    steps_before,
 )
 from tl_mod_route.handlers.step import evidence_audience, live_traveler, view_of, views_for
 from tl_mod_route.names import (
@@ -134,6 +137,8 @@ def check_waive(
     except ForbiddenError:  # a waiver answers the assignee as it answers a doer
         raise ForbiddenError(MSG_DOER) from None
     require_signed_before(route, views, step, ordered=is_ordered(traveler))
+    if signed_system:  # a waiver signs too: not on work from before an earlier step was done again
+        require_not_redone(route, facts, step, view.attempt)
     if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
         raise RouteStateError(MSG_BLOCKED)
     return view
@@ -233,7 +238,20 @@ def check_add(
             raise RouteStateError(MSG_ATTEMPT_OPEN)
         attempt = latest.attempt + 1
     require_sign(conn, actor, traveler, step)
+    if traveler.subject_type == SYSTEM:
+        _refuse_signed_after(traveler, route, step_key)
     return step, attempt
+
+
+def _refuse_signed_after(traveler: TravelerRow, route: RouteDef, step_key: str) -> None:
+    """A turnover signature ends by its withdrawal only, with a reason (ADR-0090 d5): no attempt is
+    added to a step that stands signed, nor to one a standing signature rests on."""
+    for step in route.steps:
+        latest = traveler.rows.get(step.key)
+        if step.sign is None or latest is None or latest.state not in (CONFIRMED, WAIVED):
+            continue
+        if step_key == step.key or step_key in steps_before(route, step.key):
+            raise RouteStateError(MSG_SIGNED_AFTER)
 
 
 def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:

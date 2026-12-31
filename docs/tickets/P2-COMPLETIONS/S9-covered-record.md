@@ -59,6 +59,13 @@ Mutants (sentinel plus 4): sheet status dropped; member state dropped; reader's 
 `assign/handlers/offer.py`, `route/views.py`, their tests, tests and `dev/demos/p2_completions_demo.py` that confirm a turnover step (consequential), `docs/reports/P2-COMPLETIONS/S9.md`.
 Not: other route files, viewers, baselines.
 
+## Added by the security review (2026-12-31)
+- F1, F5: of a sheet the hash says which one it is and whether it still stands as recorded, not its status word: a returned or voided
+  walkdown says `changed`, a routine accept does not. F6: the sheet of a waived step is not asked; a hidden sheet gives `n/a`.
+- F2: a waiver of a signed step of a turnover traveler asks `require_not_redone` too. F3: such a step follows every earlier step.
+- F4: `AddStep` opens no step of a turnover traveler that stands signed or that a standing signature rests on.
+- Allowed for these: `route/handlers/{acts,confirm}.py`, `route/errors.py`.
+
 ## Gate and demo
 `just check`; `just gate` completions, tl-web; `just gate-pg` completions; `just demo P2-COMPLETIONS` on both.
 Demo clause 9 (T7): a confirm without the code is refused; signing works; the page shows the covered counts.
