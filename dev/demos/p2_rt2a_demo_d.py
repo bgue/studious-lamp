@@ -2,7 +2,8 @@
 
 Mode ``agents``: the agent ``scout`` (its account and token are made by the shell, as
 ``p2_qual_demo.py`` makes its agent) reads the travelers, the assignments and the crews over MCP and
-REST, every row at the lowest class; the three REST work reads are refused to it. It files three
+REST, every row at the lowest class; the three REST work reads are refused to it. It proposes a
+traveler of its own, which mokafor accepts. On that traveler it files three
 pending proposals: a step record of a photo-free step, a location and an offer of another
 photo-free step to a person. The ledger holds no event of those commands. lhartmann accepts the
 record (``recorded_by`` is lhartmann; the event names the proposal and its proposer), is refused
@@ -30,12 +31,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p2_mod3_demo import check, ok  # noqa: E402
 from p2_rt1_demo import run_clause  # noqa: E402
 from p2_rt1_world import (  # noqa: E402
+    PACKAGE,
     PROJECT,
+    ROUTE_ID,
     SCOPE,
     TODAY,
     Api,
+    Work,
     World,
     assignment_key,
+    ensure_iwp,
     steps_of,
 )
 from p2_rt2a_demo import (  # noqa: E402
@@ -46,8 +51,10 @@ from p2_rt2a_demo import (  # noqa: E402
     post,
     refused_json,
 )
+from p2_rt2a_demo_c import EDITION, EDITION_VERSION  # noqa: E402
 
 AGENT = "scout"
+TITLE = "Agent slab"  # the scope item the clause makes
 #: the refusal of the doer rule as the API words it (the step, not the work)
 DOER = "the person who did a step may not confirm it"
 AGENT_ACTOR = f"agent:{AGENT}"
@@ -179,12 +186,61 @@ def rest_refused(world: World, key: str) -> None:
     ok(f"{AGENT}: my-work, reconfiguration-due and the preview answer 403 '{NOT_OPEN}'")
 
 
+def own_traveler(world: World) -> Work:
+    """A traveler of this clause's own, which the agent proposes and mokafor accepts: the earlier
+    clauses use up the steps of the working traveler. It is on the edition P200 has adopted."""
+    api, mo = world.api("lhartmann"), world.api("mokafor")
+    made = api.ok(
+        "CreateScopeItem",
+        commodity="concrete",
+        description=TITLE,
+        qty="10",
+        uom="m3",
+        est_hours="6.0",
+    )
+    item_id = str(made["stream_id"])
+    iwp = ensure_iwp(world, item_id)
+    subject = world.one("SELECT key FROM cur_core_record WHERE id = :i", i=item_id)["key"]
+    adopted = world.rows(
+        "SELECT semver AS v FROM cur_schemareg_adoption WHERE project = :p AND package = :n",
+        p=PROJECT,
+        n=EDITION,
+    )
+    newer = bool(adopted) and adopted[0]["v"] == EDITION_VERSION
+    arguments: dict[str, Any] = {
+        "project": PROJECT,
+        "subject_key": subject,
+        "route_package": f"{EDITION}@{EDITION_VERSION}" if newer else PACKAGE,
+        "route_id": ROUTE_ID,
+        "route_version": 2 if newer else 1,
+    }
+    count = "SELECT COUNT(*) AS n FROM cur_route_traveler"
+    before = int(world.scalar(count))
+    _, [(failed, got, said)] = agent_session([("propose_traveler", arguments)])
+    check(not failed, f"the proposal of a traveler was refused: {said[:300]}")
+    check(proposal_of(got)["status"] == "pending", f"it is {proposal_of(got)['status']}")
+    check(int(world.scalar(count)) == before, "a proposed traveler exists before the accept")
+    pid = proposal_of(got)["proposal_id"]
+    status, done = mo.raw("POST", f"/proposals/{pid}/accept", b"{}", "application/json")
+    check(status == 200 and done["status"] == "accepted", f"accept it: {status} {done}")
+    found = world.one(
+        "SELECT r.id AS id, r.key AS key FROM cur_route_traveler t "
+        "JOIN cur_core_record r ON r.id = t.id WHERE t.subject_id = :i",
+        i=item_id,
+    )
+    status, history = mo.get(f"/records/{found['id']}/history")
+    check(status == 200, f"the history of the traveler answered {status}")
+    check(history[0]["actor"] == "user:mokafor", f"its actor is {history[0]['actor']}")
+    ok(f"{AGENT} proposes a traveler for {subject}; mokafor accepts: {found['key']}, actor mokafor")
+    return Work(str(found["key"]), str(found["id"]), item_id, iwp)
+
+
 def agents(world: World) -> str:
-    work = world.work()
     mo, lh = world.api("mokafor"), world.api("lhartmann")
     if crew_id(world) is None:  # the crew clause 1 forms; a run of this clause alone forms it
         status, made = post(mo, "FormCrew", name=CREW_NAME, members=MEMBERS, foreman=FOREMAN)
         check(status == 200 and isinstance(made, dict), f"mokafor FormCrew: {status} {made}")
+    work = own_traveler(world)
     travelers, assignments, crews = reads(world)
     rest_refused(world, work.key)
 
@@ -264,7 +320,7 @@ def agents(world: World) -> str:
         for e in history
         if e["event_type"] == "Step.Recorded" and e["payload"]["step_key"] == record_step
     ]
-    check(recorded, "no Step.Recorded event for the proposed step")
+    check(bool(recorded), "no Step.Recorded event for the proposed step")
     event = recorded[-1]
     payload = event["payload"]
     check(payload["recorded_by"] == "user:lhartmann", f"recorded_by is {payload['recorded_by']}")
@@ -290,7 +346,7 @@ def agents(world: World) -> str:
             seen_fact_event_ids=[event["event_id"]],
         ),
         DOER,
-        "lhartmann confirms the step he recorded",
+        "lhartmann confirms the step they recorded",
     )
     status, got = post(
         mo,
@@ -325,7 +381,8 @@ def agents(world: World) -> str:
     ok(f"lhartmann accepts the offer of {offer_step} to {OFFER_TO}: offered_by user:lhartmann")
     return (
         f"{AGENT} reads {travelers} travelers, {assignments} assignments and {crews} crews at the "
-        "lowest class and is refused the three REST work reads; it files a step record, a "
+        "lowest class and is refused the three REST work reads; it files a traveler, "
+        "a step record, a "
         "location and an offer; lhartmann accepts them (recorded_by and offered_by are "
         "lhartmann), the recorder is refused the confirm and mokafor confirms; an offer to the "
         "agent is refused"
