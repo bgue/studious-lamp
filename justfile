@@ -69,6 +69,10 @@ gate-pg *args:
 sqlite354 *args:
     bash dev/sqlite354.sh {{args}}
 
+# Dated tests with the machine clock DAYS ahead; prints what fails there (needs faketime; dev/clock_ahead.sh; by hand at phase exit)
+clock-ahead days *paths:
+    bash dev/clock_ahead.sh {{days}} {{paths}}
+
 # Merge train: merge unit branches into an integration branch in the order given, in a clean worktree (dev/merge-train.sh; `--dry-run` changes nothing)
 train *args:
     bash dev/merge-train.sh {{args}}

@@ -7,6 +7,7 @@ otherwise; ``uma`` offers, ``con`` is a controller outside the crew.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -42,6 +43,7 @@ from tl_mod_assign.testing import RtWorld
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_route import errors as e
 from tl_mod_route.handlers import step
+from tl_testkit.clock import pinned_clock
 from tl_testkit.quality.punch_world import SCOPE
 
 __all__ = ["at"]  # the clock fixture of the crew tests
@@ -562,6 +564,14 @@ def _zones(world: RtWorld) -> None:
             )  # fmt: skip
 
 
+@pytest.fixture
+def march() -> Iterator[None]:
+    """One instant for every record of the ledger, before the days the test counts."""
+    with pinned_clock(datetime(2027, 3, 1, 12, tzinfo=UTC)):
+        yield
+
+
+@pytest.mark.usefixtures("march")  # set up before ``world``, which writes the first records
 @pytest.mark.parametrize("named", [True, False])
 def test_a_later_lock_of_the_company_zone_lets_no_member_out(
     world: RtWorld, at: Clock, monkeypatch: pytest.MonkeyPatch, named: bool
