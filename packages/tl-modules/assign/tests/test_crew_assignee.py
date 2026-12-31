@@ -27,6 +27,7 @@ from tl_mod_assign.handlers import life
 from tl_mod_assign.testing import SPEC, RtWorld
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_route import errors as e
+from tl_mod_route.handlers import step
 from tl_testkit.quality.punch_world import SCOPE
 
 TODAY, LATE = "2026-03-10", "2026-03-16"
@@ -43,7 +44,7 @@ Clock = Callable[[str], None]
 def at(monkeypatch: pytest.MonkeyPatch) -> Clock:
     def move(day: str) -> None:  # noon UTC of the day, which is the same day on the site
         now = datetime.fromisoformat(f"{day}T12:00:00").replace(tzinfo=UTC)
-        for module in (engine, crew_set, life):
+        for module in (engine, crew_set, life, step):  # ``step``: the day work was recorded
             monkeypatch.setattr(module, "utcnow", lambda: now)
 
     move(TODAY)
