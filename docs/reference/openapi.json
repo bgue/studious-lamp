@@ -38755,6 +38755,18 @@
             ],
             "title": "Assignment Id"
           },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
           "causation_id": {
             "anyOf": [
               {
@@ -93211,7 +93223,7 @@
     },
     "/commands/RecordStep": {
       "post": {
-        "description": "Record that a step was done: a fact, stamped with the actor and the server time. A second\nfact for the same attempt corroborates the first. ``done_at`` defaults to now.",
+        "description": "Record that a step was done: a fact, stamped with the actor and the server time. A second\nfact for the same attempt corroborates the first. ``done_at`` defaults to now. ``attempt`` is\nthe attempt the caller saw: the step on another one refuses the command.",
         "operationId": "command_RecordStep",
         "parameters": [
           {

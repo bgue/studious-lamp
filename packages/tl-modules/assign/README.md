@@ -3,7 +3,7 @@
 Purpose: assignments of work to people (ADR-0040, P2-RT1). One record type, `assign.Assignment` (`P123-ASG-0001`): an offer of
 lines (steps of one traveler, or plain work) to one person for a window, accepted, done and confirmed.
 
-## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
+## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; all `delegation: excluded:reserved`; `OfferAssignment` proposable)
 | Command | Word | Purpose |
 |---|---|---|
 | `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offered, countered, accepted, on the way or done one (not one on site) |
@@ -13,6 +13,9 @@ lines (steps of one traveler, or plain work) to one person for a window, accepte
 | `MarkMissed` | `assign.offer` | the offerer or a controller, outside the assignee set, after the window's last day |
 | `AnswerCounter` | `assign.offer` | the offerer or a controller, outside the assignee set, accepts or rejects the proposed window |
 | `ConfirmAssignment` | `assign.confirm` | confirm every line in one unit or none; needs `route.step.confirm` too; never the doer or the assignee |
+
+An agent may **propose** an offer (MCP `propose_assignment_offer`); a person with `assign.offer` accepts and is the one who
+offered. It proposes no other command of this module, and no act on a crew.
 
 ## Files
 - Schema: `schema/modules/assign/` (`module.yaml`, `assignment.yaml`, `events.yaml`); workflow

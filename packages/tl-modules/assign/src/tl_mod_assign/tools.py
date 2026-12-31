@@ -38,7 +38,7 @@ from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     Summary,
     _result,
 )
-from tl_mod_route.tools import proposing_scope, traveler_id_of
+from tl_mod_route.tools import proposing_scope, refuse_ids, traveler_id_of
 
 from tl_mod_assign import MODULE
 from tl_mod_assign import views as assign_views
@@ -51,7 +51,14 @@ from tl_mod_assign.commands import (
     Line,
     OfferAssignment,
 )
-from tl_mod_assign.errors import MSG_UNKNOWN_ASSIGNEE, AssignRuleError
+from tl_mod_assign.errors import (
+    MSG_ONE_TRAVELER,
+    MSG_STEP_ON_ASSIGNMENT,
+    MSG_UNKNOWN_ASSIGNEE,
+    MSG_WINDOW,
+    AssignRuleError,
+    AssignStateError,
+)
 from tl_mod_assign.names import CREW
 
 #: ``identity.py`` ORs these into ``MCP_ACTIONS``; a tool not listed there is refused.
@@ -173,39 +180,63 @@ def propose_assignment_offer_impl(
     summary: str | None,
     intent: Intent | None = None,
 ) -> ProposalResult:
+    refuse_ids(
+        assignee,
+        window_start,
+        window_end,
+        [line.model_dump() for line in lines],
+        shift,
+        place,
+        location_ref,
+        summary,
+    )
     scope = proposing_scope(project)
     with ctx.factory(True) as uow:
         _require_view(uow.conn(), ctx.actor, scope)
-        kind, assignee_id = _assignee_id(uow, scope, assignee)
+        # the lines and the window are checked before the assignee is looked up, so that a wrong
+        # offer answers alike for a name that is an assignee and one that is not
         travelers = {
             line.traveler_key: traveler_id_of(uow, ctx.actor, scope, line.traveler_key)
             for line in lines
             if line.traveler_key is not None
         }
-    command = OfferAssignment(
-        actor=ctx.actor,
-        source=proposals.source_for(ctx.actor),
-        scope=scope,
-        assignee_kind="crew" if kind == "crew" else "person",
-        assignee_id=assignee_id,
-        window_start=window_start,
-        window_end=window_end,
-        shift=shift,
-        place=place,
-        location_ref=location_ref,
-        lines=[
-            Line(
-                kind=line.kind,
-                traveler_id=None if line.traveler_key is None else travelers[line.traveler_key],
-                # a null character is in no step key; Postgres refuses it as a parameter
-                step_key=None if line.step_key is None else line.step_key.replace("\0", "?"),
-                text=line.text,
-                qty=line.qty,
-                unit=line.unit,
-            )
-            for line in lines
-        ],
-        intent=intent,
+        command = OfferAssignment(
+            actor=ctx.actor,
+            source=proposals.source_for(ctx.actor),
+            scope=scope,
+            assignee_id="user:",  # replaced below, once the offer itself is sound
+            window_start=window_start,
+            window_end=window_end,
+            shift=shift,
+            place=place,
+            location_ref=location_ref,
+            lines=[
+                Line(
+                    kind=line.kind,
+                    traveler_id=None if line.traveler_key is None else travelers[line.traveler_key],
+                    # a null character is in no step key; Postgres refuses it as a parameter
+                    step_key=None if line.step_key is None else line.step_key.replace("\0", "?"),
+                    text=line.text,
+                    qty=line.qty,
+                    unit=line.unit,
+                )
+                for line in lines
+            ],
+            intent=intent,
+        )
+        if command.window_end < command.window_start:
+            raise AssignRuleError(MSG_WINDOW)
+        if len(set(travelers.values())) > 1:
+            raise AssignRuleError(MSG_ONE_TRAVELER)
+        steps = [(x.traveler_id, x.step_key) for x in command.lines if x.kind == "step"]
+        if len(set(steps)) != len(steps):
+            raise AssignStateError(MSG_STEP_ON_ASSIGNMENT)
+        kind, assignee_id = _assignee_id(uow, scope, assignee)
+    command = command.model_copy(
+        update={
+            "assignee_kind": "crew" if kind == "crew" else "person",
+            "assignee_id": assignee_id,
+        }
     )
     default = f"Offer work to {assignee}, {window_start} to {window_end}"
     view = proposals.submit(

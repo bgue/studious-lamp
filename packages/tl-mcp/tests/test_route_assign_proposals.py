@@ -25,12 +25,18 @@ from tl_core.services.errors import (
     ProposalDeciderError,
     ProposalNotFoundError,
 )
+from tl_core.util import new_ulid
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
 from tl_mod_assign.testing import PACKAGE, provider, write_package
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_quality.testing import provider as quality_provider
-from tl_mod_route.errors import MSG_EVIDENCE
+from tl_mod_route.errors import (
+    MSG_ATTEMPT_MOVED,
+    MSG_EVIDENCE,
+    MSG_ID_VALUE,
+    RouteStateError,
+)
 from tl_mod_route.handlers import step as step_handlers
 from tl_testkit.mcp.mcp_harness import McpHarness
 
@@ -499,3 +505,205 @@ def test_an_agent_with_no_grant_on_the_module_files_nothing(
     for tool, args in cases:
         refused(env, tool, **args)
     assert queue(env, "user:dora") == []
+
+
+# --- what the review of the proposals asked for (P2-RT2A S7c) ------------------------------------
+
+
+def stored(env: McpHarness, proposal_id: str) -> Any:
+    with env.factory(True) as uow:
+        return proposals.get_proposal(uow.conn(), proposal_id)
+
+
+def later_by(monkeypatch: pytest.MonkeyPatch, **ahead: int) -> None:
+    moment = datetime.now(UTC) + timedelta(**ahead)
+    monkeypatch.setattr(step_handlers, "utcnow", lambda: moment)
+
+
+def test_a_record_left_without_a_time_keeps_the_time_it_was_proposed(
+    env: McpHarness, world: WalkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traveler = world.open_traveler_on_new_item()
+    world.verify_gate(traveler)
+    key = world.key(traveler)
+    before = datetime.now(UTC)
+    pid = filed(env, "propose_step_record", traveler_key=key, step_key="pour", quantity="12.5")
+    view = stored(env, pid)
+    done_at = datetime.fromisoformat(view.command["done_at"])
+    assert before - timedelta(seconds=1) <= done_at <= datetime.now(UTC)
+    assert view.summary.startswith(f"Record step pour of {key}, done {done_at:%Y-%m-%dT%H:%M}")
+    assert view.summary.endswith(", quantity 12.5")
+    later_by(monkeypatch, hours=73)
+    seen = things(world)
+    assert accept(world, env, pid, "user:uma").status == "failed"
+    assert things(world) == seen
+    tools = {t.name: t for t in asyncio.run(env.server.list_tools())}
+    said = json.dumps(tools["propose_step_record"].input_schema["properties"]["done_at"])
+    assert "time of this proposal" in said
+
+
+def test_a_subject_of_a_type_closed_to_agents_answers_as_no_record(
+    env: McpHarness, world: WalkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "techreg.Item" in agent_scope.closed_record_types()
+    item = world.key(new_item(world))
+    monkeypatch.setattr(agent_scope, "closed_record_types", lambda: frozenset({"awp.ScopeItem"}))
+    assert refused(env, "propose_traveler", **traveler_args(world, item)) == NO_KEY
+    assert queue(env, "user:dora") == []
+
+
+def test_a_subject_with_a_hidden_live_traveler_answers_as_no_record(
+    env: McpHarness, world: WalkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = new_item(world)
+    traveler = world.traveler("uma", item)
+    args = traveler_args(world, world.key(item))
+    original = cf.is_hidden
+
+    def hidden(conn: Any, record_id: str, *rest: Any, **kw: Any) -> bool:
+        return record_id == traveler or original(conn, record_id, *rest, **kw)
+
+    monkeypatch.setattr(cf, "is_hidden", hidden)
+    assert refused(env, "propose_traveler", **args) == NO_KEY
+
+
+def free_text_arguments(world: WalkWorld) -> list[tuple[str, Callable[[str], dict[str, Any]]]]:
+    """Every free-text argument of the four tools, as (tool, arguments given the value)."""
+    _, key = fresh_traveler(world)
+    item = world.key(new_item(world))
+    traveler = traveler_args(world, item)
+    step = {"traveler_key": key, "step_key": "formwork"}
+    place = {"traveler_key": key, "location_ref": "Bay 4"}
+    offer = offer_args(key)
+    line = offer["lines"][0]
+    work = {"kind": "work", "text": "Sweep"}
+
+    def with_(tool: str, base: dict[str, Any], name: str) -> Any:
+        return (tool, lambda value: {**base, name: value})
+
+    def with_line(base: dict[str, Any], name: str) -> Any:
+        return ("propose_assignment_offer", lambda v: {**offer, "lines": [{**base, name: v}]})
+
+    names = ("subject_key", "route_package", "route_id", "activity_ref", "location_ref")
+    cases = [with_("propose_traveler", traveler, n) for n in (*names, "summary")]
+    cases.append(("propose_traveler", lambda v: {**traveler, "inputs": {"area": v}}))
+    for name in ("traveler_key", "step_key", "quantity", "done_at", "summary"):
+        cases.append(with_("propose_step_record", step, name))
+    for name in ("traveler_key", "location_ref", "summary"):
+        cases.append(with_("propose_traveler_location", place, name))
+    for name in ("assignee", "shift", "place", "location_ref", "summary"):
+        cases.append(with_("propose_assignment_offer", offer, name))
+    cases += [with_line(line, n) for n in ("traveler_key", "step_key")]
+    cases += [with_line(work, n) for n in ("text", "unit", "qty")]
+    return cases
+
+
+def test_an_id_in_a_text_answers_alike_hidden_or_never_made(
+    env: McpHarness, world: WalkWorld
+) -> None:
+    ids = (world.secret_item, world.secret_traveler, world.open_item, new_ulid())
+    #: longer than the schema allows: refused before the tool runs, with the caller's own value
+    short = ("quantity", "unit", "qty")
+    for tool, make in free_text_arguments(world):
+        said = {call(env, tool, **make(one)) for one in ids}
+        if any(f"'{name}': '?'" in str(make("?")) for name in short):
+            assert all("string_too_long" in one for one in said), (tool, make("?"), said)
+            continue
+        assert len(said) == 1, (tool, make("?"), said)
+        one = said.pop()
+        assert one.startswith("ERROR") and one.endswith(MSG_ID_VALUE), (tool, make("?"), one)
+    assert queue(env, "user:dora") == []
+
+
+@pytest.mark.parametrize("refused_between", [True, False])
+def test_an_old_proposal_does_not_record_the_next_attempt(
+    env: McpHarness, world: WalkWorld, refused_between: bool
+) -> None:
+    traveler, key = fresh_traveler(world)
+    pid = filed(env, "propose_step_record", traveler_key=key, step_key="formwork")
+    assert stored(env, pid).command["attempt"] == 1
+    if refused_between:
+        world.call("rob", "RecordStep", traveler_id=traveler, step_key="formwork")
+        world.call(
+            "con",
+            "RefuseStep",
+            traveler_id=traveler,
+            step_key="formwork",
+            attempt=1,
+            reason="Crooked",
+        )
+    before = things(world)
+    done = accept(world, env, pid, "user:uma")
+    if refused_between:
+        assert done.status == "failed" and things(world) == before
+        assert world.fact_ids(traveler, "formwork", 2) == []
+        with pytest.raises(RouteStateError, match=MSG_ATTEMPT_MOVED):
+            world.call("uma", "RecordStep", traveler_id=traveler, step_key="formwork", attempt=1)
+    else:
+        assert done.status == "accepted", done.reason
+        assert len(world.fact_ids(traveler, "formwork")) == 1
+
+
+def test_a_wrong_offer_answers_alike_whoever_it_is_for(env: McpHarness, world: WalkWorld) -> None:
+    _, key = fresh_traveler(world)
+    _, other = fresh_traveler(world)
+    crew = world.key(form_crew(world))
+    offer = offer_args(key)
+    step = offer["lines"][0]
+    wrong = [
+        {**offer, "window_start": "2026-12-09", "window_end": "2026-12-01"},
+        {**offer, "window_end": "2026-13-01"},
+        {**offer, "lines": [{**step, "text": "Sweep"}]},
+        {**offer, "lines": [step, step]},
+        {**offer, "lines": [step, {**step, "traveler_key": other}]},
+    ]
+    for args in wrong:
+        said = {
+            call(env, "propose_assignment_offer", **{**args, "assignee": who})
+            for who in ("user:rob", "user:ghost", crew, "P123-CRW-9999")
+        }
+        assert len(said) == 1, (args, said)
+        assert NO_ASSIGNEE not in said.pop()
+
+
+def test_an_agent_links_to_a_traveler_an_assignment_and_a_crew_and_nothing_more(
+    env: McpHarness, world: WalkWorld
+) -> None:
+    """The core commands on the records of route and assign (S7b deviation 3; review Q3)."""
+    traveler, key = fresh_traveler(world)
+    record = world.key(new_item(world))
+    crew = world.key(form_crew(world))
+    assignment = world.key(world.open_assignment)
+
+    def core(tool: str, **arguments: Any) -> str:
+        try:
+            result = asyncio.run(build_server(env.factory, actor=AGENT).call_tool(tool, arguments))
+        except ToolError as exc:
+            return f"ERROR {exc}"
+        return json.dumps(result.structured_content)  # type: ignore[union-attr]
+
+    before = things(world)
+    for target in (key, assignment, crew):
+        said = core(
+            "link_records",
+            from_record=record,
+            to_record=target,
+            scope=SCOPE,
+            relation="references",
+        )
+        assert not said.startswith("ERROR"), (target, said)
+        for tool, args in (
+            (
+                "link_records",
+                {"from_record": target, "to_record": record, "relation": "references"},
+            ),
+            (
+                "update_psets",
+                {"record": target, "pset": "p", "layer": "custom", "values": {"a": 1}},
+            ),
+            ("transition_workflow", {"record": target, "transition": "start"}),
+        ):
+            said = core(tool, scope=SCOPE, **args)
+            assert said.startswith("ERROR"), (tool, target, said)
+    assert things(world) == before and len(queue(env, "user:dora")) == 3
+    assert world.fact_ids(traveler, "formwork") == []

@@ -48,6 +48,10 @@ NEVER = frozenset(
 )
 
 
+#: Acts of another module that are a person's too: the result and the check of an inspection.
+NEVER_ELSEWHERE = frozenset({"RecordInspectionResult", "VerifyInspection"})
+
+
 def test_every_route_and_assign_command_is_placed() -> None:
     commands = {c.name for c in module_commands() if c.module in MODULES}
     assert commands == MAY_PROPOSE | NEVER, "place a new command in one of the two lists"
@@ -56,7 +60,8 @@ def test_every_route_and_assign_command_is_placed() -> None:
 
 def test_no_module_proposes_a_never_delegable_command() -> None:
     proposed = {item.model.__name__ for item in module_proposables().values()}
-    assert not proposed & NEVER
+    assert NEVER_ELSEWHERE <= {c.name for c in module_commands()}
+    assert not proposed & (NEVER | NEVER_ELSEWHERE)
     assert proposed >= MAY_PROPOSE
 
 
@@ -64,7 +69,7 @@ def test_nothing_of_route_or_assign_is_eligible_for_delegation() -> None:
     marks = tomllib.loads((TOOLS / "delegation_marks.toml").read_text())
     eligible = set(marks.get("eligible", {}))
     eligible |= {c.name for c in module_commands() if c.meta.get("delegation") == "eligible"}
-    assert not eligible & (NEVER | MAY_PROPOSE)
+    assert not eligible & (NEVER | NEVER_ELSEWHERE | MAY_PROPOSE)
     for command in module_commands():
         if command.module in MODULES:
             assert command.meta["delegation"] == "excluded:reserved", command.name
