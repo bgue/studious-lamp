@@ -88,10 +88,13 @@ async def mark_done(request: Request, project: str, key: str, _actor: Reader) ->
 @router.get("/p/{project}/travelers/{key}/offer")
 def offer_page(request: Request, project: str, key: str, _actor: Reader) -> Response:
     """The offer form for one traveler: the people and Active crews of the project and the steps
-    that can be offered now. The traveler is read first, so a hidden one is the one 404 page."""
+    that can be offered now. The traveler is read first, so a hidden one is the one 404 page; so is
+    the assignment ``?from=`` names, which the new offer replaces."""
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = _client(request, principal)
     detail = client.get_traveler(project, key)
+    source = request.query_params.get("from", "")
+    replaces = client.get_assignment(project, source).row.key if source else ""
     people = [{"actor": p.actor, "name": p.display_name} for p in client.project_people(project)]
     busy = client.open_step_keys(project, detail.row.id)
     steps = [
@@ -101,7 +104,14 @@ def offer_page(request: Request, project: str, key: str, _actor: Reader) -> Resp
     ]
     crews = [{"key": c["key"], "name": c["name"]} for c in _active_crews(client, project)]
     return render(
-        request, "offer.html", project=project, key=key, people=people, crews=crews, steps=steps
+        request,
+        "offer.html",
+        project=project,
+        key=key,
+        people=people,
+        crews=crews,
+        steps=steps,
+        replaces=replaces,
     )
 
 
@@ -109,6 +119,9 @@ def _offer(request: Request, project: str, key: str, form: FormData) -> Response
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = _client(request, principal)
     detail = client.get_traveler(project, key)
+    replaced: dict[str, str] = {}
+    if source := str(form.get("replaces", "")):  # a hidden one is the 404, like a made-up one
+        replaced["reassigned_from"] = client.get_assignment(project, source).row.id
     known = {step.step_key for step in detail.steps}
     picked = [s for s in form.getlist("step") if isinstance(s, str) and s in known]
     kind, assignee = "person", form.get("assignee", "")
@@ -135,6 +148,7 @@ def _offer(request: Request, project: str, key: str, form: FormData) -> Response
                     {"kind": "step", "traveler_id": detail.row.id, "step_key": step}
                     for step in picked
                 ],
+                **replaced,
             }
         )
     except ValidationError:

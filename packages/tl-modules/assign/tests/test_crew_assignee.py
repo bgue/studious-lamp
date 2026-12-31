@@ -428,13 +428,15 @@ def test_the_reads_name_the_crew_and_give_it_to_its_members(world: RtWorld, at: 
     assert (row.assignee_kind, row.assignee_name) == ("crew", f"{key} Concrete A")
     assert today("ian") == []
 
-    def acts(who: str) -> dict[str, str]:
+    def acts(who: str) -> dict[str, tuple[str, ...]]:
         with open_uow(world.db, readonly=True) as uow:
             return views.acts_of(uow.conn(), SCOPE, [today("ria")[0]], f"user:{who}")
 
-    assert [acts(w) for w in ("rob", "ria", "ian")] == [{row.key: "accept"}, {}, {}]
+    hears = {row.key: ("accept", "decline", "counter")}
+    assert [acts(w) for w in ("rob", "ria", "ian")] == [hears, {}, {}]
     _on(world, "rob", "AcceptAssignment", assignment)
-    assert [acts(w) for w in ("rob", "ria", "ian")] == [{row.key: "done"}, {row.key: "done"}, {}]
+    works = {row.key: ("on_the_way", "on_site", "done")}
+    assert [acts(w) for w in ("rob", "ria", "ian")] == [works, works, {}]
 
     # what ``tl assign ls`` and ``show-assignment`` print (a server database needs a sign-in)
     detail = read("uma", views.assignment_detail, row.key)

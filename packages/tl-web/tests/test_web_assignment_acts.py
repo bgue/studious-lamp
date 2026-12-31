@@ -447,3 +447,161 @@ def test_the_restricted_line_answers_as_a_missing_key_and_the_agent_is_refused(
         path = template.format(k=keys[kind])
         sent = _reply(web, "bot", method, path)
         assert sent.status == 401, sent
+
+
+# --- offer again and the history lines (P2-RT2A S10) ----------------------------------------
+
+LINE = re.compile(r"<dt>([^<]+)</dt><dd>([^<]*)</dd>")
+MINUTE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}")
+NEW_LINES = {
+    "Declined reason",
+    "Proposed days",
+    "Proposed shift",
+    "Counter reason",
+    "On the way",
+    "On site",
+    "Missed reason",
+    "Replaces",
+}
+
+
+def history(web: Web, world: WalkWorld, who: str, assignment: str) -> dict[str, str]:
+    page = web.get(who, f"/web/p/{PROJECT}/assignments/{world.key(assignment)}")
+    assert page.status_code == 200
+    return dict(LINE.findall(page.text))
+
+
+def new_offer(world: WalkWorld, known: set[str]) -> str:
+    (assignment,) = set(offered(world)) - known
+    return assignment
+
+
+def test_offer_again_replaces_the_declined_work_and_the_old_crew_cannot_confirm_it(
+    web: Web, world: WalkWorld
+) -> None:
+    crew = form_crew(world, "Concrete A", "rob", "dora")
+    traveler = world.open_traveler_on_new_item()
+    known = set(offered(world))
+    web.post(
+        "uma",
+        offer_path(world, traveler),
+        offer_fields("formwork", assignee=f"crew:{world.key(crew)}"),
+    )
+    old = new_offer(world, known)
+    old_page = f"/web/p/{PROJECT}/assignments/{world.key(old)}"
+    assert "Offer again" not in web.get("uma", old_page).text
+    world.call("rob", "DeclineAssignment", assignment_id=old, reason="no")
+    link = f"{offer_path(world, traveler)}?from={world.key(old)}"
+    assert f'<a href="{link}">Offer again</a>' in web.get("uma", old_page).text
+
+    form = web.get("uma", link).text
+    assert f"Replaces {world.key(old)}" in form
+    assert f'<input type="hidden" name="replaces" value="{world.key(old)}">' in form
+    assert old not in form and traveler not in form and crew not in form
+    assert "Replaces" not in web.get("uma", offer_path(world, traveler)).text
+
+    known = set(offered(world))
+    fields = offer_fields("formwork", assignee="user:ria", replaces=world.key(old))
+    sent = web.post("uma", offer_path(world, traveler), fields)
+    assert sent.text.strip().endswith("Work offered</div>"), sent.text
+    new = new_offer(world, known)
+    assert offered(world)[new]["reassigned_from"] == old
+    assert history(web, world, "uma", new)["Replaces"] == world.key(old)
+
+    world.call("ria", "AcceptAssignment", assignment_id=new)
+    world.step("ria", traveler, "formwork", assignment_id=new)
+    world.call("ria", "MarkAssignmentDone", assignment_id=new)
+    seen = [
+        {
+            "traveler_id": traveler,
+            "step_key": "formwork",
+            "attempt": 1,
+            "seen_fact_event_ids": world.fact_ids(traveler, "formwork"),
+        }
+    ]
+    with pytest.raises(ForbiddenError):  # dora was of the crew that had it first
+        world.call("dora", "ConfirmAssignment", assignment_id=new, seen=seen)
+
+
+def test_replacing_work_that_still_stands_is_refused_by_the_command(
+    web: Web, world: WalkWorld
+) -> None:
+    before = count(world, "Assignment.Offered")
+    fields = offer_fields("embeds", replaces=world.key(world.open_assignment))
+    sent = web.post("uma", offer_path(world, world.open_traveler), fields)
+    assert f"! {MSG_STATE}" in sent.text and count(world, "Assignment.Offered") == before
+
+
+def test_a_hidden_source_answers_as_a_missing_one_on_get_and_post(
+    web: Web, world: WalkWorld
+) -> None:
+    world.call("dora", "CancelAssignment", assignment_id=world.secret_assignment, reason="x")
+    secret = world.key(world.secret_assignment)
+    path = offer_path(world, world.open_traveler)
+    before = world.count("events")
+    for method in ("GET", "POST"):
+        replies = []
+        for key in (secret, MISSING_KEY):
+            if method == "GET":
+                sent = web.get("rob", f"{path}?from={key}")
+            else:
+                sent = web.post("rob", path, offer_fields("embeds", replaces=key))
+            replies.append(answer_of_response(sent))
+        assert_hidden_equals_missing(*replies)
+        assert replies[0].status == 404 and secret not in replies[0].body
+    assert world.count("events") == before
+    assert web.get("bot", f"{path}?from={secret}").status_code == 401
+    assert web.post("bot", path, offer_fields("embeds", replaces=secret)).status_code == 401
+
+
+def test_replaces_is_shown_only_to_who_may_read_the_source(web: Web, world: WalkWorld) -> None:
+    world.call("dora", "CancelAssignment", assignment_id=world.secret_assignment, reason="x")
+    known = set(offered(world))
+    fields = offer_fields("embeds", replaces=world.key(world.secret_assignment))
+    web.post("dora", offer_path(world, world.open_traveler), fields)
+    new = new_offer(world, known)
+    assert history(web, world, "dora", new)["Replaces"] == world.key(world.secret_assignment)
+    assert "Replaces" not in history(web, world, "rob", new)
+    page = web.get("rob", f"/web/p/{PROJECT}/assignments/{world.key(new)}")
+    assert world.key(world.secret_assignment) not in page.text
+
+
+def test_each_new_history_line_shows_only_when_it_is_set(web: Web, world: WalkWorld) -> None:
+    def shown(assignment: str) -> dict[str, str]:
+        lines = history(web, world, "uma", assignment)
+        return {k: v for k, v in lines.items() if k in NEW_LINES}
+
+    known = set(offered(world))
+    fields = offer_fields("embeds", window_start="2020-01-06", window_end="2020-01-07")
+    web.post("uma", offer_path(world, world.open_traveler), fields)
+    worked = new_offer(world, known)
+    assert shown(worked) == {}
+    world.call(
+        "rob",
+        "CounterAssignment",
+        assignment_id=worked,
+        window_start="2020-01-08",
+        window_end="2020-01-09",
+        shift="<night>",
+        reason="<b>later</b>",
+    )
+    countered = {
+        "Proposed days": "2020-01-08 to 2020-01-09",
+        "Proposed shift": "&lt;night&gt;",
+        "Counter reason": "&lt;b&gt;later&lt;/b&gt;",
+    }
+    assert shown(worked) == countered
+    world.call("uma", "AnswerCounter", assignment_id=worked, accept=False)
+    world.call("rob", "AcceptAssignment", assignment_id=worked)
+    after_answer = shown(worked)
+    world.call("rob", "MarkOnTheWay", assignment_id=worked)
+    way = shown(worked)
+    assert set(way) == set(after_answer) | {"On the way"} and MINUTE.fullmatch(way["On the way"])
+    world.call("rob", "MarkOnSite", assignment_id=worked)
+    assert MINUTE.fullmatch(shown(worked)["On site"])
+    world.call("uma", "MarkMissed", assignment_id=worked, reason="nobody came")
+    assert shown(worked)["Missed reason"] == "nobody came"
+
+    declined = world.open_assignment
+    world.call("rob", "DeclineAssignment", assignment_id=declined, reason="too wet")
+    assert shown(declined) == {"Declined reason": "too wet"}
