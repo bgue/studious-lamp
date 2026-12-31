@@ -25,7 +25,7 @@ W6a t todo f - web preview, apply; after S6b
 W6c t todo f - web due list; after W6a
 W6b t todo f - web location, links; after W6c
 W6d t todo f - tl traveler four verbs; after S6b
-T8a p disp f - route package 1.1.0; any time
+T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
 T8b t todo f - demo clause 7; after T8a, W6b
 S8a p todo f - seed, demos adopt; after T8b, S7b
 S8b p todo f - adoption flip; parked at G6
