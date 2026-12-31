@@ -5,7 +5,7 @@ description: >-
   The ledger events of the assign module (brief 18.3), in the same form as `schema/core/events.yaml`. An assignment
   is created by `Record.Created` followed in the same append by `Assignment.Offered`. Every event carries
   `feed_policy: none`: an assignment makes no feed card. Each payload names the stream's `record_id`. `at` of
-  `Accepted`, `Done`, `Confirmed`, `Declined`, `Countered` and `CounterAnswered` is the world time of the act (ADR-0026); on `Offered` and `Cancelled` it is optional
+  `Accepted`, `Done`, `Confirmed`, `Declined`, `Countered`, `CounterAnswered`, `OnTheWay`, `OnSite` and `Missed` is the world time of the act (ADR-0026); on `Offered` and `Cancelled` it is optional
   (absent means the recorded time).
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -64,6 +64,8 @@ classes:
         required: true
         annotations:
           tl:json: true
+      reassigned_from:
+        description: "The assignment this one replaces, or absent."
       at:
         range: datetime
         description: "When it happened in the field; absent means the recorded time."
@@ -305,6 +307,96 @@ classes:
         required: true
     examples:
       - value: '{"accept": true, "answered_by": "user:uma", "at": "2026-12-02T09:00:00Z", "day": "2026-12-02", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "shift": "day", "window_end": "2026-12-05", "window_start": "2026-12-04"}'
+  AssignmentOnTheWayPayload:
+    is_a: EventPayload
+    description: >-
+      The assignee, or a member of the crew, said the work is on the way. Stream type `assign.Assignment`.
+    annotations:
+      tl:event_type: Assignment.OnTheWay
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The assignment."
+        required: true
+      marked_by:
+        required: true
+        description: "The account id of who reported it."
+      at:
+        range: datetime
+        description: "When it happened."
+        required: true
+        annotations:
+          tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an assignment makes no feed card."
+        required: true
+    examples:
+      - value: '{"at": "2026-12-02T06:00:00Z", "day": "2026-12-02", "feed_policy": "none", "marked_by": "user:rob", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  AssignmentOnSitePayload:
+    is_a: EventPayload
+    description: >-
+      The assignee, or a member of the crew, said they are on site. Stream type `assign.Assignment`.
+    annotations:
+      tl:event_type: Assignment.OnSite
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The assignment."
+        required: true
+      marked_by:
+        required: true
+        description: "The account id of who reported it."
+      at:
+        range: datetime
+        description: "When it happened."
+        required: true
+        annotations:
+          tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an assignment makes no feed card."
+        required: true
+    examples:
+      - value: '{"at": "2026-12-02T07:00:00Z", "day": "2026-12-02", "feed_policy": "none", "marked_by": "user:rob", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  AssignmentMissedPayload:
+    is_a: EventPayload
+    description: >-
+      The offerer, or a controller, marked the work missed after its window. Stream type `assign.Assignment`.
+    annotations:
+      tl:event_type: Assignment.Missed
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The assignment."
+        required: true
+      missed_by:
+        required: true
+        description: "The account id of who marked it."
+      reason:
+        required: true
+        description: "Why, at most 300 characters."
+      at:
+        range: datetime
+        description: "When it happened."
+        required: true
+        annotations:
+          tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an assignment makes no feed card."
+        required: true
+    examples:
+      - value: '{"at": "2026-12-04T08:00:00Z", "day": "2026-12-04", "feed_policy": "none", "missed_by": "user:uma", "reason": "Nobody came", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
   CrewFormedPayload:
     is_a: EventPayload
     description: >-

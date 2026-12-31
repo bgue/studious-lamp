@@ -15,12 +15,12 @@ from tl_mod_route.step_guards import CONFIRM, RECORD, StepAsk, StepRefusal
 from tl_mod_assign import crew_set
 from tl_mod_assign.errors import MSG_CONFIRM_ASSIGNMENT
 from tl_mod_assign.names import (
-    ACCEPTED,
     ASSIGNMENT_TABLE,
     LINE_STEP,
     LINE_TABLE,
     OFFERED,
     PERSON,
+    WORKING_STATES,
 )
 from tl_mod_assign.views import OPEN_STATES
 
@@ -33,7 +33,7 @@ _FROM_STEP = (
 _STATE = f"COALESCE(r.status, '{OFFERED}')"
 _CITED_SQL = text(
     f"SELECT a.assignee_kind, a.assignee_id {_FROM_STEP} AND a.id = :assignment "
-    f"AND a.scope = :scope AND {_STATE} = '{ACCEPTED}'"
+    f"AND a.scope = :scope AND {_STATE} IN ({', '.join(f"'{state}'" for state in WORKING_STATES)})"
 )
 _OF_STEP_SQL = text(f"SELECT a.id {_FROM_STEP}")
 _OPEN_SQL = text(
@@ -43,8 +43,8 @@ _OPEN_SQL = text(
 
 
 def _may_record(conn: Connection, actor: str, item: StepAsk) -> bool:
-    """Whether the cited assignment is Accepted, holds the step, and is the actor's: their own, or
-    their crew's today."""
+    """Whether the cited assignment is being worked, holds the step, and is the actor's: their
+    own, or their crew's today."""
     step = {"traveler": item.traveler_id, "step": item.step_key}
     cited = {**step, "assignment": item.assignment_id, "scope": item.scope}
     found = conn.execute(_CITED_SQL, cited).first()
@@ -69,8 +69,9 @@ def _refusal(
         return None
     step = {"traveler": item.traveler_id, "step": item.step_key}
     # in any state, a cancelled one included: the work may have been done before it ended
+    seen: set[str] = set()  # each assignment of the chains is asked once
     for held in conn.execute(_OF_STEP_SQL, step).scalars().all():
-        if actor in crew_set.refused_set(conn, str(held), crews=crews):
+        if actor in crew_set.refused_chain(conn, str(held), crews=crews, seen=seen):
             return StepRefusal("forbidden", MSG_ASSIGNEE)
     if phase == CONFIRM:
         other = {**step, "own": item.assignment_id or ""}

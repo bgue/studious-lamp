@@ -33,17 +33,32 @@ from tl_mod_assign.names import (
     DECLINED,
     DONE,
     LINE_TABLE,
+    MISSED,
     OFFERED,
+    ON_SITE,
+    ON_THE_WAY,
     PERSON,
+    WORKING_STATES,
 )
 
 #: The most rows one list returns.
 MAX_LIMIT: Final = 500
 MSG_STATE: Final = "unknown assignment state"
 MSG_DAY: Final = "a day is YYYY-MM-DD"
-STATES: Final = (OFFERED, COUNTERED, DECLINED, ACCEPTED, DONE, CONFIRMED, CANCELLED)
+STATES: Final = (
+    OFFERED,
+    COUNTERED,
+    DECLINED,
+    ACCEPTED,
+    ON_THE_WAY,
+    ON_SITE,
+    MISSED,
+    DONE,
+    CONFIRMED,
+    CANCELLED,
+)
 #: The states of an assignment that still waits for someone.
-OPEN_STATES: Final = (OFFERED, COUNTERED, ACCEPTED, DONE)
+OPEN_STATES: Final = (OFFERED, COUNTERED, *WORKING_STATES, DONE)
 
 
 @dataclass(frozen=True)
@@ -93,6 +108,10 @@ class AssignmentDetail:
     counter_end: str | None = None
     counter_shift: str | None = None
     counter_reason: str | None = None
+    reassigned_from_key: str | None = None  # None too when the viewer may not read that one
+    missed_reason: str | None = None
+    on_the_way_at: str | None = None
+    on_site_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +125,7 @@ _FROM = (
     "LEFT JOIN cur_core_record tr ON tr.id = a.traveler_id AND {traveler_visible} "
     "LEFT JOIN cur_route_traveler t ON t.id = tr.id "
     "LEFT JOIN cur_core_record cr ON cr.id = a.assignee_id AND {crew_visible} "
+    "LEFT JOIN cur_core_record rf ON rf.id = a.reassigned_from AND {from_visible} "
 )
 _COLUMNS = (
     "r.id, r.key, r.version, COALESCE(r.status, :offered) AS state, a.assignee_id, "
@@ -113,6 +133,7 @@ _COLUMNS = (
     "a.window_start, a.window_end, a.shift, a.place, tr.key AS traveler_key, a.offered_by, "
     "a.accepted_at, a.done_at, a.confirmed_by, a.confirmed_at, a.cancel_reason, "
     "a.decline_reason, a.counter_start, a.counter_end, a.counter_shift, a.counter_reason, "
+    "rf.key AS reassigned_from_key, a.missed_reason, a.on_the_way_at, a.on_site_at, "
     f"(SELECT COUNT(*) FROM {LINE_TABLE} n WHERE n.assignment_id = a.id) AS lines_total, "
     "t.id AS t_id, t.subject_id, t.subject_type, t.route_package, t.route_id, t.route_version, "
     "t.route_hash, t.steps_json, "
@@ -165,8 +186,11 @@ def _filtered(
     (an assignment shows the key of its traveler only when the viewer may read it)."""
     visible, found = confidentiality.not_hidden_each("tr.id", viewer)
     crew_visible, more = confidentiality.not_hidden_each("cr.id", viewer)
-    source = _FROM.format(traveler_visible=visible, crew_visible=crew_visible)
-    return source, {**found, **more, **extra}
+    from_visible, third = confidentiality.not_hidden_each("rf.id", viewer)
+    source = _FROM.format(
+        traveler_visible=visible, crew_visible=crew_visible, from_visible=from_visible
+    )
+    return source, {**found, **more, **third, **extra}
 
 
 def _details(
@@ -235,6 +259,10 @@ def _details(
                 counter_end=_text(head["counter_end"]),
                 counter_shift=_text(head["counter_shift"]),
                 counter_reason=_text(head["counter_reason"]),
+                reassigned_from_key=_text(head["reassigned_from_key"]),
+                missed_reason=_text(head["missed_reason"]),
+                on_the_way_at=_text(head["on_the_way_at"]),
+                on_site_at=_text(head["on_site_at"]),
             )
         )
     return details
@@ -326,7 +354,7 @@ def my_work_today(
     *,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> list[AssignmentDetail]:
-    """The open assignments (``Offered``, ``Countered``, ``Accepted``, ``Done``) of
+    """The open assignments (``OPEN_STATES``; never ``Declined`` or ``Missed``) of
     ``assignee_id`` whose window holds ``today`` (``YYYY-MM-DD``, a parameter: nothing here reads
     the clock), by window start then key; at most ``MAX_LIMIT`` of them, at most five statements.
     Those of a crew the account is in on that day are theirs too."""
@@ -374,7 +402,7 @@ def acts_of(
     found: dict[str, str] = {}
     crews: dict[str, crew_set.CrewSpans] = {}  # each crew is folded once
     for row in rows:
-        act = {OFFERED: "accept", ACCEPTED: "done"}.get(row.state)
+        act = {OFFERED: "accept", **dict.fromkeys(WORKING_STATES, "done")}.get(row.state)
         if act is None:
             continue
         if row.assignee_kind == PERSON:

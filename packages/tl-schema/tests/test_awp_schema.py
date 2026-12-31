@@ -306,6 +306,9 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
         "Assignment.Declined",
         "Assignment.Countered",
         "Assignment.CounterAnswered",
+        "Assignment.OnTheWay",
+        "Assignment.OnSite",
+        "Assignment.Missed",
         # P2-RT1 (S6, F1): the five inspection events carry ``feed_policy: none``
         "Inspection.Planned",
         "Inspection.Scheduled",

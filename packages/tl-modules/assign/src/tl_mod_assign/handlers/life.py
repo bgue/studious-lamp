@@ -1,5 +1,5 @@
-"""Accept, decline, counter, answer, mark done and cancel an assignment: the acts of its life before
-the confirmation.
+"""Accept, decline, counter, answer, on the way, on site, missed, done and cancel: the acts of an
+assignment's life before the confirmation.
 
 Every state move is a ``by_module`` workflow transition in the same unit of work as the module's
 own event. Who may act is read from the stored assignment, never from the body.
@@ -24,6 +24,9 @@ from tl_mod_assign.commands import (
     CounterAssignment,
     DeclineAssignment,
     MarkAssignmentDone,
+    MarkMissed,
+    MarkOnSite,
+    MarkOnTheWay,
 )
 from tl_mod_assign.errors import (
     MSG_LINES_NOT_RECORDED,
@@ -31,6 +34,7 @@ from tl_mod_assign.errors import (
     MSG_NOT_DECIDER,
     MSG_NOT_FOREMAN,
     MSG_NOT_OFFERER,
+    MSG_NOT_PAST,
     MSG_OWN_WORK,
     MSG_STATE,
     MSG_WINDOW,
@@ -57,10 +61,14 @@ from tl_mod_assign.names import (
     ASSIGNMENT_COUNTERED,
     ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
+    ASSIGNMENT_MISSED,
+    ASSIGNMENT_ON_SITE,
+    ASSIGNMENT_ON_THE_WAY,
     COUNTERED,
     CREW_KIND,
     DONE,
     OFFERED,
+    ON_THE_WAY,
     PERSON,
     T_ACCEPT,
     T_CANCEL,
@@ -69,6 +77,10 @@ from tl_mod_assign.names import (
     T_COUNTER_REJECTED,
     T_DECLINE,
     T_DONE,
+    T_MISSED,
+    T_ON_SITE,
+    T_ON_THE_WAY,
+    WORKING_STATES,
 )
 
 CONTROLLER_WORD = "controller"
@@ -186,10 +198,7 @@ def handle_counter_assignment(uow: UnitOfWork, cmd: CounterAssignment) -> Comman
     return _act(uow, cmd, item, event, T_COUNTER)
 
 
-def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None:
-    """The offerer or a controller, and nobody the assignment bars from signing its work or would
-    bar once the proposal is accepted: of a crew, who is in it on any day from the earliest to the
-    latest of today, the offered window and the proposed one."""
+def _require_offerer_or_controller(uow: UnitOfWork, item: Assignment, cmd: Command) -> None:
     conn = uow.conn()
     if item.offered_by != cmd.actor and not holds_word(
         conn,
@@ -199,6 +208,14 @@ def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None
         word=CONTROLLER_WORD,
     ):
         raise ForbiddenError(MSG_NOT_DECIDER)
+
+
+def _require_may_decide(uow: UnitOfWork, item: Assignment, cmd: Command) -> None:
+    """The offerer or a controller, and nobody the assignment bars from signing its work or would
+    bar once the proposal is accepted: of a crew, who is in it on any day from the earliest to the
+    latest of today, the offered window and the proposed one."""
+    _require_offerer_or_controller(uow, item, cmd)
+    conn = uow.conn()
     barred = crew_set.refused_set(conn, item.id)
     if item.assignee_kind == CREW_KIND:
         day = crew_set.today(conn, cmd.scope)
@@ -248,15 +265,67 @@ def handle_answer_counter(uow: UnitOfWork, cmd: AnswerCounter) -> CommandResult:
     return _act(uow, cmd, item, event, transition)
 
 
-def handle_mark_assignment_done(uow: UnitOfWork, cmd: MarkAssignmentDone) -> CommandResult:
-    """Accepted to Done, by the assignee (a member of the crew), once each step line has a fact of
-    its current attempt recorded under this assignment by one of the refused set (read from the
-    ledger)."""
+def _report(
+    uow: UnitOfWork,
+    cmd: MarkOnTheWay | MarkOnSite,
+    states: tuple[str, ...],
+    event_type: str,
+    transition: str,
+) -> CommandResult:
     require_project(cmd)
     cmd = correlated(cmd)
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
     _require_may_report(uow, item, cmd)
-    _require_state(item, ACCEPTED)
+    _require_state(item, *states)
+    event = NewEvent(
+        event_type=event_type,
+        payload=silent({"record_id": item.id, "marked_by": cmd.actor, **_moment(uow, cmd)}),
+    )
+    return _act(uow, cmd, item, event, transition)
+
+
+def handle_mark_on_the_way(uow: UnitOfWork, cmd: MarkOnTheWay) -> CommandResult:
+    """Accepted to On the way, by the assignee (a member of the crew); the workflow holds it while
+    a blocking constraint of the start phase is open."""
+    return _report(uow, cmd, (ACCEPTED,), ASSIGNMENT_ON_THE_WAY, T_ON_THE_WAY)
+
+
+def handle_mark_on_site(uow: UnitOfWork, cmd: MarkOnSite) -> CommandResult:
+    """Accepted or On the way to On site, by the assignee (a member of the crew)."""
+    return _report(uow, cmd, (ACCEPTED, ON_THE_WAY), ASSIGNMENT_ON_SITE, T_ON_SITE)
+
+
+def handle_mark_missed(uow: UnitOfWork, cmd: MarkMissed) -> CommandResult:
+    """Accepted, On the way or On site to Missed, after the window's last day on the site, by the
+    offerer or a controller the work was not offered to."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    item = load_assignment(uow, cmd.scope, cmd.assignment_id)
+    _require_offerer_or_controller(uow, item, cmd)
+    if cmd.actor in crew_set.refused_set(uow.conn(), item.id):
+        raise ForbiddenError(MSG_OWN_WORK)
+    _require_state(item, *WORKING_STATES)
+    moment = _moment(uow, cmd)
+    if moment["day"] <= item.window_end:
+        raise AssignStateError(MSG_NOT_PAST)
+    event = NewEvent(
+        event_type=ASSIGNMENT_MISSED,
+        payload=silent(
+            {"record_id": item.id, "missed_by": cmd.actor, "reason": cmd.reason, **moment}
+        ),
+    )
+    return _act(uow, cmd, item, event, T_MISSED)
+
+
+def handle_mark_assignment_done(uow: UnitOfWork, cmd: MarkAssignmentDone) -> CommandResult:
+    """Accepted, On the way or On site to Done, by the assignee (a member of the crew), once each
+    step line has a fact of its current attempt recorded under this assignment by one of the
+    refused set (read from the ledger)."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    item = load_assignment(uow, cmd.scope, cmd.assignment_id)
+    _require_may_report(uow, item, cmd)
+    _require_state(item, *WORKING_STATES)
     conn = uow.conn()
     theirs = crew_set.refused_set(conn, item.id)
     for traveler_id in sorted({line.traveler_id for line in item.step_lines}):
@@ -283,7 +352,8 @@ def handle_mark_assignment_done(uow: UnitOfWork, cmd: MarkAssignmentDone) -> Com
 
 
 def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandResult:
-    """Offered, Countered, Accepted or Done to Cancelled, by the offerer or a controller."""
+    """Offered, Countered, Accepted, On the way or Done to Cancelled, by the offerer or a
+    controller; On site is not cancelled."""
     require_project(cmd)
     cmd = correlated(cmd)
     item = load_assignment(uow, cmd.scope, cmd.assignment_id)
@@ -295,7 +365,7 @@ def handle_cancel_assignment(uow: UnitOfWork, cmd: CancelAssignment) -> CommandR
         word=CONTROLLER_WORD,
     ):
         raise ForbiddenError(MSG_NOT_OFFERER)
-    _require_state(item, OFFERED, COUNTERED, ACCEPTED, DONE)  # Done: work that was refused
+    _require_state(item, OFFERED, COUNTERED, ACCEPTED, ON_THE_WAY, DONE)  # Done: refused work
     event = NewEvent(
         event_type=ASSIGNMENT_CANCELLED,
         payload=silent(

@@ -31,6 +31,10 @@ SELECT
   t.counter_start AS counter_start,
   t.counter_end AS counter_end,
   t.counter_shift AS counter_shift,
-  t.counter_reason AS counter_reason
+  t.counter_reason AS counter_reason,
+  t.on_the_way_at AS on_the_way_at,
+  t.on_site_at AS on_site_at,
+  t.missed_reason AS missed_reason,
+  t.reassigned_from AS reassigned_from
 FROM cur_assign_assignment AS t
 JOIN cur_core_record AS r ON r.id = t.id;

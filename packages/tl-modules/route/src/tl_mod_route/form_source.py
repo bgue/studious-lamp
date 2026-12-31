@@ -7,9 +7,10 @@ with ``getattr`` over ``load_form_sources()``. The source offers no form on a tr
 for a key that does not exist.
 
 ``my_rows(conn, viewer, now, scope)`` answers, for a person who holds ``route.view`` in a project
-scope, one row for each step line that is due of a working assignment (Accepted) that is theirs or
-that a crew of theirs holds: a crew assignment reaches each member whose span of the crew covers
-the site day of ``now`` (the first and the last day count; a crew is a set of people, not one
+scope, one row for each step line that is due of a working assignment (Accepted, On the way, On
+site) that is theirs or that a crew of theirs holds: a crew assignment reaches each member whose
+span of the crew covers the
+site day of ``now`` (the first and the last day count; a crew is a set of people, not one
 assignee). Each member keeps their own row until they submit it, or the step is recorded:
 
 - the traveler is in the scope, Open or In progress, not voided, and the viewer can read it (the

@@ -755,6 +755,21 @@
    "module": "assign",
    "word": "assign.accept"
   },
+  "MarkMissed": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.offer"
+  },
+  "MarkOnSite": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.accept"
+  },
+  "MarkOnTheWay": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.accept"
+  },
   "MeetClock": {
    "delegation": "excluded:reserved",
    "module": "correspondence",
