@@ -55,6 +55,15 @@ class GenerateItrs(KitCommand):
     expected_version: int | None = Field(default=None, ge=1)
 
 
+class RedoItrs(KitCommand):
+    """Void the ITR travelers of member tags, finished ones too."""
+
+    system: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    tags: Block = Field(min_length=1, max_length=4000)
+    reason: Line = Field(min_length=1, max_length=300)
+
+
 class WithdrawCertificate(KitCommand):
     """Withdraw the last signature of a subsystem. It stays in the history; a new one is needed."""
 
@@ -224,6 +233,27 @@ KIT = KitModule(
             delegation="excluded:reserved",
         ),
         CommandIR(
+            name="RedoItrs",
+            kind="custom",
+            record="System",
+            word="completions.system.edit",
+            label="Redo ITRs",
+            doc=RedoItrs.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="tags",
+                    label="Tag numbers",
+                    kind="text",
+                    required=True,
+                    max_length=4000,
+                    help="one per line or comma separated",
+                ),
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+            ),
+            target="system",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
             name="WithdrawCertificate",
             kind="custom",
             record="System",
@@ -240,4 +270,4 @@ KIT = KitModule(
     ),
 )
 
-MODELS = (CreateSystem, AssignMembers, RemoveMembers, GenerateItrs, WithdrawCertificate)
+MODELS = (CreateSystem, AssignMembers, RemoveMembers, GenerateItrs, RedoItrs, WithdrawCertificate)

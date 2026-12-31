@@ -30,6 +30,7 @@ HOOKS = KitHooks(
         "AssignMembers": acts.handle_assign_members,
         "RemoveMembers": acts.handle_remove_members,
         "GenerateItrs": acts.handle_generate_itrs,
+        "RedoItrs": acts.handle_redo_itrs,
         "WithdrawCertificate": withdraw.handle_withdraw_certificate,
     }
 )

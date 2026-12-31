@@ -456,6 +456,7 @@ def test_what_does_not_hold_lets_the_certificate_be_signed(plant: Plant) -> None
         "tags",
         "current",
         "itrs",
+        "sheets",
         "category_a",
         "walkdown",
     ]

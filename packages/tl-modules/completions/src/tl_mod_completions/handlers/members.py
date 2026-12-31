@@ -1,8 +1,9 @@
-"""AssignMembers, RemoveMembers and GenerateItrs (ADR-0090 d4, d11).
+"""AssignMembers, RemoveMembers, GenerateItrs and RedoItrs (ADR-0090 d4, d11).
 
 No command writes to the system's stream: the events are the links or the travelers, and the answer
 carries the system's own version. ``AssignMembers`` and ``RemoveMembers`` ask the completions word
 only: they write the link as the module (ADR-0090 d4), so no engineering word is asked.
+``GenerateItrs`` and ``RedoItrs`` ask the route module's word too (Q46).
 """
 
 from __future__ import annotations
@@ -22,13 +23,17 @@ from tl_core.services.links import AddLink, RetractLink, handle_add_link, handle
 from tl_core.uow import UnitOfWork
 from tl_mod_engineering.actions import ENDED
 from tl_mod_engineering.registry import TagRow, find_tag
-from tl_mod_route.commands import CreateTraveler
+from tl_mod_route.commands import CreateTraveler, VoidTraveler
+from tl_mod_route.handlers.acts import void_traveler
+from tl_mod_route.handlers.common import load_traveler
 from tl_mod_route.handlers.create import handle_create_traveler
 
 from tl_mod_completions import errors as e
-from tl_mod_completions._kit import AssignMembers, GenerateItrs, RemoveMembers
+from tl_mod_completions._kit import AssignMembers, GenerateItrs, RedoItrs, RemoveMembers
 from tl_mod_completions.handlers.common import read_system
-from tl_mod_completions.members import Member, members, plan_itrs
+from tl_mod_completions.handlers.withdraw import standing
+from tl_mod_completions.holds import MSG_UNREAD
+from tl_mod_completions.members import Member, members, plan_itrs, travelers_of
 from tl_mod_completions.names import KIND_SUBSYSTEM, SYSTEM_TABLE
 
 MAX_TAGS = 100
@@ -57,13 +62,13 @@ def _subsystem(conn: Connection, cmd: Any) -> Row[Any]:
     return row
 
 
-def _numbers(tags: str) -> list[str]:
+def _numbers(tags: str, most: int = MAX_TAGS) -> list[str]:
     """One per line or comma separated; trimmed, blanks dropped, repeats once, order kept."""
     found = list(dict.fromkeys(n for part in re.split(r"[\n,]", tags) if (n := part.strip())))
     if not found:
         raise KitRuleError(e.MSG_NO_TAG)
-    if len(found) > MAX_TAGS:
-        raise KitRuleError(e.MSG_TOO_MANY_TAGS.format(most=MAX_TAGS))
+    if len(found) > most:
+        raise KitRuleError(e.MSG_TOO_MANY_TAGS.format(most=most))
     return found
 
 
@@ -169,4 +174,42 @@ def handle_generate_itrs(uow: UnitOfWork, cmd: GenerateItrs) -> CommandResult:
         except ServiceError as exc:
             exc.args = (f"{member.number}: {exc}",)
             raise
+    return _answer(cmd, row, events)
+
+
+def handle_redo_itrs(uow: UnitOfWork, cmd: RedoItrs) -> CommandResult:
+    """Void the ITR travelers of member tags, finished ones too (Q45: the whole tag). Every tag is
+    judged before any traveler is voided. Never while the certificate is signed."""
+    cmd = correlated(cmd)
+    conn = uow.conn()
+    # before anything is read: the right to void a traveler, by the route module's own word
+    require_command_access(
+        conn,
+        VoidTraveler.model_construct(actor=cmd.actor, source=cmd.source, scope=cmd.scope),
+    )
+    row = _subsystem(conn, cmd)
+    turnover = travelers_of(conn, [cmd.system]).get(cmd.system)
+    if turnover is None or not turnover.complete:  # a signature that cannot be read may stand
+        raise KitRuleError(MSG_UNREAD)
+    if standing(conn, cmd.system) is not None:
+        raise KitRuleError(e.MSG_SIGNED)
+    joined: dict[str, list[Member]] = {}
+    for member in members(conn, cmd.system):
+        joined.setdefault(member.number, []).append(member)
+    numbers = _numbers(cmd.tags, MAX_TRAVELERS)
+    for number in numbers:
+        if number not in joined:
+            _tag(conn, cmd.scope, number)
+            raise KitRuleError(e.MSG_NOT_MEMBER.format(number=number))
+    live = travelers_of(conn, [m.tag_id for number in numbers for m in joined[number]])
+    due: list[str] = []
+    for number in numbers:
+        found = [live[m.tag_id].traveler_id for m in joined[number] if m.tag_id in live]
+        if not found:
+            raise KitRuleError(e.MSG_NO_ITRS.format(number=number))
+        due.extend(found)
+    events: list[Event] = []
+    for traveler_id in due:
+        traveler = load_traveler(uow, cmd.scope, traveler_id)
+        events.extend(void_traveler(uow, cmd, traveler, cmd.reason, finished=True))
     return _answer(cmd, row, events)

@@ -200,4 +200,5 @@ FulfilRequisition = "act: issuing stock is a person's act"
 # P2-COMPLETIONS S3 (AssignMembers is proposable as propose_members)
 RemoveMembers = "a person takes tags out of a subsystem and gives the reason; closed to agents (excluded:reserved)"
 GenerateItrs = "a person starts the ITR travelers of a subsystem; closed to agents (excluded:reserved)"
+RedoItrs = "a person voids finished check sheets' travelers and gives the reason; closed to agents (excluded:reserved)"
 WithdrawCertificate = "a person withdraws a certificate; closed to agents (excluded:reserved)"
