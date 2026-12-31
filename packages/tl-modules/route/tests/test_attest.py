@@ -20,7 +20,7 @@ import pytest
 import typer
 import yaml
 from pydantic import ValidationError
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
@@ -45,6 +45,7 @@ class Subject:
     code: str = CODE
     counts: dict[str, Any] | None = None
     fails: bool = False
+    breaks: bool = False
     held: bool = False
     asked: int = 0
     viewer: cf.Viewer | None = None
@@ -54,6 +55,8 @@ class Subject:
         self.viewer = cf.current_viewer()
         if self.fails:
             raise RuntimeError("tag 47-P-0001 of 3 cannot be read")
+        if self.breaks:
+            conn.execute(text("SELECT 47 AS tag FROM no_such_table"))
         counts = COUNTS if self.counts is None else self.counts
         return {"hash": self.code, "counts": counts, "tags": ["47-P-0001"]}
 
@@ -146,10 +149,26 @@ def test_a_code_that_moved_is_refused(signed: RtWorld, subject: Subject, act: st
 
 
 @pytest.mark.parametrize("act", ACTS)
-def test_an_attest_that_raises_refuses_the_act(signed: RtWorld, subject: Subject, act: str) -> None:
+def test_an_attest_that_raises_refuses_the_act(
+    signed: RtWorld, subject: Subject, act: str, caplog: pytest.LogCaptureFixture
+) -> None:
     traveler = _recorded(signed)
     subject.fails = True
+    with caplog.at_level("WARNING"):
+        _refused(signed, e.MSG_ATTEST_FAILED, act, traveler, attest_hash=CODE)
+    said = [r.getMessage() for r in caplog.records if "attest failed" in r.getMessage()]
+    assert said == ["attest failed: awp.ScopeItem, step rebar, RuntimeError"]
+
+
+@pytest.mark.parametrize("act", ACTS)
+def test_a_statement_that_fails_in_attest_refuses_the_act(
+    signed: RtWorld, subject: Subject, act: str
+) -> None:
+    traveler = _recorded(signed)
+    subject.breaks = True
     _refused(signed, e.MSG_ATTEST_FAILED, act, traveler, attest_hash=CODE)
+    subject.breaks = False
+    assert _call(signed, act, traveler, attest_hash=CODE).events
 
 
 @pytest.mark.parametrize(
@@ -159,6 +178,9 @@ def test_an_attest_that_raises_refuses_the_act(signed: RtWorld, subject: Subject
         ("a1" * 31, None),
         (CODE, {"tags": "three"}),
         (CODE, {"tags": True}),
+        (CODE, {"tags": -1}),
+        (CODE, {"47-P-0001": 1}),
+        (CODE, {"tags\0": 1}),
         (CODE, {f"count_{n:04}": n for n in range(200)}),
     ],
 )
@@ -296,7 +318,7 @@ def test_the_detail_shows_the_code_of_a_done_signed_step_only(
     assert _shown(signed, traveler) is None  # signed
 
 
-@pytest.mark.parametrize("flag", ["held", "fails"])
+@pytest.mark.parametrize("flag", ["held", "fails", "breaks"])
 def test_the_detail_shows_no_code_for_a_held_step_or_a_failed_read(
     signed: RtWorld, subject: Subject, flag: str
 ) -> None:
