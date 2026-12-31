@@ -3335,6 +3335,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Traveler.LocationSet.v1",
+      "event_type": "Traveler.LocationSet",
+      "payload_class": "TravelerLocationSetPayload",
+      "sample": "samples/Traveler.LocationSet.v1.json",
+      "schema": "schemas/Traveler.LocationSet.v1.json",
+      "title": "Where the carried thing is, said by a person.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Traveler.Reconfigured.v1",
       "event_type": "Traveler.Reconfigured",
       "payload_class": "TravelerReconfiguredPayload",

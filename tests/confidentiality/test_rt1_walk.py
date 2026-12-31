@@ -39,6 +39,7 @@ from tl_mod_assign.walk_world import (
     answer_of_response,
     assert_hidden_equals_missing,
 )
+from tl_mod_route import reconfigure_reads
 from tl_mod_route import views as route_views
 from tl_testkit.api.harness import Harness
 
@@ -60,6 +61,7 @@ NAMED = (
     "AddStep",
     "VoidTraveler",
     "ReconfigureTraveler",
+    "SetTravelerLocation",
     "OfferAssignment",
     "AcceptAssignment",
     "DeclineAssignment",
@@ -434,6 +436,7 @@ def command_calls(
             "delta_hash": "0" * 64,
             "reason": "New revision",
         },
+        "SetTravelerLocation": {"traveler_id": traveler, "location_ref": "Grid B4"},
         "OfferAssignment": {
             "assignee_id": "user:ria",
             "window_start": "2026-12-02",
@@ -836,3 +839,62 @@ def test_the_world_hides_the_restricted_line_from_the_lowest_readers_only(world:
             assert not cf.is_hidden(conn, record, READERS["system"])
         for record in (world.open_item, world.open_traveler, world.open_assignment):
             assert not cf.is_hidden(conn, record, low)
+
+
+# --- the reads before a reconfigure (P2-RT2A S6b) ------------------------------------------------
+
+
+@pytest.mark.parametrize("reader", sorted(READERS))
+def test_the_due_list_and_the_preview_as_five_readers(
+    world: WalkWorld, web: Web, schema_dir: Path, reader: str
+) -> None:
+    newer = world.open_traveler_on_new_item()  # its key sorts after the restricted one
+    path = schema_dir / "co.acme.routes@1.0.0.yaml"
+    text = path.read_text(encoding="utf-8").replace("version: 1.0.0", "version: 1.1.0")
+    text = text.replace("  version: 1\n", "  version: 2\n")
+    (schema_dir / "co.acme.routes@1.1.0.yaml").write_text(text, "utf-8")
+    keys = [world.key(t) for t in (world.open_traveler, world.secret_traveler, newer)]
+    may = reader in MAY_READ_SECRET
+    readable = keys if may else [keys[0], keys[2]]
+    if reader == "system":  # no HTTP caller is the system: the view itself
+        with open_uow(world.db, readonly=True) as uow, cf.system_view():
+            page = reconfigure_reads.due(uow.conn(), "project:P123")
+            assert [r.key for r in page.rows] == readable
+            assert reconfigure_reads.preview(uow.conn(), "project:P123", keys[1]) is not None
+        return
+    due = "/projects/P123/reconfiguration-due"
+    one = "/projects/{}/travelers/{}/reconfiguration"
+    answers = [web.get(reader, due), web.get(reader, one.format("P123", keys[0]))]
+    if reader == "agent":
+        answers.append(web.get(reader, one.format("P123", keys[1])))
+        answers.append(web.get(reader, one.format("P123", MISSING_KEY)))
+        for traveler in (world.open_traveler, MISSING_ID):
+            body = {"scope": "project:P123", "traveler_id": traveler, "location_ref": "Grid B4"}
+            answers.append(web.post(reader, "/commands/SetTravelerLocation", body))
+        assert [a.status for a in answers] == [403] * 6
+        assert not any(key in a.body for a in answers for key in keys)
+        return
+    body = json.loads(answers[0].body)
+    assert answers[0].status == 200 and answers[1].status == 200, answers
+    assert [r["key"] for r in body["rows"]] == readable and body["next"] is None
+    assert {r["why"] for r in body["rows"]} == {"version"}
+    seen: list[str] = []
+    after = ""
+    while after is not None:
+        page = json.loads(web.get(reader, due, limit=1, after=after).body)
+        assert len(page["rows"]) == 1
+        seen.append(page["rows"][0]["key"])
+        after = page["next"]
+    assert seen == readable
+    for answer in answers:
+        assert world.secret_traveler not in answer.body and SECRET_WORD not in answer.body
+        assert not any(i in answer.body for i in (world.open_traveler, newer))
+    hidden = web.get(reader, one.format("P123", keys[1]))
+    if may:
+        assert hidden.status == 200
+        return
+    missing = web.get(reader, one.format("P123", MISSING_KEY))
+    other = web.get(reader, one.format("P999", keys[0]))
+    assert hidden.status == 404 and "no traveler" in hidden.body
+    assert_hidden_equals_missing(hidden, missing)
+    assert_hidden_equals_missing(other, missing)

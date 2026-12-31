@@ -18,6 +18,7 @@ from tl_core.services.commands import Command
 from tl_core.text import clean_text
 
 MAX_ID = 40
+MAX_LOCATION = 40
 MAX_KEY = 64
 MAX_REASON = 300
 MAX_PACKAGE = 80
@@ -198,6 +199,18 @@ class ReconfigureTraveler(_Strict):
     @field_validator("reason")
     @classmethod
     def _reason(cls, value: str) -> str:
+        return _one_line(value)
+
+
+class SetTravelerLocation(_Strict):
+    """Say where the carried thing is, on a traveler that is Open or In progress."""
+
+    traveler_id: str = Field(min_length=1, max_length=MAX_ID)
+    location_ref: str = Field(min_length=1, max_length=MAX_LOCATION)
+
+    @field_validator("location_ref")
+    @classmethod
+    def _location(cls, value: str) -> str:
         return _one_line(value)
 
 

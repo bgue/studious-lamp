@@ -224,7 +224,9 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: (no ``q``, then each of the nine tokens). mcp 834 -> 866 (+32): list_register (2, one for each
 #: value of ``register``) and get_register_record (30: the same two by the 15 values of ``key``).
 #: P2-QUAL-U4b: api 1307 -> 1308 (+1): GET /quality/instruments/{key}/impact, one call.
-_FULL = {"api": 1308, "sse": 1, "mcp": 866, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-RT2A-S6b: api 1308 -> 1310 (+2): GET /projects/{project}/travelers/{key}/reconfiguration and
+#: GET /projects/{project}/reconfiguration-due, one call each.
+_FULL = {"api": 1310, "sse": 1, "mcp": 866, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session

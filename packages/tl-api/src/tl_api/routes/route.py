@@ -6,7 +6,8 @@ Thin: one call into ``tl_mod_route.views`` per route, through the request's view
 Every route first passes ``guard(VIEW_WORD)`` (authentication and the agent rules; agents hold no
 ``route.view``), then the access word ``route.view`` the caller holds on the project, through
 ``require_word``, before any lookup. A hidden, missing or other-project traveler answers the one
-404 text (the key is not echoed). No route writes.
+404 text (the key is not echoed). No route writes. The
+two reconfiguration reads are ``tl_mod_route.reconfigure_reads`` (ADR-0070 d5).
 """
 
 from __future__ import annotations
@@ -21,7 +22,9 @@ from tl_core.auth.module_roles import holder_for_principal, normalise_word, requ
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
 from tl_core.services.errors import RecordNotFoundError
+from tl_mod_route import reconfigure_reads
 from tl_mod_route import views as route_views
+from tl_mod_route.reconfigure_reads import DuePage, ReconfigurationPreview
 from tl_mod_route.views import TravelerDetail, TravelerPage, TravelerRow
 
 from tl_api.auth import current_principal, guard
@@ -30,6 +33,8 @@ from tl_api.context import ApiContext, get_ctx
 __all__ = [
     "MSG_NOT_FOUND",
     "VIEW_WORD",
+    "DuePage",
+    "ReconfigurationPreview",
     "TravelerDetail",
     "TravelerPage",
     "TravelerRow",
@@ -126,3 +131,43 @@ def get_traveler(ctx: Ctx, actor: Reader, project: str, key: str) -> TravelerDet
         if detail is None:
             raise RecordNotFoundError(MSG_NOT_FOUND)
         return detail
+
+
+@router.get(
+    "/projects/{project}/travelers/{key}/reconfiguration", operation_id="preview_reconfiguration"
+)
+def preview_reconfiguration(
+    ctx: Ctx,
+    actor: Reader,
+    project: str,
+    key: str,
+    target_version: Annotated[
+        int | None, Query(ge=1, description="The route version; the highest when absent.")
+    ] = None,
+) -> ReconfigurationPreview:
+    """What `ReconfigureTraveler` would do, with the `delta_hash` it takes. Writes nothing. 404
+    `record_not_found` when the traveler is missing or hidden (one answer for both); the other
+    errors are the command's."""
+    with ctx.backend(True) as uow:
+        found = reconfigure_reads.preview(uow.conn(), f"project:{project}", key, target_version)
+        if found is None:
+            raise RecordNotFoundError(MSG_NOT_FOUND)
+        return found
+
+
+@router.get("/projects/{project}/reconfiguration-due", operation_id="list_reconfiguration_due")
+def list_reconfiguration_due(
+    ctx: Ctx,
+    actor: Reader,
+    project: str,
+    after: Annotated[
+        str | None, Query(max_length=200, description="The `next` of the page before.")
+    ] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=reconfigure_reads.MAX_DUE, description="Travelers examined.")
+    ] = 50,
+) -> DuePage:
+    """The Open or In progress travelers that are behind, by key. A page examines the next `limit`
+    travelers the caller may read, so it may hold fewer rows; `next` is null at the end."""
+    with ctx.backend(True) as uow:
+        return reconfigure_reads.due(uow.conn(), f"project:{project}", after=after, limit=limit)

@@ -31,6 +31,8 @@ read (S3). Rules of the ``Step.*`` events:
 ``Traveler.Reconfigured`` writes the new pin, steps and gate inspections, deletes the rows of the
 dropped steps and inserts attempt 1 of the added ones.
 
+``Traveler.LocationSet`` sets the traveler's ``location_ref``.
+
 ``Traveler.Voided`` touches no step: the workflow state of the envelope says it.
 """
 
@@ -65,6 +67,7 @@ from tl_mod_route.names import (
     TRAVELER,
     TRAVELER_CREATED,
     TRAVELER_EVENTS,
+    TRAVELER_LOCATION_SET,
     TRAVELER_RECONFIGURED,
     TRAVELER_TABLE,
     TRAVELER_VIEW,
@@ -125,6 +128,7 @@ _REPIN = text(
 _DROP_STEP = text(
     f"DELETE FROM {STEP_TABLE} WHERE traveler_id = :traveler_id AND step_key = :step_key"
 )
+_SET_LOCATION = text(f"UPDATE {TRAVELER_TABLE} SET location_ref = :ref WHERE id = :id")
 _SET_STEPS = text(f"UPDATE {TRAVELER_TABLE} SET steps_json = :steps WHERE id = :id")
 
 
@@ -209,6 +213,8 @@ class TravelerProjector:
                 self._added(conn, event, payload)
             elif event.event_type == TRAVELER_RECONFIGURED:
                 self._reconfigured(conn, event, payload)
+            elif event.event_type == TRAVELER_LOCATION_SET:
+                conn.execute(_SET_LOCATION, {"id": event.stream_id, "ref": payload["location_ref"]})
             elif event.event_type != TRAVELER_VOIDED:
                 self._step(conn, event, payload)
             if conn.execute(_BUMP, {"id": event.stream_id, "last_seq": event.seq}).rowcount == 0:

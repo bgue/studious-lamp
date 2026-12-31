@@ -91,6 +91,9 @@ RT1_READ_ROUTES = {
     "GET /projects/{project}/assignments",
     "GET /projects/{project}/assignments/{key}",
     "GET /projects/{project}/my-work",
+    # P2-RT2A S6b: the preview of a reconfigure and the travelers that are due
+    "GET /projects/{project}/travelers/{key}/reconfiguration",
+    "GET /projects/{project}/reconfiguration-due",
 }
 SCAFFOLD_ROUTES = {
     "GET /projects/{project}/scaffolds",

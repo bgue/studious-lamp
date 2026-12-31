@@ -373,6 +373,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Transmittal.Issued`](#transmittalissued) | `tl.core.Transmittal.Issued.v1` | A transmittal was issued to its recipients. |
 | [`Transmittal.ResponseRecorded`](#transmittalresponserecorded) | `tl.core.Transmittal.ResponseRecorded.v1` | The recipients answered a transmittal. |
 | [`Traveler.Created`](#travelercreated) | `tl.core.Traveler.Created.v1` | A traveler was created. |
+| [`Traveler.LocationSet`](#travelerlocationset) | `tl.core.Traveler.LocationSet.v1` | Where the carried thing is, said by a person. |
 | [`Traveler.Reconfigured`](#travelerreconfigured) | `tl.core.Traveler.Reconfigured.v1` | A traveler was moved to another version of its route and to the values its subject has now. |
 | [`Traveler.Voided`](#travelervoided) | `tl.core.Traveler.Voided.v1` | A traveler was voided. |
 | [`TypeRegistration.Deprecated`](#typeregistrationdeprecated) | `tl.core.TypeRegistration.Deprecated.v1` | The owner retired a version. |
@@ -21471,6 +21472,61 @@ A traveler was created. Stream type `route.Traveler`.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Traveler.Created.v1"
+}
+```
+
+## Traveler.LocationSet
+
+Where the carried thing is, said by a person. Stream type `route.Traveler`. It changes no step, readiness or credit.
+
+- CloudEvents type: `tl.core.Traveler.LocationSet.v1`
+- Ledger payload class: `TravelerLocationSetPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
+| `location_ref` | string | yes | The location, at most 40 characters. |
+| `record_id` | string | yes | The traveler. |
+| `set_by` | string | yes | The account id of who said it. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "location_ref": "Grid B4",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "set_by": "user:rob"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Traveler.LocationSet/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Traveler.LocationSet.v1"
 }
 ```
 

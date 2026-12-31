@@ -1,4 +1,4 @@
-"""Waive a step, add one, void the traveler (ADR-0051 decision 8).
+"""Waive a step, add one, void the traveler (ADR-0051 decision 8); set where it is (ADR-0070 d5).
 
 Each is an act on a traveler that still takes steps (Open or In progress; waive and add need its
 route too, voiding does not). A waived step counts as
@@ -23,7 +23,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_core.uow import UnitOfWork
 
 from tl_mod_route import step_guards
-from tl_mod_route.commands import AddStep, VoidTraveler, WaiveStep
+from tl_mod_route.commands import AddStep, SetTravelerLocation, VoidTraveler, WaiveStep
 from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
     MSG_ATTEMPT_OPEN,
@@ -78,6 +78,7 @@ from tl_mod_route.names import (
     T_START,
     T_VOID,
     TRAVELER,
+    TRAVELER_LOCATION_SET,
     TRAVELER_VOIDED,
     WAIVED,
 )
@@ -294,6 +295,25 @@ def void_traveler(uow: UnitOfWork, cmd: Command, traveler: TravelerRow, reason: 
     events += move(uow, cmd, traveler.id, T_VOID).events
     events += recompute_for_traveler(uow, cmd, traveler.id)  # the item is the rules' again
     return events
+
+
+def handle_set_traveler_location(uow: UnitOfWork, cmd: SetTravelerLocation) -> CommandResult:
+    """Note where the carried thing is. Readiness, credit and flags stay as they are."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler = load_traveler(uow, cmd.scope, cmd.traveler_id)
+    if traveler.status not in (OPEN, IN_PROGRESS):
+        raise RouteStateError(MSG_TRAVELER_STATE)
+    payload: dict[str, object] = {
+        "record_id": traveler.id,
+        "location_ref": cmd.location_ref,
+        "set_by": cmd.actor,
+    }
+    event = NewEvent(event_type=TRAVELER_LOCATION_SET, payload=silent(payload))
+    done = append(uow, cmd, traveler.id, TRAVELER, [event])
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=done.new_version, events=list(done.events)
+    )
 
 
 def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
