@@ -186,6 +186,9 @@ TRAVELER_MOVES = {
     ("Complete", "Closed"),
     ("Open", "Void"),
     ("In progress", "Void"),
+    # version 2 (P2-COMPLETIONS S10): reopen for a withdrawn certificate; void for a module command
+    ("Complete", "In progress"),
+    ("Complete", "Void"),
 }
 ASSIGNMENT_MOVES = {
     ("Offered", "Accepted"),
@@ -351,7 +354,7 @@ def test_traveler_workflow_moves_terminal_states_and_the_start_guard() -> None:
         ("Open", "Complete"),
         ("Closed", "Open"),
         ("Void", "Open"),
-        ("Complete", "Void"),
+        ("Complete", "Open"),
     ):
         assert refused not in TRAVELER_MOVES
     sources = {s for t in definition.transitions for s in t.from_states}
