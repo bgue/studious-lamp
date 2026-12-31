@@ -437,6 +437,7 @@ MODULE_STREAMS = (
             "Step.Confirmed",
             "Step.Waived",
             "Step.Added",
+            "Traveler.Reconfigured",
             "Traveler.Voided",
         ),
     ),

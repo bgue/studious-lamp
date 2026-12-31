@@ -28,6 +28,9 @@ read (S3). Rules of the ``Step.*`` events:
 * ``Added`` inserts the attempt, ``not_ready``; a step that was left out becomes included in the
   traveler's ``steps_json`` (with its planned quantity), in the same step of the projector.
 
+``Traveler.Reconfigured`` writes the new pin, steps and gate inspections, deletes the rows of the
+dropped steps and inserts attempt 1 of the added ones.
+
 ``Traveler.Voided`` touches no step: the workflow state of the envelope says it.
 """
 
@@ -62,6 +65,7 @@ from tl_mod_route.names import (
     TRAVELER,
     TRAVELER_CREATED,
     TRAVELER_EVENTS,
+    TRAVELER_RECONFIGURED,
     TRAVELER_TABLE,
     TRAVELER_VIEW,
     TRAVELER_VOIDED,
@@ -113,6 +117,14 @@ _HOLD = text(f"UPDATE {STEP_TABLE} SET state = :state, held_reason = :reason WHE
 _LIFT = text(f"UPDATE {STEP_TABLE} SET state = :state, held_reason = NULL WHERE {_KEY}")
 _WAIVE = text(f"UPDATE {STEP_TABLE} SET state = :state WHERE {_KEY}")
 _STEPS_OF = text(f"SELECT steps_json FROM {TRAVELER_TABLE} WHERE id = :id")
+_REPIN = text(
+    f"UPDATE {TRAVELER_TABLE} SET route_package = :route_package, "
+    "route_version = :route_version, route_hash = :route_hash, steps_json = :steps, "
+    "gate_inspections_json = :gate_inspections WHERE id = :id"
+)
+_DROP_STEP = text(
+    f"DELETE FROM {STEP_TABLE} WHERE traveler_id = :traveler_id AND step_key = :step_key"
+)
 _SET_STEPS = text(f"UPDATE {TRAVELER_TABLE} SET steps_json = :steps WHERE id = :id")
 
 
@@ -195,6 +207,8 @@ class TravelerProjector:
         else:
             if event.event_type == STEP_ADDED:
                 self._added(conn, event, payload)
+            elif event.event_type == TRAVELER_RECONFIGURED:
+                self._reconfigured(conn, event, payload)
             elif event.event_type != TRAVELER_VOIDED:
                 self._step(conn, event, payload)
             if conn.execute(_BUMP, {"id": event.stream_id, "last_seq": event.seq}).rowcount == 0:
@@ -241,6 +255,33 @@ class TravelerProjector:
                         "disagrees": False,
                     },
                 )
+
+    @staticmethod
+    def _reconfigured(conn: Connection, event: Event, payload: dict[str, Any]) -> None:
+        conn.execute(
+            _REPIN,
+            {
+                "id": event.stream_id,
+                "route_package": payload["route_package"],
+                "route_version": int(payload["route_version"]),
+                "route_hash": payload["route_hash"],
+                "steps": _dumps(payload["steps"]),
+                "gate_inspections": _dumps(payload["gate_inspections"]),
+            },
+        )
+        for key in payload["dropped"]:
+            conn.execute(_DROP_STEP, {"traveler_id": event.stream_id, "step_key": key})
+        for key in payload["added"]:
+            conn.execute(
+                _INSERT_STEP,
+                {
+                    "traveler_id": event.stream_id,
+                    "step_key": key,
+                    "attempt": 1,
+                    "state": NOT_READY,
+                    "disagrees": False,
+                },
+            )
 
     @staticmethod
     def _added(conn: Connection, event: Event, payload: dict[str, Any]) -> None:

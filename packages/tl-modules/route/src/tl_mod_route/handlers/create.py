@@ -23,7 +23,7 @@ from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.ledger import NewEvent
 from tl_core.modules import ModuleHookError, TravelerSubject, confidential_sources
-from tl_core.routes import configure_steps, route_hash
+from tl_core.routes import RouteDef, configure_steps, route_hash
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.nested import run_nested_command
@@ -117,7 +117,7 @@ def subject_class(conn: Connection, record_type: str, record_id: str) -> str | N
     return None
 
 
-def _iwp_of(uow: UnitOfWork, subject: TravelerSubject, subject_id: str) -> str | None:
+def iwp_of(uow: UnitOfWork, subject: TravelerSubject, subject_id: str) -> str | None:
     """The first candidate of the subject that is a package and that the actor may read. The route
     checks both: a module's reader is not trusted for either."""
     if subject.iwps is None:
@@ -129,6 +129,23 @@ def _iwp_of(uow: UnitOfWork, subject: TravelerSubject, subject_id: str) -> str |
         if not confidentiality.is_hidden(conn, str(found)):
             return str(found)
     return None
+
+
+def require_record_type(route: RouteDef, record_type: str) -> None:
+    if route.applies_to.record_type != record_type:
+        raise RouteRuleError(MSG_NOT_FOR_SUBJECT)
+
+
+def require_applies(route: RouteDef, entry: TravelerSubject, fields: Mapping[str, Any]) -> None:
+    """``RouteRuleError`` unless the commodity and subtype the route asks for are the subject's."""
+    if route.applies_to.commodity is not None and fields.get("commodity") != (
+        route.applies_to.commodity
+    ):
+        raise RouteRuleError(MSG_COMMODITY)
+    if route.applies_to.subtype is not None and (
+        entry.subtype_field is None or fields.get(entry.subtype_field) != route.applies_to.subtype
+    ):
+        raise RouteRuleError(MSG_SUBTYPE)
 
 
 def _checked_inputs(
@@ -173,20 +190,12 @@ def create_traveler(
         raise RouteRuleError(MSG_DEEP_SUBJECT)
     cls = subject_class(conn, subject.record_type, subject.id)
     route = resolve_route(cmd.route_package, cmd.route_id, cmd.route_version)
-    if route.applies_to.record_type != subject.record_type:
-        raise RouteRuleError(MSG_NOT_FOR_SUBJECT)
+    require_record_type(route, subject.record_type)
     fields = entry.values(conn, subject.id)
     # a module's subject takes the version in force; a scope item names any published one
     if subject.record_type != SCOPE_ITEM:
         require_in_force(cmd.scope, cmd.route_package)
-    if route.applies_to.commodity is not None and fields.get("commodity") != (
-        route.applies_to.commodity
-    ):
-        raise RouteRuleError(MSG_COMMODITY)
-    if route.applies_to.subtype is not None and (
-        entry.subtype_field is None or fields.get(entry.subtype_field) != route.applies_to.subtype
-    ):
-        raise RouteRuleError(MSG_SUBTYPE)
+    require_applies(route, entry, fields)
     live = conn.execute(_LIVE_SQL, {"subject": subject.id, "voided": False, "void": VOID}).all()
     # a live traveler the actor may not read answers as an id that never existed (D20): only the
     # ones the actor reads are told of, whatever their route
@@ -219,7 +228,7 @@ def create_traveler(
     )
     traveler_id = made.stream_id
     holder = holder_for_actor(conn, cmd.actor)
-    iwp = _iwp_of(uow, entry, subject.id)
+    iwp = iwp_of(uow, entry, subject.id)
     gates: dict[str, str] = {}
     for config, step in zip(configured, route.steps, strict=True):
         if not config.included or step.inspection is None:

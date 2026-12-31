@@ -186,6 +186,21 @@ class AddStep(_OnStep):
     cause_ref: str = Field(min_length=1, max_length=MAX_ID)
 
 
+class ReconfigureTraveler(_Strict):
+    """Move a traveler that is Open or In progress to another version of its route and to the
+    values its subject has now. ``delta_hash`` is that of the preview the actor saw."""
+
+    traveler_id: str = Field(min_length=1, max_length=MAX_ID)
+    target_version: int = Field(ge=1)
+    delta_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _one_line(value)
+
+
 class VoidTraveler(_Strict):
     """Void a traveler that is Open or In progress."""
 

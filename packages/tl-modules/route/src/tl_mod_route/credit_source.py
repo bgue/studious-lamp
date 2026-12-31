@@ -26,7 +26,7 @@ from typing import Final
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core.ledger import Event
-from tl_core.routes import RouteDef, route_hash
+from tl_core.routes import RouteDef
 from tl_core.services.commands import Command
 from tl_core.uow import UnitOfWork
 from tl_mod_awp.handlers.progress import owner_iwp, record_progress
@@ -47,7 +47,7 @@ from tl_mod_route.readiness import (
     read_chains,
     views_of,
 )
-from tl_mod_route.route_source import resolve_route, route_of, specs_for
+from tl_mod_route.route_source import composition, read_pinned, route_of, specs_for
 
 SOURCE_NAME: Final = "route.traveler"
 #: Ids of one statement of ``subject_fractions``: under the parameter limit of both databases.
@@ -139,13 +139,10 @@ def _chunks(ids: Sequence[str]) -> Iterable[Sequence[str]]:
     return (ids[i : i + _ID_CHUNK] for i in range(0, len(ids), _ID_CHUNK))
 
 
-def _pinned_route(pinned: tuple[str, str, int, str]) -> RouteDef | None:
-    package, route_id, version, digest = pinned
-    try:
-        route = resolve_route(package, route_id, version)
-    except RouteRuleError:
-        return None
-    return route if route_hash(route) == digest else None
+def _pinned_route(
+    pinned: tuple[str, str, int, str], lines: Sequence[Mapping[str, object]]
+) -> RouteDef | None:
+    return read_pinned(*pinned, lines)
 
 
 def subject_fractions(conn: Connection, ids: Sequence[str]) -> dict[str, Fraction]:
@@ -176,7 +173,7 @@ def subject_fractions(conn: Connection, ids: Sequence[str]) -> dict[str, Fractio
     for chunk in _chunks(sorted({i for found in gates.values() for i in found.values()})):
         current = current_of(read_chains(conn, chunk))
         facts.update({i: InspectionFact(c.state, c.result) for i, c in current.items()})
-    routes: dict[tuple[str, str, int, str], RouteDef | None] = {}
+    routes: dict[tuple[str, str, int, str, str], RouteDef | None] = {}
     out: dict[str, Fraction] = {}
     for subject, traveler in one.items():
         head = heads[traveler]
@@ -186,12 +183,13 @@ def subject_fractions(conn: Connection, ids: Sequence[str]) -> dict[str, Fractio
             int(str(head["route_version"])),
             str(head["route_hash"]),
         )
-        if pinned not in routes:
-            routes[pinned] = _pinned_route(pinned)
-        route = routes[pinned]
+        lines = parse_json(head["steps_json"], [])
+        cached = (*pinned, composition(lines))
+        if cached not in routes:
+            routes[cached] = _pinned_route(pinned, lines)
+        route = routes[cached]
         if route is None:
             continue
-        lines = parse_json(head["steps_json"], [])
         included = {str(s["key"]) for s in lines if s.get("included")}
         planned = {str(s["key"]): s.get("quantity_planned") for s in lines}
         confirmed: dict[str, object] = {}

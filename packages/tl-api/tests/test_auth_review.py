@@ -441,6 +441,7 @@ AGENT_MAY_NOT = {
     "control.command.WaiveStep",
     "control.command.AddStep",
     "control.command.VoidTraveler",
+    "control.command.ReconfigureTraveler",
     "control.command.ConfirmAssignment",
     # crews (P2-RT2A S2): who is in a crew decides who may not sign its work
     "control.command.FormCrew",

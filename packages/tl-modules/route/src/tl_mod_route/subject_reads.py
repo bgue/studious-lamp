@@ -19,9 +19,8 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
-from tl_core.routes import RouteDef, route_hash
+from tl_core.routes import RouteDef
 
-from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
     CONFIRMED,
     INSPECTION_TABLE,
@@ -40,7 +39,7 @@ from tl_mod_route.readiness import (
     parse_json,
     read_chains,
 )
-from tl_mod_route.route_source import resolve_route
+from tl_mod_route.route_source import composition, read_pinned
 
 #: Live as ``credit_source``: not voided and not Void.
 _LIVE = (
@@ -104,7 +103,7 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
         conn, sorted({i for _, gates, _ in stored.values() for i in gates.values()})
     )
     facts = {i: InspectionFact(c.state, c.result) for i, c in current_of(chains).items()}
-    routes: dict[tuple[str, str, int, str], RouteDef | None] = {}
+    routes: dict[tuple[str, str, int, str, str], RouteDef | None] = {}
     out: dict[str, SubjectTraveler] = {}
     for found, head in heads.items():
         pinned = (
@@ -113,8 +112,10 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
             int(str(head["route_version"])),
             str(head["route_hash"]),
         )
-        if pinned not in routes:
-            routes[pinned] = _route(*pinned)
+        lines = _lines(head)
+        cached = (*pinned, composition(lines))
+        if cached not in routes:
+            routes[cached] = read_pinned(*pinned, lines)
         planned, gates, complete = stored[found]
         # work or an inspection of a step that is not included: the stored steps are damaged
         complete = complete and (rows[found].keys() | gates.keys()) <= planned.keys()
@@ -128,7 +129,7 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
             steps.append(StepNow(key, state, 1 if row is None else row.attempt, quantity))
         out.setdefault(
             str(head["subject_id"]),
-            SubjectTraveler(found, routes[pinned], tuple(steps), planned, complete, pinned[0]),
+            SubjectTraveler(found, routes[cached], tuple(steps), planned, complete, pinned[0]),
         )
     return out
 
@@ -197,12 +198,12 @@ def _stored(
     return planned, gates, True
 
 
-def _route(package: str, route_id: str, version: int, pinned: str) -> RouteDef | None:
+def _lines(head: Mapping[str, object]) -> list[Mapping[str, object]]:
+    """The stored step lines; none when the column cannot be read (``_stored`` says so)."""
     try:
-        route = resolve_route(package, route_id, version)
-    except RouteRuleError:
-        return None
-    return route if route_hash(route) == pinned else None
+        return list(parse_json(head["steps_json"], []))
+    except (ValueError, TypeError):
+        return []
 
 
 def _inspections(conn: Connection, ids: list[str]) -> dict[str, list[InspectionLink]]:

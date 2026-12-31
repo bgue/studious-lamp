@@ -134,6 +134,7 @@ WORDS = {
     "route.step.confirm": "controller",
     "route.step.waive": "controller",
     "route.traveler.void": "controller",
+    "route.traveler.reconfigure": "controller",
     "assign.view": "read",
     "assign.offer": "user",
     "assign.accept": "user",
@@ -150,6 +151,7 @@ ROUTE_EVENTS = {
     "Step.Waived": "StepWaivedPayload",
     "Step.Added": "StepAddedPayload",
     "Traveler.Voided": "TravelerVoidedPayload",
+    "Traveler.Reconfigured": "TravelerReconfiguredPayload",
 }
 ASSIGN_EVENTS = {
     "Assignment.Offered": "AssignmentOfferedPayload",
@@ -425,11 +427,11 @@ def test_numbering_pattern_is_gap_free_and_allocates(
     assert keys == [first, second]
 
 
-def test_exactly_twelve_words_with_their_table_words() -> None:
+def test_exactly_thirteen_words_with_their_table_words() -> None:
     words = load_access_words()
     found = {w: t for w, t in words.items() if w.startswith(("route.", "assign."))}
     assert found == WORDS
-    assert len(found) == 12
+    assert len(found) == 13
     for word, table in WORDS.items():
         assert table_word(word) == table
 

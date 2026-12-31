@@ -17,8 +17,8 @@ T3b t mrg f 847cc5a79 web on the way, on site, missed
 T5 t disp f - demo 4-6
 T6 t disp l - runbook, module pages, DEFERRED
 T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
-S6a p disp f - reconfigure; limit raised to 750
-S6b p todo f - preview, due list, location
+S6a p mrg f a50b30bc3 reconfigure command and composed route
+S6b p disp f - preview, due list, location
 T8 t todo f - route v2 fixture, demo 7; spec after S6b
 W6 t todo f - web and CLI reconfigure, location
 S7 p todo f - agents; slice 4
