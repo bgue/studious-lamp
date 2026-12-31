@@ -297,6 +297,10 @@ def test_the_late_window_holds_at_propose_and_at_accept(
     args = {"traveler_key": key, "step_key": "formwork"}
     old = (datetime.now(UTC) - timedelta(hours=73)).isoformat()
     assert "too long ago" in refused(env, "propose_step_record", done_at=old, **args)
+    # a time that has no UTC form is refused like any other old or future one
+    for odd, said in (("0001-01-01T00:00:00+23:59", "too long ago"),
+                      ("9999-12-31T23:59:59-23:59", "in the future")):  # fmt: skip
+        assert said in refused(env, "propose_step_record", done_at=odd, **args)
     recent = (datetime.now(UTC) - timedelta(hours=71)).isoformat()
     pid = filed(env, "propose_step_record", done_at=recent, **args)
     later = datetime.now(UTC) + timedelta(hours=2)

@@ -67,6 +67,7 @@ S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
 Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
 
+S7c re-check: pass; F11 LO fixed; F12 tell the owner under G3: a forms template whose `accepts_as` names one of the four may run it for a controller
 S7b review: 0 HI, F1 to F5 MD, F6 to F10 LO; fixes in S7c; new agent links to travelers, assignments, crews accepted with a test (tell the owner, G3)
 
 ## OPEN
