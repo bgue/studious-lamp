@@ -1,6 +1,6 @@
 # W6d `tl traveler preview | reconfigure | due | location`
 
-kind: ticket | tier: haiku | review: full | Status: draft (after S6b; paste the due function) | Branch `p2/register-rt2a-w6d`
+kind: ticket | tier: haiku | review: full | Status: ready (base: the S6b branch) | Branch `p2/register-rt2a-w6d`
 Size about 180 lines plus 170 of tests. Parallel with W6a to W6c (no shared file).
 
 ## Goal
@@ -22,9 +22,14 @@ The four verbs exist on the `traveler` group, over the same plan, due read and c
 #   _run(db, handler, Model, actor=..., scope=..., ...), Key, Project, Reason, Yes, Actor, cell(), fail()
 # tl_mod_route.reconfigure.plan(conn, traveler, target_version) -> Plan(route_package, route_version, lines, added, dropped, changed,
 #   kept, plan_inspections, cancel_inspections, earned_before, earned_after, delta_hash, completes)
-# handlers.reconfigure.handle_reconfigure_traveler ; <paste: S6b location handler, due function, default-version function>
+# handlers.reconfigure.handle_reconfigure_traveler ; handlers.acts.handle_set_traveler_location
+# commands: ReconfigureTraveler {traveler_id, target_version, delta_hash, reason} ; SetTravelerLocation {traveler_id, location_ref 1..40}
+# tl_mod_route.reconfigure_reads (use this, not `plan`; it reads as the current viewer, `confidentiality.use_viewer`):
+#   preview(conn, scope, key, target_version=None) -> ReconfigurationPreview | None   (None = hidden or missing; no target = the highest)
+#     .route_package .target_version .added .dropped .changed .kept[KeptStep(step_key, why)] .inspections_to_plan (step keys)
+#     .inspections_to_cancel (keys) .earned_before .earned_after (text or None) .completes .delta_hash
+#   due(conn, scope, *, after=None, limit=50) -> DuePage(rows[DueRow(key, subject_key, route_version, why)], next)
 ```
-`plan` takes a `TravelerRow`: read the traveler as the actor first, then `readiness` gives the row (see handlers/reconfigure.py).
 
 ## Context
 `tl_mod_route/cli.py`, `reconfigure.py` (signature and `Plan`), `handlers/reconfigure.py`, `packages/tl-cli/tests/test_traveler_cli.py`.
