@@ -413,6 +413,44 @@ def my_work_today(
     return _details(conn, raws, viewer=viewer)
 
 
+def working_steps(
+    conn: Connection,
+    scope: str,
+    traveler_id: str,
+    account: str,
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> dict[str, str]:
+    """By step key of ``traveler_id``, the key of the assignment being worked that ``account`` may
+    record it under: their own, or that of a crew they are in today. Its window does not matter:
+    work is also recorded before it and after it. One statement."""
+    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    states = ", ".join(f"'{s}'" for s in WORKING_STATES)  # names of this module, never input
+    raws = conn.execute(
+        text(
+            f"SELECT l.step_key, r.key FROM {LINE_TABLE} l "
+            f"JOIN {ASSIGNMENT_TABLE} a ON a.id = l.assignment_id "
+            "JOIN cur_core_record r ON r.id = a.id "
+            f"WHERE l.kind = 'step' AND l.traveler_id = :traveler AND r.scope = :scope "
+            f"AND r.voided = :no AND r.status IN ({states}) "
+            f"AND (a.assignee_id = :account OR (a.assignee_kind = '{CREW_KIND}' AND EXISTS ("
+            f"SELECT 1 FROM {CREW_MEMBER_TABLE} m WHERE m.crew_id = a.assignee_id "
+            "AND m.account = :account AND m.from_day <= :day "
+            "AND (m.to_day IS NULL OR m.to_day >= :day)))) "
+            f"AND {visible} ORDER BY r.key DESC"
+        ),
+        {
+            "traveler": traveler_id,
+            "scope": scope,
+            "no": False,
+            "account": account,
+            "day": crew_set.today(conn, scope),
+            **extra,
+        },
+    )
+    return {str(step): str(key) for step, key in raws}
+
+
 def acts_of(
     conn: Connection, scope: str, rows: Sequence[AssignmentRow], actor: str
 ) -> dict[str, tuple[str, ...]]:
@@ -451,7 +489,11 @@ def acts_of(
                 hears = row.state in _ASSIGNEE_ACTS  # the foreman's; reporting is any member's
                 mine = actor in (spans.foreman_on(day) if hears else spans.members_on(day))
             acts = theirs if mine else ()
-        if row.id in offerer and (offerer[row.id] == actor or holds(_CONTROLLER)):
+        if (
+            row.id in offerer
+            and holds(table_word("assign.offer"))
+            and (offerer[row.id] == actor or holds(_CONTROLLER))
+        ):
             # who the work bars may cancel it, not answer it or mark it missed
             if awaits_decider(row) and actor not in crew_set.refused_set(conn, row.id, crews=crews):
                 acts += ("answer",) if row.state == COUNTERED else ("missed",)
@@ -493,4 +535,5 @@ __all__ = [
     "assignment_list",
     "my_work_today",
     "open_step_keys",
+    "working_steps",
 ]

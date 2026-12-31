@@ -91,7 +91,10 @@ waive, add, void, `sign` and ready blockers. The design is `docs/build-spec/modu
 ## Amendments (2026-12-30, from the re-plan and its check; owner review PENDING)
 - **d2, the assignee set of a crew**: every member or foreman on any site day from the earlier of the window's start and the day the work was
   accepted, to the later of the window's end and the day it was reported done or cancelled. The window alone would let someone who joined late,
-  or left after working early, confirm the crew's own work.
+  or left after working early, confirm the crew's own work. The first day is also no later than any day the assignee was on the way or on site or
+  did work recorded under the assignment; whoever accepted, countered with success, travelled or reported done is in the set by name. Work on a
+  step of the assignment that one of the crew recorded under no assignment (an offer still open cannot be named) adds everyone who was in the
+  crew on the day it was done, also when the offer was withdrawn.
 - **d3**: `CancelAssignment` also takes a Done assignment (offerer or controller, with a reason), so refused work can be offered again.
 - **d4**: guards have three phases (record, confirm, waive) and answer with a kind and a text. Refusing a step asks the set rule only, never the
   open line, so a wrong step can be refused while its assignment is open.

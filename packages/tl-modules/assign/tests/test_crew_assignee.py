@@ -325,6 +325,70 @@ def test_a_member_of_a_cancelled_crew_assignment_is_barred(
     _barred(world, "con2", assignment, traveler)
 
 
+def _worked_beside_the_offer(world: RtWorld, at: Clock) -> tuple[str, str, str]:
+    """``rob`` does the step on 10 March while the offer is open, so the record can name no
+    assignment; ``con2`` was in the crew that day and no later. The clock is at 11 March."""
+    crew = _crew(world, "rob", "ria", "con2")
+    traveler = world.traveler()
+    assignment = _offer(world, crew, traveler)
+    world.step("rob", traveler, "formwork")
+    _member(world, "EndCrewMember", crew, "con2")
+    at("2026-03-11")
+    return crew, traveler, assignment
+
+
+@pytest.mark.parametrize("accepted", [True, False])
+def test_who_was_in_the_crew_when_a_member_worked_beside_the_open_offer_is_barred(
+    world: RtWorld, at: Clock, accepted: bool
+) -> None:
+    crew, traveler, assignment = _worked_beside_the_offer(world, at)
+    if accepted:
+        _on(world, "rob", "AcceptAssignment", assignment)
+    else:
+        world.call("con", "DisbandCrew", crew=crew)
+    world.call("uma", "CancelAssignment", assignment_id=assignment, reason="changed plan")
+    _barred(world, "con2", assignment, traveler)
+
+
+def test_an_uncited_fact_in_the_facts_of_the_assignment_bars_its_day(
+    world: RtWorld, at: Clock
+) -> None:
+    _, traveler, assignment = _worked_beside_the_offer(world, at)
+    _on(world, "rob", "AcceptAssignment", assignment)
+    world.step("ria", traveler, "formwork", assignment_id=assignment)
+    _on(world, "ria", "MarkAssignmentDone", assignment)
+    _may_not_confirm(world, "con2", assignment, traveler)
+    _may_confirm(world, "con", assignment, traveler)
+
+
+@pytest.mark.parametrize("bars", [True, False])
+def test_work_beside_a_withdrawn_offer_bars_whatever_the_switch_says(
+    world: RtWorld, at: Clock, monkeypatch: pytest.MonkeyPatch, bars: bool
+) -> None:
+    monkeypatch.setattr(crew_set, "WITHDRAWN_OFFER_BARS", bars)
+    _, traveler, assignment = _worked_beside_the_offer(world, at)
+    world.call("uma", "CancelAssignment", assignment_id=assignment, reason="changed plan")
+    with open_uow(world.db, readonly=True) as uow:
+        barred = crew_set.refused_set(uow.conn(), assignment)
+    assert barred == {"user:rob", "user:ria", "user:con2"}
+    _barred(world, "con2", assignment, traveler)
+
+
+def test_work_of_someone_outside_the_crew_or_on_another_step_adds_nobody(
+    world: RtWorld, at: Clock
+) -> None:
+    crew = _crew(world, "rob", "ria", "con2")
+    traveler = world.traveler()
+    assignment = _offer(world, crew, traveler, "rebar")
+    world.step("rob", traveler, "formwork")  # not a step of the assignment
+    world.step("ian", traveler, "rebar")  # not one of the crew
+    _member(world, "EndCrewMember", crew, "con2")
+    at("2026-03-11")
+    _on(world, "rob", "AcceptAssignment", assignment)
+    with open_uow(world.db, readonly=True) as uow:
+        assert crew_set.refused_set(uow.conn(), assignment) == {"user:rob", "user:ria"}
+
+
 # --- the offer ------------------------------------------------------------------------------------
 
 

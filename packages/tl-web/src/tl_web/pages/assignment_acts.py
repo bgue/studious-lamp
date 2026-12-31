@@ -47,6 +47,7 @@ COUNTER_ACCEPTED = "Counter accepted"
 COUNTER_REJECTED = "Counter rejected"
 BAD_FORM = "fill in every marked field"
 LOOK_AGAIN = "look at the page again, then answer"
+MOVED = "the work has moved on: look at the page again"
 NO_LINE = "check the dates and pick at least one step"
 
 
@@ -77,14 +78,19 @@ def _act(
     label: str,
     *,
     bad: str = BAD_FORM,
+    shown: str | None = None,
     **fields: Any,
 ) -> Response:
     """Run one assignment command on the assignment ``key`` as the reader. The assignment is read
     first (hidden or missing: the one 404). The ``fields`` are the form's, as the command takes
-    them; a value the model refuses answers ``bad`` (422) and nothing is run. The reader's own
-    refusal (not the assignee, the wrong state, a step not recorded) is raised, not caught."""
+    them; with ``shown``, the state the page showed, an assignment in another one answers ``MOVED``
+    (409) and nothing is run; a value the model refuses answers ``bad`` (422) and nothing is run.
+    The reader's own refusal (not the assignee, the wrong state, a step not recorded) is raised,
+    not caught."""
     principal: Principal = request.scope[PRINCIPAL_KEY]
     detail = _client(request, principal).get_assignment(project, key)
+    if shown is not None and shown != detail.row.state:
+        return status_fragment(request, MOVED, 409)
     spec = command_spec(command)
     assert spec is not None  # the module's commands are in the table
     try:
@@ -138,7 +144,14 @@ async def missed(request: Request, project: str, key: str, _actor: Reader) -> Re
 async def cancel(request: Request, project: str, key: str, _actor: Reader) -> Response:
     form = await request.form()
     return await run_in_threadpool(
-        _act, request, project, key, "CancelAssignment", CANCELLED, reason=form.get("reason", "")
+        _act,
+        request,
+        project,
+        key,
+        "CancelAssignment",
+        CANCELLED,
+        shown=str(form.get("state", "")),
+        reason=form.get("reason", ""),
     )
 
 

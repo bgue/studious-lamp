@@ -25,7 +25,7 @@ SCOPE = "project:P123"
 #: Public attributes of ``WebReadClient`` that are not reads (none today).
 #: ``assignment_acts`` reads nothing new: it says which act the caller may do on rows that
 #: ``list_assignments`` and its like have already answered.
-NOT_READS: frozenset[str] = frozenset({"assignment_acts", "open_step_keys"})
+NOT_READS: frozenset[str] = frozenset({"assignment_acts", "open_step_keys", "working_steps"})
 #: Reads of one awp record: this world holds none, so the route and the mirror both refuse (404).
 ABSENT = frozenset(
     {

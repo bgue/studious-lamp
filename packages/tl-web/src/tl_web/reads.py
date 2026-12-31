@@ -864,6 +864,11 @@ class WebReadClient:
         """The step keys of a traveler read above that are on open work."""
         return assign_routes.open_step_keys(self._ctx, project, traveler_id)
 
+    def working_steps(self, project: str, traveler_id: str) -> dict[str, str]:
+        """By step key of a traveler read above, the assignment the caller may record it under."""
+        actor = self._principal.actor
+        return assign_routes.working_steps(self._ctx, project, traveler_id, actor)
+
     def my_work_today(self, project: str, *, today: date | None = None) -> list[AssignmentDetail]:
         """The caller's open work whose window holds ``today`` (the server date when absent)."""
         found: list[AssignmentDetail] = self._call_view(
