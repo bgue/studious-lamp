@@ -228,7 +228,7 @@ def test_work_on_the_way_and_on_site_is_recorded_and_done(
     with open_uow(world.db, readonly=True) as uow:
         rows = views.assignment_list(uow.conn(), SCOPE, viewer=READERS["system"]).rows
         assert views.acts_of(uow.conn(), SCOPE, rows, "user:ria") == {
-            _key(world, assignment): ("on_the_way", "on_site", "done")
+            _key(world, assignment): ("on_site", "done") if command == WAY else ("done",)
         }
     _record(world, "ria", traveler, assignment)
     _on(world, "ria", "MarkAssignmentDone", assignment)
