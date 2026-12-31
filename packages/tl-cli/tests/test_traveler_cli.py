@@ -230,4 +230,14 @@ def test_a_refused_word_stops_the_read(
 
 def test_the_group_holds_the_two_reads_and_the_three_acts() -> None:
     names = sorted(str(c.name) for c in route_cli.traveler_app.registered_commands)
-    assert names == ["confirm", "ls", "refuse", "show", "void"]
+    assert names == [
+        "confirm",
+        "due",
+        "location",
+        "ls",
+        "preview",
+        "reconfigure",
+        "refuse",
+        "show",
+        "void",
+    ]
