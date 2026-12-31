@@ -8,6 +8,14 @@
 <p><label>Shift <input name="shift" maxlength="64"></label></p>
 <p><label>Reason <input name="reason" required maxlength="300"></label> <button type="submit">Counter</button></p>
 </form>
+{% elif act.kind == "cancel" %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label>Reason <input name="reason" required maxlength="300"></label> <button type="submit">Cancel the work</button></p>
+</form>
+{% elif act.kind == "missed" %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label>Reason <input name="reason" required maxlength="300"></label> <button type="submit">Mark missed</button></p>
+</form>
 {% elif act.kind == "answer" %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <p>Proposed: {{ act.start }} to {{ act.end }}, shift {{ act.shift }}. {{ act.reason }}</p>

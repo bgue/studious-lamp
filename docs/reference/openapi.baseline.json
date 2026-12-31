@@ -33152,6 +33152,85 @@
      ],
      "type": "object"
     },
+    "ReconfigureTravelerBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "delta_hash": {
+       "pattern": "^[0-9a-f]{64}$",
+       "type": "string"
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reason": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "target_version": {
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "traveler_id": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "scope",
+      "traveler_id",
+      "target_version",
+      "delta_hash",
+      "reason"
+     ],
+     "type": "object"
+    },
     "RecordActions": {
      "properties": {
       "actions": {
@@ -81437,6 +81516,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ReclassifyTagBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/ReconfigureTraveler": {
+    "post": {
+     "operationId": "command_ReconfigureTraveler",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReconfigureTravelerBody"
         }
        }
       },

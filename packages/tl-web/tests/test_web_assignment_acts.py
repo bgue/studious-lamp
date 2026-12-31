@@ -18,13 +18,18 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from tl_adapters.db import DbTarget, create_schema
+from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_core import confidentiality as cf
 from tl_core.auth import accounts, sessions
 from tl_core.auth.errors import ForbiddenError
+from tl_core.constraints.commands import RaiseConstraint
+from tl_core.constraints.handlers import handle_raise_constraint
 from tl_mod_assign.errors import (
     MSG_LINES_NOT_RECORDED,
     MSG_NOT_ASSIGNEE,
     MSG_NOT_DECIDER,
+    MSG_NOT_OFFERER,
+    MSG_NOT_PAST,
     MSG_STATE,
     MSG_STEP_ON_ASSIGNMENT,
     MSG_UNKNOWN_ASSIGNEE,
@@ -40,6 +45,7 @@ from tl_mod_assign.walk_world import (
     assert_hidden_equals_missing,
 )
 from tl_testkit.api.harness import Harness
+from tl_testkit.quality.punch_world import SCOPE
 from tl_web import csrf
 from tl_web.reads import WebReadClient
 
@@ -789,3 +795,227 @@ def test_my_work_shows_decline_and_counter_for_offered_work_to_the_assignee_only
 
     theirs = web.get("uma", f"/web/p/{PROJECT}/assignments/{key}").text
     assert "/decline" not in theirs and "/counter" not in theirs and "/accept" not in theirs
+
+
+# --- on the way, on site and missed (P2-RT2A T3b) --------------------------------------------
+
+GUARD = (
+    "cannot on_the_way {key}: no_open_blocking_constraints: "
+    "open blocking constraints for phase start: {raised}"
+)
+VERBS = ("on-the-way", "on-site", "missed")
+
+
+def missed_fields(reason: str = "nobody came") -> dict[str, str]:
+    return {"reason": reason}
+
+
+def offer_future(world: WalkWorld, traveler: str) -> str:
+    """An offer to rob of ``formwork`` with a window that has not ended (the clock is real)."""
+    made = world.call(
+        "uma",
+        "OfferAssignment",
+        assignee_id="user:rob",
+        window_start="2099-01-02",
+        window_end="2099-01-03",
+        lines=[{"kind": "step", "traveler_id": traveler, "step_key": "formwork"}],
+    )
+    return str(made.stream_id)
+
+
+def raise_start_constraint(world: WalkWorld, assignment: str) -> str:
+    """An open blocking constraint of the start phase on ``assignment``, raised by an admin."""
+    cmd = RaiseConstraint(
+        actor="user:ada",
+        source="test",
+        scope=SCOPE,
+        subject=assignment,
+        phase="start",
+        severity="blocking",
+        category="other",
+        owner="user:ada",
+    )
+    with open_uow(world.db) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), cmd.actor)):
+            return str(handle_raise_constraint(uow, cmd).stream_id)
+
+
+def test_the_assignee_marks_on_the_way_then_on_site_and_the_buttons_follow_the_state(
+    web: Web, world: WalkWorld
+) -> None:
+    key = world.key(world.open_assignment)
+    page = f"/web/p/{PROJECT}/assignments/{key}"
+    before = count(world, "Assignment.OnTheWay")
+    world.call("rob", "AcceptAssignment", assignment_id=world.open_assignment)
+    shown = web.get("rob", page).text
+    assert f"/assignments/{key}/on-the-way" in shown and f"/assignments/{key}/on-site" in shown
+    assert f"/assignments/{key}/done" in shown and f"/assignments/{key}/missed" not in shown
+
+    sent = web.post("rob", assignment_path(world, world.open_assignment, "on-the-way"), {})
+    assert sent.status_code == 200 and sent.text.strip().endswith("On the way</div>")
+    assert sent.headers["HX-Refresh"] == "true"
+    assert count(world, "Assignment.OnTheWay") == before + 1
+    shown = web.get("rob", page).text
+    assert f"/assignments/{key}/on-the-way" not in shown and f"/assignments/{key}/on-site" in shown
+
+    sent = web.post("rob", assignment_path(world, world.open_assignment, "on-site"), {})
+    assert sent.text.strip().endswith("On site</div>")
+    assert count(world, "Assignment.OnSite") == 1
+    shown = web.get("rob", page).text
+    assert f"/assignments/{key}/on-site" not in shown and f"/assignments/{key}/done" in shown
+
+
+def test_an_open_start_constraint_refuses_on_the_way_and_writes_nothing(
+    web: Web, world: WalkWorld
+) -> None:
+    world.call("rob", "AcceptAssignment", assignment_id=world.open_assignment)
+    raised = raise_start_constraint(world, world.open_assignment)
+    before = count(world, "Assignment.OnTheWay")
+    path = assignment_path(world, world.open_assignment, "on-the-way")
+    sent = web.post("rob", path, {})
+    text = GUARD.format(key=world.key(world.open_assignment), raised=world.key(raised))
+    assert f"! {text}" in sent.text, sent.text
+    assert count(world, "Assignment.OnTheWay") == before
+
+
+def test_mark_missed_is_shown_to_the_offerer_after_the_last_day_and_never_to_the_assignee(
+    web: Web, world: WalkWorld
+) -> None:
+    key = world.key(world.open_assignment)
+    world.call("rob", "AcceptAssignment", assignment_id=world.open_assignment)
+    assert "/missed" not in web.get("rob", f"/web/p/{PROJECT}/assignments/{key}").text
+    offerer = web.get("uma", f"/web/p/{PROJECT}/assignments/{key}").text
+    assert f'action="/web/p/{PROJECT}/assignments/{key}/missed"' in offerer
+    assert 'name="reason" required maxlength="300"' in offerer and "Mark missed" in offerer
+
+    future = offer_future(world, world.open_traveler_on_new_item())
+    world.call("rob", "AcceptAssignment", assignment_id=future)
+    later = web.get("uma", f"/web/p/{PROJECT}/assignments/{world.key(future)}").text
+    assert "/missed" not in later
+
+
+def test_missed_with_a_reason_ends_it_and_without_one_nothing_is_written(
+    web: Web, world: WalkWorld
+) -> None:
+    world.call("rob", "AcceptAssignment", assignment_id=world.open_assignment)
+    path = assignment_path(world, world.open_assignment, "missed")
+    before = count(world, "Assignment.Missed")
+    refused = web.post("uma", path, {"reason": ""})
+    assert refused.status_code == 422 and BAD in refused.text
+    refused = web.post("uma", path, {})
+    assert refused.status_code == 422 and BAD in refused.text
+    assert count(world, "Assignment.Missed") == before
+
+    sent = web.post("uma", path, missed_fields())
+    assert sent.status_code == 200 and sent.text.strip().endswith("Marked missed</div>")
+    assert sent.headers["HX-Refresh"] == "true"
+    assert count(world, "Assignment.Missed") == before + 1
+    assert history(web, world, "uma", world.open_assignment)["Missed reason"] == "nobody came"
+
+
+def test_posting_missed_early_answers_the_window_text_and_writes_nothing(
+    web: Web, world: WalkWorld
+) -> None:
+    future = offer_future(world, world.open_traveler_on_new_item())
+    world.call("rob", "AcceptAssignment", assignment_id=future)
+    before = count(world, "Assignment.Missed")
+    sent = web.post("uma", assignment_path(world, future, "missed"), missed_fields())
+    assert f"! {MSG_NOT_PAST}" in sent.text and count(world, "Assignment.Missed") == before
+
+
+def test_on_the_way_on_site_and_missed_are_refused_and_hidden_is_missing(
+    web: Web, world: WalkWorld
+) -> None:
+    open_key = world.key(world.open_assignment)
+    secret_key = world.key(world.secret_assignment)
+    world.call("rob", "AcceptAssignment", assignment_id=world.open_assignment)
+    before = count(world, "Assignment.OnTheWay")
+    # a third user (dora) is not the assignee; the assignee (rob) is not the offerer or a controller
+    for verb, who, refusal in (
+        ("on-the-way", "dora", MSG_NOT_ASSIGNEE),
+        ("on-site", "dora", MSG_NOT_ASSIGNEE),
+        ("missed", "rob", MSG_NOT_DECIDER),
+    ):
+        fields = missed_fields() if verb == "missed" else {}
+        path = f"/web/p/{PROJECT}/assignments/{open_key}/{verb}"
+        sent = web.post(who, path, fields)
+        assert f"! {refusal}" in sent.text, (verb, sent.text)
+    assert count(world, "Assignment.OnTheWay") == before
+    assert count(world, "Assignment.Missed") == 0
+
+    for verb in VERBS:
+        fields = missed_fields() if verb == "missed" else {}
+        path = f"/web/p/{PROJECT}/assignments/{open_key}/{verb}"
+        assert web.post("bot", path, fields).status_code == 401
+        no_token = web.post("rob", path, fields, token=None)
+        assert no_token.status_code == 403 and "csrf_refused" in no_token.text
+
+        hidden = answer_of_response(
+            web.post("rob", f"/web/p/{PROJECT}/assignments/{secret_key}/{verb}", fields)
+        )
+        missing = answer_of_response(
+            web.post("rob", f"/web/p/{PROJECT}/assignments/{MISSING_KEY}/{verb}", fields)
+        )
+        assert_hidden_equals_missing(hidden, missing)
+        assert secret_key not in hidden.body
+    assert count(world, "Assignment.OnTheWay") == before
+    assert count(world, "Assignment.Missed") == 0
+
+
+# --- cancel (P2-RT2A T9) --------------------------------------------------------------------------
+
+
+def test_the_offerer_cancels_with_a_reason_and_without_one_nothing_is_written(
+    web: Web, world: WalkWorld
+) -> None:
+    key = world.key(world.open_assignment)
+    page = f"/web/p/{PROJECT}/assignments/{key}"
+    assert f'action="{page}/cancel"' in web.get("uma", page).text
+    assert f'action="{page}/cancel"' not in web.get("rob", page).text  # the assignee declines
+    before = count(world, "Assignment.Cancelled")
+    refused = web.post("uma", f"{page}/cancel", {"reason": ""})
+    assert refused.status_code == 422 and BAD in refused.text
+    refused = web.post("rob", f"{page}/cancel", {"reason": "no"})
+    assert f"! {MSG_NOT_OFFERER}" in refused.text
+    assert count(world, "Assignment.Cancelled") == before
+
+    sent = web.post("uma", f"{page}/cancel", {"reason": "rained off"})
+    assert sent.status_code == 200 and sent.text.strip().endswith("Cancelled</div>")
+    assert count(world, "Assignment.Cancelled") == before + 1
+    assert history(web, world, "uma", world.open_assignment)["Cancel reason"] == "rained off"
+    assert f'action="{page}/cancel"' not in web.get("uma", page).text
+
+
+def test_cancel_is_shown_beside_confirm_on_done_work_and_not_on_site(
+    web: Web, world: WalkWorld
+) -> None:
+    made = world.call(
+        "uma",
+        "OfferAssignment",
+        assignee_id="user:rob",
+        window_start="2026-12-02",
+        window_end="2026-12-03",
+        lines=[{"kind": "work", "text": "Sweep"}],
+    )
+    work = str(made.stream_id)
+    page = f"/web/p/{PROJECT}/assignments/{world.key(work)}"
+    for command in ("AcceptAssignment", "MarkOnSite"):
+        world.call("rob", command, assignment_id=work)
+    assert f"{page}/cancel" not in web.get("uma", page).text
+    world.call("rob", "MarkAssignmentDone", assignment_id=work)
+    shown = web.get("uma", page).text
+    assert f"{page}/confirm" in shown and f"{page}/cancel" in shown
+
+
+def test_cancel_is_closed_to_the_agent_without_csrf_and_hidden_is_missing(
+    web: Web, world: WalkWorld
+) -> None:
+    base, why = f"/web/p/{PROJECT}/assignments", {"reason": "no"}
+    path = f"{base}/{world.key(world.open_assignment)}/cancel"
+    assert web.post("bot", path, why).status_code == 401
+    assert web.post("uma", path, why, token=None).status_code == 403
+    hidden, missing = (
+        answer_of_response(web.post("rob", f"{base}/{key}/cancel", why))
+        for key in (world.key(world.secret_assignment), MISSING_KEY)
+    )
+    assert_hidden_equals_missing(hidden, missing)

@@ -64,9 +64,9 @@ def _line(line: Any, project: str) -> dict[str, Any]:
 
 
 def _acts(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> list[dict[str, Any]]:
-    """What this page offers of the view's ``acts``: accept, decline and counter together; answer
-    a counter (with the proposed days, shift and reason); else mark done, offer again, and the
-    confirm link once done."""
+    """What this page offers of the view's ``acts``, in card order: accept, decline and counter;
+    answer a counter (with the proposed days, shift and reason); on the way, on site, mark done and
+    mark missed; the confirm link once done; cancel; offer again once it ended."""
     base = f"/web/p/{project}/assignments/{detail.row.key}"
     shown: list[dict[str, Any]] = []
     if "accept" in acts:
@@ -86,17 +86,23 @@ def _acts(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> list
                 "reason": detail.counter_reason or "",
             }
         )
-    if shown:
-        return shown
+    if "on_the_way" in acts:
+        shown.append({"form": True, "action": f"{base}/on-the-way", "label": "On the way"})
+    if "on_site" in acts:
+        shown.append({"form": True, "action": f"{base}/on-site", "label": "On site"})
     if "done" in acts:
-        return [{"form": True, "action": f"{base}/done", "label": "Mark done"}]
+        shown.append({"form": True, "action": f"{base}/done", "label": "Mark done"})
+    if "missed" in acts:
+        shown.append({"kind": "missed", "action": f"{base}/missed"})
+    if detail.row.state == "Done":
+        shown.append({"form": False, "action": f"{base}/confirm", "label": "Confirm"})
+    if "cancel" in acts:
+        shown.append({"kind": "cancel", "action": f"{base}/cancel"})
     if "offer_again" in acts:
         traveler = f"/web/p/{project}/travelers/{detail.row.traveler_key}"
         again = f"{traveler}/offer?from={detail.row.key}"
-        return [{"form": False, "action": again, "label": "Offer again"}]
-    if detail.row.state == "Done":
-        return [{"form": False, "action": f"{base}/confirm", "label": "Confirm"}]
-    return []
+        shown.append({"form": False, "action": again, "label": "Offer again"})
+    return shown
 
 
 def _card(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> dict[str, Any]:

@@ -1,8 +1,11 @@
-"""Accept, mark done, decline, counter and answer a counter, and offer (P2-RT1 T2b, P2-RT2A T3a).
+"""Accept, report, mark done, decline, counter and answer a counter, and offer (P2-RT1 T2b, P2-RT2A
+T3a and T3b).
 
 ``POST /web/p/{project}/assignments/{key}/accept`` and ``.../done`` run ``AcceptAssignment`` and
 ``MarkAssignmentDone``; ``.../decline``, ``.../counter`` and ``.../answer`` run
-``DeclineAssignment``, ``CounterAssignment`` and ``AnswerCounter``; ``GET`` and
+``DeclineAssignment``, ``CounterAssignment`` and ``AnswerCounter``; ``.../on-the-way``,
+``.../on-site`` and ``.../missed`` run ``MarkOnTheWay``, ``MarkOnSite`` and ``MarkMissed``;
+``.../cancel`` runs ``CancelAssignment``; ``GET`` and
 ``POST /web/p/{project}/travelers/{key}/offer`` show the offer form and run ``OfferAssignment``.
 Every write goes through ``run_command`` (the commands' own checks decide); a refusal is raised
 and ``WebRoute`` answers it as the status line. No access word is added: the routes are guarded
@@ -35,6 +38,10 @@ ACCEPTED = "Accepted"
 MARKED_DONE = "Marked done"
 OFFERED = "Work offered"
 DECLINED = "Declined"
+ON_THE_WAY = "On the way"
+ON_SITE = "On site"
+MISSED = "Marked missed"
+CANCELLED = "Cancelled"
 COUNTER_SENT = "Counter sent"
 COUNTER_ACCEPTED = "Counter accepted"
 COUNTER_REJECTED = "Counter rejected"
@@ -106,6 +113,33 @@ async def accept(request: Request, project: str, key: str, _actor: Reader) -> Re
 @router.post("/p/{project}/assignments/{key}/done", dependencies=[Depends(csrf.verify)])
 async def mark_done(request: Request, project: str, key: str, _actor: Reader) -> Response:
     return await run_in_threadpool(_act, request, project, key, "MarkAssignmentDone", MARKED_DONE)
+
+
+@router.post("/p/{project}/assignments/{key}/on-the-way", dependencies=[Depends(csrf.verify)])
+async def on_the_way(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    return await run_in_threadpool(_act, request, project, key, "MarkOnTheWay", ON_THE_WAY)
+
+
+@router.post("/p/{project}/assignments/{key}/on-site", dependencies=[Depends(csrf.verify)])
+async def on_site(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    return await run_in_threadpool(_act, request, project, key, "MarkOnSite", ON_SITE)
+
+
+@router.post("/p/{project}/assignments/{key}/missed", dependencies=[Depends(csrf.verify)])
+async def missed(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    """Mark the work missed with a ``reason``; an empty one is ``BAD_FORM`` and runs nothing."""
+    form = await request.form()
+    return await run_in_threadpool(
+        _act, request, project, key, "MarkMissed", MISSED, reason=form.get("reason", "")
+    )
+
+
+@router.post("/p/{project}/assignments/{key}/cancel", dependencies=[Depends(csrf.verify)])
+async def cancel(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    form = await request.form()
+    return await run_in_threadpool(
+        _act, request, project, key, "CancelAssignment", CANCELLED, reason=form.get("reason", "")
+    )
 
 
 @router.post("/p/{project}/assignments/{key}/decline", dependencies=[Depends(csrf.verify)])
