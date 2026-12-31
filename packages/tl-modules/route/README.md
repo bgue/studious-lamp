@@ -11,6 +11,11 @@ moves the IWP's earned percent. Online only, a person assignee only.
 | `RecordStep` | `route.step.record` | record a step as a fact (quantity, evidence by form code and photo) |
 | `HoldStep` | `route.step.hold` | hold a step |
 | `ConfirmStep`, `RefuseStep`, `LiftHold` | `route.step.confirm` | sign off, refuse, lift a hold; never the doer or the assignee |
+| `AddStep` | `route.step.confirm` | another attempt of a finished step, or a step of the pinned route that was left out |
+| `WaiveStep` | `route.step.waive` | the open attempt needs no work and earns no credit; not on a strict route |
+| `SetTravelerLocation` | `route.step.record` | say where the carried thing is |
+| `ReconfigureTraveler` | `route.traveler.reconfigure` | move an unfinished traveler to another version of its route |
+| `VoidTraveler` | `route.traveler.void` | void an unfinished traveler |
 
 An agent may **propose** `CreateTraveler`, `RecordStep` and `SetTravelerLocation` (MCP `propose_traveler`, `propose_step_record`,
 `propose_traveler_location`); a person with the command's word accepts and is the one who did it. Nothing else of this module.
