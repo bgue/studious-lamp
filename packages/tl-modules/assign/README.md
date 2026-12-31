@@ -6,9 +6,11 @@ lines (steps of one traveler, or plain work) to one person for a window, accepte
 ## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
 | Command | Word | Purpose |
 |---|---|---|
-| `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offered, countered, accepted or done one |
+| `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offered, countered, accepted, on the way or done one (not one on site) |
 | `AcceptAssignment`, `MarkAssignmentDone` | `assign.accept` | the assignee accepts, then marks the work done (every line needs a fact) |
 | `DeclineAssignment`, `CounterAssignment` | `assign.accept` | the assignee (crew: foreman) declines with a reason, or proposes another window |
+| `MarkOnTheWay`, `MarkOnSite` | `assign.accept` | the assignee (a crew member today) reports; an open start constraint holds `on the way` |
+| `MarkMissed` | `assign.offer` | the offerer or a controller, outside the assignee set, after the window's last day |
 | `AnswerCounter` | `assign.offer` | the offerer or a controller, outside the assignee set, accepts or rejects the proposed window |
 | `ConfirmAssignment` | `assign.confirm` | confirm every line in one unit or none; needs `route.step.confirm` too; never the doer or the assignee |
 
@@ -32,7 +34,7 @@ five statements a call). An assignment is hidden with its traveler and so with t
 `assign.Assignment` in `ModuleSpec.subjects`); one with no traveler is its own subject at the lowest class.
 - `assignment_list(conn, scope, *, state=None, assignee_id=None, on=None, limit=200, viewer=LOWEST) -> AssignmentPage`
   (`on` is a `YYYY-MM-DD` day inside the window), `assignment_detail(conn, scope, key, *, viewer=LOWEST) -> AssignmentDetail | None`,
-  `my_work_today(conn, scope, assignee_id, today, *, viewer=LOWEST) -> list[AssignmentDetail]` (`Offered`, `Countered`, `Accepted`, `Done`,
+  `my_work_today(conn, scope, assignee_id, today, *, viewer=LOWEST) -> list[AssignmentDetail]` (`Offered`, `Countered`, `Accepted`, `On the way`, `On site`, `Done`,
   whose window holds `today`, by window start then key; `today` is a parameter, nothing reads the clock).
 
 ## The walk harness (`tl_mod_assign.walk_world`)

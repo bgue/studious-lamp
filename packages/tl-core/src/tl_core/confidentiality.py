@@ -771,6 +771,8 @@ def hidden_event_streams(
 #: may be restricted while this one is not (P2-REGISTER SX1).
 #: A traveler's event names a record too (``Step.Added`` its ``cause_ref``), which may be restricted
 #: after it was written (P2-QUAL U0b).
+#: An offer names the assignment it replaces (``reassigned_from``), which may be hidden while the
+#: new one is not (P2-RT2A S5).
 SCANNED_STREAM_TYPES: Final = frozenset(
     {
         "numbering.Counter",
@@ -781,6 +783,7 @@ SCANNED_STREAM_TYPES: Final = frozenset(
         "awp.WeeklyPlan",
         "techreg.Item",
         "route.Traveler",
+        "assign.Assignment",
     }
 )
 _ULID = re.compile(r"(?<![0-9A-Za-z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Za-z])")

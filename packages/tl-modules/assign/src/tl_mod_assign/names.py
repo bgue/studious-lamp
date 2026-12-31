@@ -36,6 +36,9 @@ ASSIGNMENT_CANCELLED: Final = "Assignment.Cancelled"
 ASSIGNMENT_DECLINED: Final = "Assignment.Declined"
 ASSIGNMENT_COUNTERED: Final = "Assignment.Countered"
 ASSIGNMENT_COUNTER_ANSWERED: Final = "Assignment.CounterAnswered"
+ASSIGNMENT_ON_THE_WAY: Final = "Assignment.OnTheWay"
+ASSIGNMENT_ON_SITE: Final = "Assignment.OnSite"
+ASSIGNMENT_MISSED: Final = "Assignment.Missed"
 ASSIGNMENT_EVENTS: Final = frozenset(
     {
         ASSIGNMENT_OFFERED,
@@ -46,6 +49,9 @@ ASSIGNMENT_EVENTS: Final = frozenset(
         ASSIGNMENT_DECLINED,
         ASSIGNMENT_COUNTERED,
         ASSIGNMENT_COUNTER_ANSWERED,
+        ASSIGNMENT_ON_THE_WAY,
+        ASSIGNMENT_ON_SITE,
+        ASSIGNMENT_MISSED,
     }
 )
 
@@ -57,6 +63,11 @@ CONFIRMED: Final = "Confirmed"
 CANCELLED: Final = "Cancelled"
 DECLINED: Final = "Declined"
 COUNTERED: Final = "Countered"
+ON_THE_WAY: Final = "On the way"
+ON_SITE: Final = "On site"
+MISSED: Final = "Missed"
+#: The states of an assignment whose lines are being worked.
+WORKING_STATES: Final = (ACCEPTED, ON_THE_WAY, ON_SITE)
 
 #: Assignee kinds and line kinds.
 PERSON: Final = "person"
@@ -73,6 +84,9 @@ T_DECLINE: Final = "decline"
 T_COUNTER: Final = "counter"
 T_COUNTER_ACCEPTED: Final = "counter_accepted"
 T_COUNTER_REJECTED: Final = "counter_rejected"
+T_ON_THE_WAY: Final = "on_the_way"
+T_ON_SITE: Final = "on_site"
+T_MISSED: Final = "missed"
 
 #: Fine access words (`schema/settings/access-words.yaml`).
 VIEW: Final = "assign.view"

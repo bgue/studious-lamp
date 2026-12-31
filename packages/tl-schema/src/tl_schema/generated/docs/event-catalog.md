@@ -35,7 +35,10 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Assignment.Countered`](#assignmentcountered) | `tl.core.Assignment.Countered.v1` | The assignee, or the crew's foreman, proposed another window. |
 | [`Assignment.Declined`](#assignmentdeclined) | `tl.core.Assignment.Declined.v1` | The assignee, or the crew's foreman, declined the assignment. |
 | [`Assignment.Done`](#assignmentdone) | `tl.core.Assignment.Done.v1` | The assignee, or a member of the crew, marked the assignment done. |
+| [`Assignment.Missed`](#assignmentmissed) | `tl.core.Assignment.Missed.v1` | The offerer, or a controller, marked the work missed after its window. |
 | [`Assignment.Offered`](#assignmentoffered) | `tl.core.Assignment.Offered.v1` | An assignment was offered. |
+| [`Assignment.OnSite`](#assignmentonsite) | `tl.core.Assignment.OnSite.v1` | The assignee, or a member of the crew, said they are on site. |
+| [`Assignment.OnTheWay`](#assignmentontheway) | `tl.core.Assignment.OnTheWay.v1` | The assignee, or a member of the crew, said the work is on the way. |
 | [`Binding.Activated`](#bindingactivated) | `tl.core.Binding.Activated.v1` | The person proved the address; the binding is active. |
 | [`Binding.Created`](#bindingcreated) | `tl.core.Binding.Created.v1` | A binding was created, pending proof of its address. |
 | [`Binding.Ended`](#bindingended) | `tl.core.Binding.Ended.v1` | The binding ended. |
@@ -2071,6 +2074,64 @@ The assignee, or a member of the crew, marked the assignment done. Stream type `
 }
 ```
 
+## Assignment.Missed
+
+The offerer, or a controller, marked the work missed after its window. Stream type `assign.Assignment`.
+
+- CloudEvents type: `tl.core.Assignment.Missed.v1`
+- Ledger payload class: `AssignmentMissedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
+| `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
+| `missed_by` | string | yes | The account id of who marked it. |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The assignment. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-04T08:00:00Z",
+      "day": "2026-12-04",
+      "feed_policy": "none",
+      "missed_by": "user:uma",
+      "reason": "Nobody came",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Assignment.Missed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Assignment.Missed.v1"
+}
+```
+
 ## Assignment.Offered
 
 An assignment was offered. Stream type `assign.Assignment`.
@@ -2091,6 +2152,7 @@ An assignment was offered. Stream type `assign.Assignment`.
 | `location_ref` | string or null | no | The location, or null. |
 | `offered_by` | string | yes | Actor text of who offered it. |
 | `place` | string or null | no | The work area in words, or null. |
+| `reassigned_from` | string or null | no | The assignment this one replaces, or absent. |
 | `record_id` | string | yes | The assignment. |
 | `shift` | string or null | no | The shift, or null. |
 | `traveler_id` | string or null | no | The traveler its step lines belong to, or null. |
@@ -2151,6 +2213,118 @@ An assignment was offered. Stream type `assign.Assignment`.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Assignment.Offered.v1"
+}
+```
+
+## Assignment.OnSite
+
+The assignee, or a member of the crew, said they are on site. Stream type `assign.Assignment`.
+
+- CloudEvents type: `tl.core.Assignment.OnSite.v1`
+- Ledger payload class: `AssignmentOnSitePayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
+| `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
+| `marked_by` | string | yes | The account id of who reported it. |
+| `record_id` | string | yes | The assignment. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-02T07:00:00Z",
+      "day": "2026-12-02",
+      "feed_policy": "none",
+      "marked_by": "user:rob",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Assignment.OnSite/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Assignment.OnSite.v1"
+}
+```
+
+## Assignment.OnTheWay
+
+The assignee, or a member of the crew, said the work is on the way. Stream type `assign.Assignment`.
+
+- CloudEvents type: `tl.core.Assignment.OnTheWay.v1`
+- Ledger payload class: `AssignmentOnTheWayPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it happened. |
+| `day` | string or null | no | The site's calendar day of `at`. |
+| `feed_policy` | string | yes | Always `none`: an assignment makes no feed card. |
+| `marked_by` | string | yes | The account id of who reported it. |
+| `record_id` | string | yes | The assignment. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-02T06:00:00Z",
+      "day": "2026-12-02",
+      "feed_policy": "none",
+      "marked_by": "user:rob",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Assignment.OnTheWay/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Assignment.OnTheWay.v1"
 }
 ```
 

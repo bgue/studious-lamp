@@ -278,11 +278,13 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 3
         + 5
         + 3
+        + 3
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
     # the schedule module's certify command (P2-SCH2 S2: 1)
     # P2-RT1: the route and assign modules' eleven commands (excluded:reserved), refused to agents
-    # P2-RT2A S4: decline, counter and answer a counter (excluded:reserved), the last 3
+    # P2-RT2A S4: decline, counter and answer a counter (excluded:reserved), 3
+    # P2-RT2A S5: on the way, on site and missed (excluded:reserved), the last 3
     # P2-FIELD S2b: the channel module's six binding commands (excluded:reserved), refused to agents
     # P2-FIELD S5: its three relay commands (excluded:reserved), refused to agents
     # P2-REGISTER S1: the techreg module's CreateItem (excluded:reserved), refused to agents

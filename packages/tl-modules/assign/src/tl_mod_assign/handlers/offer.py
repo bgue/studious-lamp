@@ -44,6 +44,7 @@ from tl_mod_assign.errors import (
     MSG_LINES,
     MSG_LONG_TRAVELER,
     MSG_ONE_TRAVELER,
+    MSG_STATE,
     MSG_STEP_NOT_OFFERABLE,
     MSG_STEP_ON_ASSIGNMENT,
     MSG_UNKNOWN_ASSIGNEE,
@@ -51,15 +52,24 @@ from tl_mod_assign.errors import (
     AssignRuleError,
     AssignStateError,
 )
-from tl_mod_assign.handlers.common import append, correlated, require_project, silent
+from tl_mod_assign.handlers.common import (
+    append,
+    correlated,
+    load_assignment,
+    require_project,
+    silent,
+)
 from tl_mod_assign.names import (
     ASSIGNMENT,
     ASSIGNMENT_OFFERED,
+    CANCELLED,
     CREW,
     CREW_ACTIVE,
     CREW_KIND,
+    DECLINED,
     LINE_STEP,
     LINE_WORK,
+    MISSED,
 )
 
 _OPEN_LINE_SQL = text(
@@ -135,6 +145,10 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
     )
     if cmd.window_end < cmd.window_start:
         raise AssignRuleError(MSG_WINDOW)
+    if cmd.reassigned_from is not None:
+        replaced = load_assignment(uow, cmd.scope, cmd.reassigned_from)
+        if replaced.state not in (DECLINED, MISSED, CANCELLED):
+            raise AssignStateError(MSG_STATE)
     step_lines = [line for line in cmd.lines if line.kind == LINE_STEP]
     travelers = {line.traveler_id for line in step_lines}
     if len(travelers) > 1:
@@ -212,6 +226,11 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
                         "location_ref": cmd.location_ref,
                         "offered_by": cmd.actor,
                         "lines": lines,
+                        **(
+                            {}
+                            if cmd.reassigned_from is None
+                            else {"reassigned_from": cmd.reassigned_from}
+                        ),
                     }
                 ),
             )

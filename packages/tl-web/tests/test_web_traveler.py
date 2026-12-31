@@ -165,6 +165,9 @@ def test_the_form_carries_csrf_and_the_assignment_and_quantity_only_with_a_unit(
     assert f'name="assignment" value="{assignment}"' in body and "checked" in body
     assert f"Record under {assignment}" in body
     assert 'name="quantity"' not in body
+    for command in ("MarkOnTheWay", "MarkOnSite"):  # P2-RT2A S5: still the line being worked
+        world.call("rob", command, assignment_id=offered)
+        assert f"Record under {assignment}" in web.get("user", detail(world.key(fresh))).text
     item = world.scope_item()
     world.set_class(item, "internal")
     pour = world.traveler("uma", item)

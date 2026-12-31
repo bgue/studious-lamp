@@ -122,6 +122,18 @@ classes:
       counter_reason:
         pattern: "^[\\s\\S]{1,300}$"
         description: "Why another window was proposed, at most 300 characters; null unless countered."
+      on_the_way_at:
+        pattern: "^.{1,40}$"
+        description: "When the assignee said they were on the way, timestamp text; null until then."
+      on_site_at:
+        pattern: "^.{1,40}$"
+        description: "When the assignee said they were on site, timestamp text; null until then."
+      missed_reason:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "Why it was marked missed, at most 300 characters; null unless missed."
+      reassigned_from:
+        range: Ulid
+        description: "The declined, missed or cancelled assignment this one replaces; null when none."
       last_seq:
         range: integer
         required: true

@@ -1,4 +1,4 @@
-"""The assign module spec (P2-RT1 S2, S3; P2-RT2A S2): two record types, two projectors, thirteen
+"""The assign module spec (P2-RT1 S2, S3; P2-RT2A S2): two record types, two projectors, sixteen
 commands."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def test_spec_loads_with_the_assignment_and_the_crew() -> None:
     assert [type(p) for p in projectors()] == [AssignmentProjector, KitProjector]
 
 
-def test_thirteen_commands_no_proposal_no_draft() -> None:
+def test_sixteen_commands_no_proposal_no_draft() -> None:
     built = spec()
     assert [c.model.__name__ for c in ASSIGN_COMMANDS] == [
         "OfferAssignment",
@@ -28,6 +28,9 @@ def test_thirteen_commands_no_proposal_no_draft() -> None:
         "DeclineAssignment",
         "CounterAssignment",
         "AnswerCounter",
+        "MarkOnTheWay",
+        "MarkOnSite",
+        "MarkMissed",
         "MarkAssignmentDone",
         "ConfirmAssignment",
         "CancelAssignment",
@@ -49,7 +52,7 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
     assert ASSIGNMENT in by_name["assign"].record_types
 
 
-def test_projector_handles_exactly_the_eight_events() -> None:
+def test_projector_handles_exactly_the_eleven_events() -> None:
     assert AssignmentProjector.handles == ASSIGNMENT_EVENTS
     assert ASSIGNMENT_EVENTS == {
         "Assignment.Offered",
@@ -60,4 +63,7 @@ def test_projector_handles_exactly_the_eight_events() -> None:
         "Assignment.Declined",
         "Assignment.Countered",
         "Assignment.CounterAnswered",
+        "Assignment.OnTheWay",
+        "Assignment.OnSite",
+        "Assignment.Missed",
     }

@@ -547,3 +547,11 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-COMPLETIONS-1** · 2026-12-30 · tags: security, tests
   A check of a cited document must ask what happened to it since it was cited, not only what it is now. A check sheet read as Submitted passed although it had been returned and sent again about another tag. Compare the ledger order of the citation with the later events of the document, and test "changed and good again" beside "ended".
   Evidence: wave review F4b and N1; `test_a_sheet_sent_again_after_the_record_is_not_confirmed`. Status: active
+
+- **L-P2-REGISTER-1** · 2026-12-30 · tags: security, tests
+  A limit on a pattern from a package needs a count of the work done, not an estimate from its text: two estimates were refuted, one by a pattern of 22 characters. Give the reviewer's fuzzer a place in the test file, compare with `re` on random patterns, and test that a long list of ordinary values still passes.
+  Evidence: `tl_schema/patterns.py`, `test_patterns.py`, APPROVALS 2026-12-30 P2-REGISTER-WAVEFIX. Status: active
+
+- **L-P2-REGISTER-2** · 2026-12-30 · tags: security, process
+  A rule for new content must not run where stored content is loaded: a stricter check in `read_settings` took every setting from a package that was already adopted. Two pieces that are each right can open a hole together (late records and the crew's window): give the merged pair one review question of its own.
+  Evidence: wavefix re-check F2; P2-RT2A S4 re-check, `test_who_was_in_the_crew_on_the_day_the_work_was_done_never_signs`. Status: active

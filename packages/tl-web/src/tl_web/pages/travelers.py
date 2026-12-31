@@ -36,8 +36,8 @@ router.routes.extend(step_confirm.router.routes)  # check, refuse and void (P2-R
 LIMIT = 200
 TRAVELER_STATES = frozenset({"Open", "In progress", "Complete", "Closed", "Void"})
 OPEN_STATES = frozenset({"Open", "In progress"})
-#: The assignment state the record command accepts (``RecordStep`` checks an accepted line).
-ACCEPTED = "Accepted"
+#: The assignment states the record command accepts (``RecordStep`` checks a worked line).
+WORKING_STATES = frozenset({"Accepted", "On the way", "On site"})
 #: How many submissions of a step's form are read, and how many the picker offers.
 SUBMISSIONS_READ = 500
 MAX_OPTIONS = 50
@@ -68,10 +68,10 @@ def _quantity_text(quantity: str | None, planned: str | None, unit: str | None) 
 
 
 def _my_assignment(mine: list[AssignmentDetail], key: str, step_key: str) -> str | None:
-    """The key of the viewer's accepted assignment with a line for this step of this traveler, if
+    """The key of the viewer's working assignment with a line for this step of this traveler, if
     any. The record form offers it (D38): ``StepRow.assignment_key`` is a display fact only."""
     for detail in mine:
-        if detail.row.state != ACCEPTED:
+        if detail.row.state not in WORKING_STATES:
             continue
         for line in detail.lines:
             if line.traveler_key == key and line.step_key == step_key:
