@@ -19,15 +19,17 @@ T6 t mrg l 5f530ae4 runbook, module pages, DEFERRED
 T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
 S6b p mrg f 2160ccadf preview, due list, location
-S7a p disp f - agent reads
-S7b p todo f - four propose tools; after S7a
+S7a p mrg f 3d213dd7f agent reads; G3 pending
+S7b p disp f 9b7fde805 four propose tools; in security review
 W6a t mrg f 094af114c web preview, apply
 W6c t mrg f 1c37bbdbd web due list
 W6b t mrg f d91cc4e9b web location, links
 W6d t mrg f fe31cff1f tl traveler four verbs
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
+T10a t todo f - demo clauses 8, 9; after S7b
+T10b t todo l - runbook, READMEs; after S7b
 T8b t mrg f d762acd52 demo clause 7
-S8a p todo f - seed, demos adopt; after T8b, S7b
+S8a p disp f - seed, demos adopt
 S8b p todo f - adoption flip; parked at G6
 
 ## DEC
@@ -65,6 +67,8 @@ S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
 Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
 
+S7b review: 0 HI, F1 to F5 MD, F6 to F10 LO; fixes in S7c; new agent links to travelers, assignments, crews accepted with a test (tell the owner, G3)
+
 ## OPEN
 Q13 cancel a done assignment; needs owner raised r2 (default built)
 Q14 free crew screens; needs owner raised r2 (default: keep)
@@ -84,7 +88,7 @@ Q24 reconfigure on an unadopted package; needs owner raised r5 (default: yes)
 2. Then in parallel: S7a, W6a, W6d (no shared file). r6 pastes S6b signatures into W6a, W6c, W6d first.
 3. W6c, W6b (share step_confirm.py, walk.py, reads.py with W6a: one after another); S7b after S7a.
 4. T8b, then S8a; S8b built and parked for G6. S7a, S7b, S8b share route_tools.py or module.py: serial.
-5. r6 writes T10 (demo clauses 8 agents and 9 hidden; runbook rows for reconfigure and agents).
+5. After S7b: T10a (demo clauses 8 agents, 9 hidden) and T10b (runbook) side by side.
 6. DONE: full gate, demo, security reviews (slice 2 if not run; increment), report per CLOSE.md.
 No piece edits viewers, tl_core/viewer, tl-modules/models or route handlers/confirm.py (COMPLETIONS 1b).
 
