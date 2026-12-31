@@ -327,6 +327,7 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "SupersedeItem",
             "VoidItem",
             "ApplyRegisterImport",
+            "WithdrawCertificate",  # P2-COMPLETIONS S10: completions.cert.sign
             # the schema registry: a project's superuser adopts an optional set
             "AdoptSchemaSet",
             # the awp module (P2-I1): fine words that read as the table word controller
