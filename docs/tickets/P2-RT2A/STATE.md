@@ -27,8 +27,8 @@ W6c t mrg f 1c37bbdbd web due list
 W6b t mrg f d91cc4e9b web location, links
 W6d t mrg f fe31cff1f tl traveler four verbs
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
-T10a t disp f ee3809ca0 demo clause 8; clause 9 is T10c
-T10c p todo f - demo clause 9, by a restricted tag
+T10a t mrg f demo clause 8; clause 9 is T10c
+T10c p disp f - demo clause 9, by a restricted tag
 T10b t mrg l c29b6c04f runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes

@@ -25,11 +25,14 @@
 #   7  a traveler on route version 1 of co.acme.routes@1.0.0: the 1.1.0 edition is published and adopted;
 #      mokafor's preview (Slump test added, Reinforcement changed); a stale delta hash is refused and
 #      so is a fresh one from lhartmann, nothing written; mokafor applies: version 2 with the slump step;
-#      the location is set on the web and shown (driver reconfigure).
+#      the location is set on the web and shown (driver reconfigure);
+#   8  an agent reads the travelers, assignments and crews at the lowest class and is refused the REST work
+#      reads; it proposes a traveler, a step record, a location and an offer; people accept them, mokafor confirms
+#      the step the agent proposed (driver agents, dev/demos/p2_rt2a_demo_d.py).
 #
 # Drivers: dev/demos/p2_rt2a_demo.py <mode> (clauses 1 to 3), dev/demos/p2_rt2a_demo_b.py <mode>
-# (4 to 6) and dev/demos/p2_rt2a_demo_c.py <mode> (7). Each call prints `ok ...` lines and a last line `RESULT <line>`;
-# a miss exits 1. `CLAUSES="1 3"` (a space list, default all seven) runs only those clauses; a clause that
+# (4 to 6), dev/demos/p2_rt2a_demo_c.py <mode> (7) and dev/demos/p2_rt2a_demo_d.py <mode> (8). Each call prints `ok ...` lines and a last line `RESULT <line>`;
+# a miss exits 1. `CLAUSES="1 3"` (a space list, default all eight) runs only those clauses; a clause that
 # is not in the list does not call its driver. Backends: `TL_DEMO_BACKENDS` (space list, default
 # "sqlite postgres"); postgres is a throw-away database on TL_PG_URL (`just dev up`), dropped afterwards;
 # an unreachable server is a failure, not a skip. The server runs in its own process group and is stopped
@@ -46,12 +49,13 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4 5 6 7}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8}"
 for c in $CLAUSES; do
-  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 7) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 7" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 8" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
+AGENT=scout
 
 stop_group() { # stop a process group started with setsid
   local pid="$1"
@@ -139,6 +143,12 @@ run_backend() {
     password_file "$who" "$P2_RT1_PASSWORD"
     printf '%s' "$P2_RT1_PASSWORD" | as "$who" tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
   done
+  if want 8; then # the agent account and its token, made as P2-QUAL makes its agent
+    as mokafor quiet uv run tl admin user add "$AGENT" --display-name "Scout agent" --kind agent >/dev/null || fail "the agent account"
+    as mokafor quiet uv run tl admin roles grant "$AGENT" --project "$PROJECT" --module '*' --role user --reason demo >/dev/null || fail "the agent grant"
+    P2_RT2A_AGENT_TOKEN="$(as mokafor quiet uv run tl admin token issue "$AGENT" --label demo 2>/dev/null)" || fail "the agent token"
+    export P2_RT2A_AGENT_TOKEN
+  fi
 
   port="$(free_port)"
   export TL_DEMO_URL="http://127.0.0.1:$port"
@@ -183,6 +193,15 @@ run_backend() {
     step "[$backend] clause 7: a traveler reconfigured to version 2 on the web; a stale and a fresh hash refused; the location shown (driver reconfigure)"
     driver 7 p2_rt2a_demo_c.py reconfigure
     clause 7 "$RESULT"
+  fi
+  if want 8; then
+    step "[$backend] clause 8: an agent reads at the lowest class, proposes; lhartmann accepts; mokafor confirms (driver agents)"
+    # not before: clause 7 needs lhartmann without them. With them it is the doer rule that refuses the confirm
+    for module in route assign; do
+      as mokafor quiet uv run tl admin roles grant lhartmann --project "$PROJECT" --module "$module" --role superuser --reason demo >/dev/null || fail "the grant lhartmann $module"
+    done
+    driver 8 p2_rt2a_demo_d.py agents
+    clause 8 "$RESULT"
   fi
   stop_server
 
