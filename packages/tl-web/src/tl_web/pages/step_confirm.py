@@ -10,6 +10,7 @@ POST sends the ``target_version`` and ``delta_hash`` the page showed to ``Reconf
 
 from __future__ import annotations
 
+import re
 from fractions import Fraction
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -97,7 +98,7 @@ def _reconfigure_page(request: Request, project: str, key: str, target_version: 
     if PROJECT_ID.fullmatch(project) is None:
         return not_found_page(request)
     asked = target_version.strip()
-    if asked and not (asked.isascii() and asked.isdigit() and int(asked) >= 1):
+    if asked and re.fullmatch(r"[1-9][0-9]{0,8}", asked) is None:
         return status_fragment(request, BAD_VERSION, 422)
     client, _principal = _client(request)
     # a hidden or missing one is the 404 page; a refused plan is the command's text as a status line

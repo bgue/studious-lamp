@@ -302,7 +302,7 @@ def test_a_refused_preview_shows_its_text(site: Any, world: WalkWorld, schema_di
     assert answer.status_code == 409 and status(answer, CANNOT)
 
 
-@pytest.mark.parametrize("query", ["abc", "0", "-1", "1.5"])
+@pytest.mark.parametrize("query", ["abc", "0", "-1", "1.5", "\u0662", "9" * 5000])
 def test_a_version_that_is_not_a_whole_number_answers_the_fixed_text(
     site: Any, world: WalkWorld, query: str
 ) -> None:
