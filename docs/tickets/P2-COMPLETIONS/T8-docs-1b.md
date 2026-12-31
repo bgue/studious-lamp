@@ -23,3 +23,5 @@ The four files above and `docs/reports/P2-COMPLETIONS/T8.md`.
 
 ## Acceptance
 Every refusal text quoted is found with `grep -rF` in `errors.py` of completions or route; `just check`.
+- From the S10 review: the runbook says that a withdrawn certificate may be recorded again with the old walkdown sheet (its author still cannot sign), so a
+  wrong walkdown must be voided as well. The completions README lists `WithdrawCertificate`.

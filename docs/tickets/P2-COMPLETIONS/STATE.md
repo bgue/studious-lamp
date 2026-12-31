@@ -6,10 +6,10 @@ S1-S7 p mrg - - slice 1 and wave fixes
 T1-T4 t mrg - - slice 1
 T5 t mrg f a1859437a report; ready
 T6 t mrg l bdd6f1057 own check sheets runbook; ready
-S10 p gr f 2227d063f withdraw; in security review; Q44 pending
+S10 p mrg f caa33fa76 withdraw; G8 pending
 S11 p disp f - redo and sheet hold; on the S10 branch
-S8 p mrg f 15a607a9a confirm hook; G6 and Q43 owner answer pending
-S9 p todo f - frozen record; after S8
+S8 p mrg f 15a607a9a confirm hook; G6 pending
+S9 p disp f - frozen record; on the S11 branch
 T7 t todo f - demo 9-13; after S9 S10 S11
 T8 t todo l - docs 1b; after S9 S10 S11
 ## DEC
@@ -22,20 +22,16 @@ D35 2026-12-31 redo voids the tag traveler: ReconfigureTraveler cannot (S11 give
 D36 2026-12-31 workflow v2 carries `reopen` and void from Complete in one change (S10)
 D37 2026-12-31 Q27: nothing to build; runbook (T6); demo clause 13 proves it
 D38 2026-12-31 Q19 to Q41 answered yes by the owner (2026-12-30)
+D39 2026-12-31 Q42 to Q46 answered by the owner: all five defaults
 ## SEC
 F1 LO open A `propose_members` proposal stores tag numbers as text; settle before a tag can be restricted.
 W4 wave review: 4 MD fixed (S6, S7), 4 LO answered (`W4-security-review.md`).
 ## OPEN
-Q42 what the frozen record holds needs owner raised r5 (before S9)
-Q43 no signing without the sign code needs owner raised r5 (before S8)
-Q44 who withdraws needs owner raised r5 (before S10)
-Q45 redo whole tag or one step needs owner raised r5 (before S11)
-Q46 who redoes, not while signed needs owner raised r5 (before S11)
 Q47-Q49 can wait (`OWNER-QUESTIONS.md`)
 ## NEXT
 1. Dispatch T5 and T6 (ready, no shared file).
-2. Owner answers Q42 to Q46; then S10, then S11.
-3. After P2-RT2A S7c merges: re-check S8 line numbers, S8, then S9.
+2. S11: review, hosted run, merge.
+3. S9.
 4. T7 (paste signatures first), T8; security review of S8 to S11; full gate; increment report.
 5. Owner gates G1, G2, G3, G5 (slice 1) and G6 to G10 (1b) pending.
 ## REFS

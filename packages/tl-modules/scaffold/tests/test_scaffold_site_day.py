@@ -1,10 +1,12 @@
 """The scaffold days are the site's calendar days (P2-SITEFORMS-S14d; default zone Toronto).
 
-The handler clock is patched: nothing here depends on the time the test runs.
+One fixed clock stamps every record from the first one on, and the handler clock is moved over it:
+nothing here depends on the time the test runs.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
 
 import pytest
@@ -13,6 +15,7 @@ from tl_core.readiness import IwpFacts
 from tl_core.settings import set_setting
 from tl_core.uow import UnitOfWork
 from tl_mod_scaffold.readiness import scaffold_tagged
+from tl_testkit.clock import pinned_clock
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 
@@ -22,6 +25,13 @@ def utc(text: str) -> datetime:
 
 def clock(monkeypatch: pytest.MonkeyPatch, now: datetime) -> None:
     monkeypatch.setattr("tl_core.kit.engine.utcnow", lambda: now)
+
+
+@pytest.fixture(autouse=True)
+def registered_before_every_moment() -> Iterator[None]:
+    """Autouse, so it is in force before ``world`` writes its first record."""
+    with pinned_clock(utc("2027-01-08T12:00")):
+        yield
 
 
 def erecting(world: World) -> str:

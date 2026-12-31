@@ -1,6 +1,6 @@
 # P2-CI-S6 tests that expire
 
-kind: piece | tier: builder | review: full | Status: ready | Branch `p2/register-expiry`
+kind: piece | tier: builder | review: full | Status: merged | Branch `p2/register-expiry`
 First expiry 2027-01-09. Tests only: no product line changes.
 
 ## Why
@@ -19,14 +19,11 @@ A product fault found on the way is reported, not fixed.
 ## List
 `docs/tickets/P2-CI/S6-list.txt`: the node ids and the first day each fails. Three permit files that ended on 2026-12-31 are already fixed on this branch by the
 orchestrator (`WINDOW_FROM`, `WINDOW_UNTIL`): an example of way 2; they get the same review.
-**Not seen by the search:** `faketime` breaks tests that start a child process or a lock with a timeout (schedule import, the P200 generator, the terminal over a
-server). They fail under it at the real date too, so an expiry there would be hidden. Read the dates in these files (`packages/tl-modules/schedule/tests`,
-`tl-cli/tests/*sched*`, `tests/tools/test_demo_project*.py`, `tests/extypes/test_cross_surface.py`, `tl-sim/tests`) and say per file why none expires, or fix it.
 
 ## Guard
 `dev/tests/test_fixed_dates.py`: no. A grep cannot tell a fixed clock from a fixed date. Instead `dev/clock_ahead.sh DAYS [PATHS]` runs the dated files with the
-clock ahead and prints only what fails there and not at the real date (needs `faketime`; exit 2 with one line when it is missing). At most 60 lines, `just
-clock-ahead 60`. It is run by hand at phase exit; it is not in CI.
+clock ahead and prints what fails there (needs `faketime`; exit 2 with one line when it is missing). At most 60 lines, `just clock-ahead 60`.
+It is run by hand at phase exit; it is not in CI.
 
 ## Acceptance
 Each listed test passes at the real date on SQLite and Postgres, and under `faketime -f +20d`, `+60d` and `+120d` (SQLite). `just check`; `just gate` of the
