@@ -1,6 +1,6 @@
 # P2-COMPLETIONS-S10 — withdrawal of a signed certificate (Q32)
 
-Status: draft until Q44 is answered | kind: piece | tier: builder | review: full (security) | Branch: `p2/register-comp-s10`
+Status: merged (2026-12-31); Q44 answered by the owner | kind: piece | tier: builder | review: full (security) | Branch: `p2/register-comp-s10`
 Stop: 190 production lines. No approval is recorded. Does not wait for P2-RT2A (no shared file).
 
 ## Goal

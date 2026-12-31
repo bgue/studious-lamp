@@ -34,6 +34,7 @@ from tl_mod_completions.sections import system_sections
 from tl_mod_route.errors import (
     MSG_ATTEMPT_OPEN,
     MSG_DOER,
+    MSG_FACT_CHANGED,
     MSG_NOT_DONE,
     MSG_SIGN,
     MSG_SYSTEM_TRAVELER,
@@ -123,6 +124,18 @@ def offered(plant: Plant, record: str, *, holds: bool = True, actor: str = "user
     return [o.command for o in found.actions]
 
 
+def sign(plant: Plant, seen: list[str]) -> None:
+    """Confirm the second attempt with the facts ``seen``."""
+    plant.world.call(
+        "con2",
+        "ConfirmStep",
+        traveler_id=plant.mc,
+        step_key="mc",
+        attempt=2,
+        seen_fact_event_ids=seen,
+    )
+
+
 def refused(plant: Plant, kind: type[Exception], words: str, act: Any) -> None:
     before = plant.world.count("events")
     with pytest.raises(kind) as caught:
@@ -163,7 +176,11 @@ def test_the_old_signature_stops_counting_and_a_new_one_is_needed(plant: Plant) 
                 seen_fact_event_ids=plant.world.fact_ids(plant.mc, "mc"),
             )
     refused(plant, KitRuleError, MSG_NOTHING_SIGNED, lambda: withdraw(plant))
+    first = plant.world.fact_ids(plant.mc, "mc", 1)
     plant.record()
+    # what the signer saw of the first attempt signs nothing, alone or with the new facts
+    for seen in (first, first + plant.world.fact_ids(plant.mc, "mc", 2)):
+        refused(plant, RouteStateError, MSG_FACT_CHANGED, lambda seen=seen: sign(plant, seen))
     plant.confirm(attempt=2)
     assert state(plant) == "Complete"
     assert [k for _, k, _ in ledger(plant)].count("Step.Confirmed") == 2
@@ -189,6 +206,20 @@ def test_who_records_the_new_attempt_does_not_confirm_it(plant: Plant, recorder:
     refused(plant, ForbiddenError, MSG_DOER, lambda: plant.confirm(recorder, attempt=2))
     other = "con2" if recorder == "con" else "con"  # the withdrawer may, when another recorded
     plant.confirm(other, attempt=2)
+    assert state(plant) == "Complete"
+
+
+def test_the_author_of_the_old_sheet_does_not_sign_the_new_attempt_that_cites_it(
+    plant: Plant,
+) -> None:
+    """Another person may record the new attempt with the old sheet; its author is a doer still."""
+    sheet = plant.world.walkdown(plant.mc, "con", "yes")
+    plant.world.step("con", plant.mc, "mc", evidence={"submission_id": sheet})
+    plant.confirm()
+    withdraw(plant)
+    plant.world.step("uma", plant.mc, "mc", evidence={"submission_id": sheet})
+    refused(plant, ForbiddenError, MSG_DOER, lambda: plant.confirm("con", attempt=2))
+    plant.confirm("con2", attempt=2)
     assert state(plant) == "Complete"
 
 
@@ -293,11 +324,18 @@ def test_the_page_says_the_withdrawal_until_a_new_signature(plant: Plant) -> Non
     assert certificate(plant)["Reason"] == "and again"
 
 
+@pytest.mark.parametrize("again", [False, True])
 def test_the_history_keeps_both_signatures_and_a_rebuild_gives_the_same_rows(
-    plant: Plant,
+    plant: Plant, again: bool
 ) -> None:
     signed(plant)
     withdraw(plant)
+    if not again:  # rebuilt straight after the withdrawal
+        page = certificate(plant)
+        rebuild_projections(plant.world.db)
+        assert state(plant) == "In progress" and certificate(plant) == page
+        assert plant.world.step_state(plant.mc, "mc") == "ready"
+        return
     plant.record()
     plant.confirm(attempt=2)
 
@@ -411,5 +449,4 @@ def test_the_feed_says_a_certificate_was_withdrawn(plant: Plant) -> None:
     withdraw(plant)
     with open_uow(plant.world.db, readonly=True) as uow:
         said = [item.summary for item in list_feed(uow, SCOPE).items]
-    # the generic words of an event with no phrase of its own, as every new module event gets
     assert "con withdrew a certificate" in said

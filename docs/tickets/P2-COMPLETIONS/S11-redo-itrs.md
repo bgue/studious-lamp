@@ -1,6 +1,6 @@
 # P2-COMPLETIONS-S11 — redo ITRs (Q38) and the hold on an ended check sheet (Q41)
 
-Status: ready, on the S10 branch; built on the defaults of Q45 and Q46 (owner answers pending) | kind: piece | tier: builder | review: full (security)
+Status: built, in security review; Q45 and Q46 answered by the owner | kind: piece | tier: builder | review: full (security)
 Branch: `p2/register-comp-s11` | Stop: 200 production lines. No approval is recorded.
 
 ## Goal

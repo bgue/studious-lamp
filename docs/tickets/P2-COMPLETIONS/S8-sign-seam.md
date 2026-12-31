@@ -1,6 +1,6 @@
 # P2-COMPLETIONS-S8 — the confirm hook: a signature states what it covers
 
-Status: draft until P2-RT2A S7c is merged and Q43 is answered | kind: piece | tier: builder | review: full (security)
+Status: merged (2026-12-31); Q43 answered by the owner | kind: piece | tier: builder | review: full (security)
 Branch: `p2/register-comp-s8` | Stop: 230 production lines. No approval is recorded.
 
 ## Goal

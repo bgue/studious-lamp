@@ -13,6 +13,7 @@ import json
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -185,7 +186,8 @@ def _letter(s: Seeder) -> dict[str, Any]:
 def _technical(s: Seeder) -> dict[str, Any]:
     made = s.post(
         "RaiseTechnical", subtype="rfi", subject="Beam", question="Which size?",
-        proposed_solution="W310", discipline="civil", required_by="2027-03-01",
+        proposed_solution="W310", discipline="civil",
+        required_by=(datetime.now(UTC).date() + timedelta(days=30)).isoformat(),
     )  # fmt: skip
     return {"stream_id": made["stream_id"]}
 
