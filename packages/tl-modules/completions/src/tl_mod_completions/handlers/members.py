@@ -31,11 +31,19 @@ from tl_mod_route.handlers.create import handle_create_traveler
 from tl_mod_completions import errors as e
 from tl_mod_completions._kit import AssignMembers, GenerateItrs, RedoItrs, RemoveMembers
 from tl_mod_completions.handlers.common import read_system
-from tl_mod_completions.handlers.withdraw import standing
+from tl_mod_completions.handlers.withdraw import signed_at, standing
 from tl_mod_completions.holds import MSG_UNREAD
 from tl_mod_completions.members import Member, members, plan_itrs, travelers_of
 from tl_mod_completions.names import KIND_SUBSYSTEM, SYSTEM_TABLE
 
+#: Every link a tag ever had to another subsystem, with the place of its ``Link.Added``.
+_OTHERS = (
+    f"FROM cur_links l JOIN {SYSTEM_TABLE} y ON y.id = l.to_id "
+    "JOIN cur_core_record s ON s.id = l.to_id AND s.scope = l.scope "
+    "JOIN events e ON e.stream_id = l.link_id AND e.stream_version = 1 "
+    "WHERE l.from_id = :tag AND l.scope = :scope AND l.to_id <> :system "
+    "AND l.relation = 'belongs_to' AND l.source = 'module'"
+)
 MAX_TAGS = 100
 #: The most travelers one act makes: it holds the ledger's write lock while it runs.
 MAX_TRAVELERS = 30
@@ -177,9 +185,30 @@ def handle_generate_itrs(uow: UnitOfWork, cmd: GenerateItrs) -> CommandResult:
     return _answer(cmd, row, events)
 
 
+def _refuse_signed_for(conn: Connection, scope: str, system: str, tag: Member) -> None:
+    """Refuse when a signature of another subsystem covers the tag: a member then, whether or not it
+    was taken out since. Else a move out, a redo and a move back would leave that certificate
+    standing on voided ITRs. The subsystems are the viewer's."""
+    params = {"tag": tag.tag_id, "scope": scope, "system": system}
+    clause, bound = confidentiality.not_hidden_for(conn, "l.to_id", _OTHERS, params)
+    links = conn.execute(
+        text(f"SELECT l.to_id, l.status, l.last_seq, e.seq AS added, s.key {_OTHERS} AND {clause}"),
+        {**params, **bound},
+    ).all()
+    for link in links:
+        signed = signed_at(conn, str(link.to_id))
+        if signed is None:
+            raise KitRuleError(MSG_UNREAD)
+        if any(
+            link.added < at and (link.status != "retracted" or at < link.last_seq) for at in signed
+        ):
+            raise KitRuleError(e.MSG_SIGNED_FOR.format(number=tag.number, key=link.key))
+
+
 def handle_redo_itrs(uow: UnitOfWork, cmd: RedoItrs) -> CommandResult:
-    """Void the ITR travelers of member tags, finished ones too (Q45: the whole tag). Every tag is
-    judged before any traveler is voided. Never while the certificate is signed."""
+    """Void the live travelers of member tags, finished ones too (Q45: the whole tag), also one that
+    is on another route: it holds the certificate and nothing else ends a finished one. Every tag is
+    judged before any traveler is voided. Never while a signature covers the tag (Q46)."""
     cmd = correlated(cmd)
     conn = uow.conn()
     # before anything is read: the right to void a traveler, by the route module's own word
@@ -207,6 +236,8 @@ def handle_redo_itrs(uow: UnitOfWork, cmd: RedoItrs) -> CommandResult:
         found = [live[m.tag_id].traveler_id for m in joined[number] if m.tag_id in live]
         if not found:
             raise KitRuleError(e.MSG_NO_ITRS.format(number=number))
+        for member in joined[number]:
+            _refuse_signed_for(conn, cmd.scope, cmd.system, member)
         due.extend(found)
     events: list[Event] = []
     for traveler_id in due:

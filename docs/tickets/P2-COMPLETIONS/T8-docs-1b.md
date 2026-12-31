@@ -25,3 +25,9 @@ The four files above and `docs/reports/P2-COMPLETIONS/T8.md`.
 Every refusal text quoted is found with `grep -rF` in `errors.py` of completions or route; `just check`.
 - From the S10 review: the runbook says that a withdrawn certificate may be recorded again with the old walkdown sheet (its author still cannot sign), so a
   wrong walkdown must be voided as well. The completions README lists `WithdrawCertificate`.
+
+## From the S11 review
+- `docs/runbooks/completions.md`, "Limits": three lines are false once S10 and S11 are in (a voided sheet does not hold; a finished
+  traveler takes no void; a signed certificate cannot be withdrawn). Replace them by the steps to withdraw and to redo.
+- Say there: a redo also voids a live traveler of the tag that is on another route; a sheet about the tag that voided work was recorded
+  with does not count again, a new one is filled; a tag covered by another subsystem's certificate is redone after that is withdrawn.

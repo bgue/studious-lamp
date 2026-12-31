@@ -86,6 +86,8 @@ from tl_mod_route.names import (
     TAG,
     TEMPLATE_TABLE,
     TRAVELER,
+    TRAVELER_TABLE,
+    VOID,
 )
 from tl_mod_route.readiness import (
     WHY_BLOCKED,
@@ -102,6 +104,11 @@ _SUBMISSION_SQL = text(
     f"SELECT s.subject_id AS subject, s.template_version AS version, t.form_code AS form "
     f"FROM {SUBMISSION_TABLE} s "
     f"JOIN {TEMPLATE_TABLE} t ON t.id = s.template_id WHERE s.id = :id"
+)
+#: The voided travelers of a subject.
+_VOIDED = (
+    f"FROM {TRAVELER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
+    "WHERE t.subject_id = :subject AND (r.voided = :voided OR r.status = :void)"
 )
 
 
@@ -243,10 +250,28 @@ def _names_subject(conn: Connection, traveler_id: str, submitted_on: str | None)
     return submitted_on == named_subject(conn, traveler_id)
 
 
+def _of_voided_work(conn: Connection, traveler_id: str, submission_id: str) -> bool:
+    """A voided traveler of the same subsystem or tag was recorded with this form. A form about the
+    subject fits every traveler of it, so without this the work that was voided would count again on
+    the next traveler with no new form. The voided travelers are the current viewer's."""
+    row = load_row(conn, traveler_id)
+    if row is None or row.subject_type not in (SYSTEM, TAG):
+        return False
+    params = {"subject": row.subject_id, "voided": True, "void": VOID}
+    clause, bound = confidentiality.not_hidden_for(conn, "t.id", _VOIDED, params)
+    voided = conn.execute(text(f"SELECT t.id {_VOIDED} AND {clause}"), {**params, **bound})
+    return any(
+        fact.submission_id == submission_id
+        for found in voided.scalars().all()
+        for fact in facts_of(conn, str(found))
+    )
+
+
 def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) -> None:
     """Each id of the evidence exists and is readable by the current viewer; the submission is of
-    the step's form and version and, on a long traveler or an issue's, about the traveler's
-    subject. One text (``MSG_EVIDENCE``) for every failure."""
+    the step's form and version, on a long traveler or an issue's about the traveler's subject, and
+    on a subsystem's or a tag's not one that voided work was recorded with. One text
+    (``MSG_EVIDENCE``) for every failure."""
     given = cmd.evidence
     assert given is not None
     if given.submission_id is not None:
@@ -261,6 +286,8 @@ def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) ->
         ):
             raise RouteRuleError(MSG_EVIDENCE)
         if not _names_subject(uow.conn(), cmd.traveler_id, row["subject"]):
+            raise RouteRuleError(MSG_EVIDENCE)
+        if _of_voided_work(uow.conn(), cmd.traveler_id, given.submission_id):
             raise RouteRuleError(MSG_EVIDENCE)
     for file_id in given.file_ids:
         try:

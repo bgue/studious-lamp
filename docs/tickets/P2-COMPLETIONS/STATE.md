@@ -7,9 +7,9 @@ T1-T4 t mrg - - slice 1
 T5 t mrg f a1859437a report; ready
 T6 t mrg l bdd6f1057 own check sheets runbook; ready
 S10 p mrg f caa33fa76 withdraw; G8 pending
-S11 p disp f - redo and sheet hold; on the S10 branch
+S11 p gr f fed025dd0 redo and sheet hold; in security review
 S8 p mrg f 15a607a9a confirm hook; G6 pending
-S9 p disp f - frozen record; on the S11 branch
+S9 p gr f 98c9a265d frozen record; in security review
 T7 t todo f - demo 9-13; after S9 S10 S11
 T8 t todo l - docs 1b; after S9 S10 S11
 ## DEC
