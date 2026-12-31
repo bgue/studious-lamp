@@ -67,6 +67,7 @@ LOW = cf.Viewer(actor="user:ada")  # level 0, unnamed; ada holds the module view
 FULL = cf.Viewer(actor="user:ada", level=1, account="user:ada")
 
 HEADERS = {
+    "completions": "system,subsystem,tag,class,status,step,form,attempt,step_state",
     "rfis": "number,subtype,state,discipline,raised_on,issued_on,required_by,answered_on,"
     "response_days,on_time,overdue,days_overdue,potential_cost_impact,potential_schedule_impact,"
     "cost_impact,schedule_impact,review_decision,class,subject",
