@@ -46,6 +46,9 @@ matters only once tags can be restricted.
 
 ## Slice 1b: new questions (2026-12-31)
 
+**Q42 to Q46 answered 2026-12-31: the owner accepts all five defaults.** Q47 to Q49 were not asked; they are built with
+their defaults. Gates G6 to G10 stay pending.
+
 A "sign code" is a short fingerprint of what a signature rests on. It is shown with the signature button and sent back
 with it.
 

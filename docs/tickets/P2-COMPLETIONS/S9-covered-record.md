@@ -1,6 +1,6 @@
 # P2-COMPLETIONS-S9 — the frozen record of what a certificate signature covered (Q19)
 
-Status: draft until S8 is merged and Q42 is answered | kind: piece | review: full (security) | Branch: `p2/register-comp-s9`
+Status: dispatched 2026-12-31 on the S11 branch; Q42 answered by the owner | kind: piece | review: full (security) | Branch: `p2/register-comp-s9`
 Stop: 200 production lines. No approval is recorded.
 
 ## Goal
