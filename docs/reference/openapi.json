@@ -4875,6 +4875,28 @@
         "title": "AttachViewBody",
         "type": "object"
       },
+      "Attestation": {
+        "description": "The sign code of a step and its counts.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "hash": {
+            "title": "Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hash",
+          "counts"
+        ],
+        "title": "Attestation",
+        "type": "object"
+      },
       "AuthorNamesBody": {
         "additionalProperties": false,
         "description": "Body of ``POST /people/authors``: record ids and nothing else (never actor ids).",
@@ -10000,6 +10022,18 @@
             "minimum": 1.0,
             "title": "Attempt",
             "type": "integer"
+          },
+          "attest_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attest Hash"
           },
           "causation_id": {
             "anyOf": [
@@ -38755,6 +38789,18 @@
             ],
             "title": "Assignment Id"
           },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
           "causation_id": {
             "anyOf": [
               {
@@ -55476,6 +55522,16 @@
             "title": "Attempt",
             "type": "integer"
           },
+          "attest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attestation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "disagrees": {
             "title": "Disagrees",
             "type": "boolean"
@@ -63247,6 +63303,18 @@
             "minimum": 1.0,
             "title": "Attempt",
             "type": "integer"
+          },
+          "attest_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attest Hash"
           },
           "causation_id": {
             "anyOf": [
@@ -76675,7 +76743,7 @@
     },
     "/commands/ConfirmStep": {
       "post": {
-        "description": "Confirm a recorded step. ``seen_fact_event_ids`` are the fact events the confirmer saw.",
+        "description": "Confirm a recorded step. ``seen_fact_event_ids`` are the fact events the confirmer saw.\n``attest_hash`` is the sign code the signer was shown, for a step that has one.",
         "operationId": "command_ConfirmStep",
         "parameters": [
           {
@@ -93300,7 +93368,7 @@
     },
     "/commands/RecordStep": {
       "post": {
-        "description": "Record that a step was done: a fact, stamped with the actor and the server time. A second\nfact for the same attempt corroborates the first. ``done_at`` defaults to now.",
+        "description": "Record that a step was done: a fact, stamped with the actor and the server time. A second\nfact for the same attempt corroborates the first. ``done_at`` defaults to now. ``attempt`` is\nthe attempt the caller saw: the step on another one refuses the command.",
         "operationId": "command_RecordStep",
         "parameters": [
           {
@@ -115050,7 +115118,7 @@
     },
     "/commands/WaiveStep": {
       "post": {
-        "description": "Waive the open attempt of a step: it needs no work and earns no credit. Not on a strict\nroute.",
+        "description": "Waive the open attempt of a step: it needs no work and earns no credit. Not on a strict\nroute. ``attest_hash`` is the sign code the signer was shown, for a step that has one.",
         "operationId": "command_WaiveStep",
         "parameters": [
           {

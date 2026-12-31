@@ -412,4 +412,4 @@ def test_the_feed_says_a_certificate_was_withdrawn(plant: Plant) -> None:
     with open_uow(plant.world.db, readonly=True) as uow:
         said = [item.summary for item in list_feed(uow, SCOPE).items]
     # the generic words of an event with no phrase of its own, as every new module event gets
-    assert "con certificatewithdrawn a system" in said
+    assert "con withdrew a certificate" in said

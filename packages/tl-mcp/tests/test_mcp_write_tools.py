@@ -478,6 +478,10 @@ def test_write_mode_is_refused_with_the_human_gate_message(env: McpHarness) -> N
         "propose_form_submission",  # P2-FORMS
         "propose_permit",  # P2-PTW
         "propose_create_from_fragment",  # P2-MOD3 T6
+        "propose_traveler",  # P2-RT2A S7b
+        "propose_step_record",  # P2-RT2A S7b
+        "propose_traveler_location",  # P2-RT2A S7b
+        "propose_assignment_offer",  # P2-RT2A S7b
     }
     for tool in PROPOSING:
         with pytest.raises(ToolModeError, match="human gate") as refused:

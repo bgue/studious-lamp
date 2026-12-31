@@ -17,7 +17,7 @@ resolves still reads, with the stored step states and the step key for a name.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from sqlalchemy import Connection, bindparam, text
@@ -30,8 +30,11 @@ from tl_core.routes import RouteDef
 from tl_core.subject_chain import is_issue_traveler
 
 from tl_mod_route import readiness
+from tl_mod_route.errors import RouteStateError
+from tl_mod_route.handlers.attest import Attestation, attestation
 from tl_mod_route.names import (
     CONFIRMED,
+    DONE,
     ISSUE,
     NOT_READY,
     OPEN,
@@ -41,7 +44,7 @@ from tl_mod_route.names import (
     TRAVELER_TABLE,
     VOID,
 )
-from tl_mod_route.route_source import read_pinned, specs_for
+from tl_mod_route.route_source import read_pinned, specs_for, step_def
 
 #: The most rows one list returns.
 MAX_LIMIT: Final = 500
@@ -92,6 +95,9 @@ class StepRow:
     assignment_key: str | None
     inspection_key: str | None
     evidence: StepFormNeed | None = None  # None too when the route does not load
+    #: The sign code and counts, only in ``traveler_detail``, for a ``done`` signed step a code
+    #: covers and no linked record holds. ``None`` too when the code cannot be worked out.
+    attest: Attestation | None = None
 
 
 @dataclass(frozen=True)
@@ -368,6 +374,27 @@ def traveler_list(
     return TravelerPage(rows=[_row(raw, steps[str(raw["id"])]) for raw in raws], total=int(total))
 
 
+def _with_codes(conn: Connection, pinned: Pinned, steps: list[StepRow]) -> list[StepRow]:
+    """``steps`` with the sign code of each one a signer may be shown now. A code that cannot be
+    worked out is left out: the traveler still reads, and the confirm refuses."""
+    route = _route(pinned)
+    if route is None or all(s.state != DONE for s in steps):
+        return steps
+    linked = readiness.linked_steps(conn, pinned.subject_type, [pinned.subject_id])
+    held = linked.get(pinned.subject_id, ())
+    found: list[StepRow] = []
+    for row in steps:
+        step = step_def(route, row.step_key)
+        if row.state == DONE and step is not None and row.step_key not in held:
+            try:
+                code = attestation(conn, pinned.subject_type, pinned.subject_id, step)
+            except RouteStateError:
+                code = None
+            row = replace(row, attest=code)
+        found.append(row)
+    return found
+
+
 def traveler_detail(
     conn: Connection,
     scope: str,
@@ -391,7 +418,7 @@ def traveler_detail(
     if raw is None:
         return None
     pinned = _pinned(raw)
-    steps = steps_of(conn, [pinned], viewer=viewer)[pinned.id]
+    steps = _with_codes(conn, pinned, steps_of(conn, [pinned], viewer=viewer)[pinned.id])
     return TravelerDetail(
         row=_row(raw, steps),
         steps=steps,
@@ -437,6 +464,7 @@ def next_ready_step(
 
 __all__ = [
     "MAX_LIMIT",
+    "Attestation",
     "Pinned",
     "StepFormNeed",
     "StepRow",

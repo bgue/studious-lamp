@@ -23,6 +23,7 @@ from tl_core.ledger import NewEvent, iso_utc
 from tl_core.routes import RouteDef, StepDef
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError, UnknownFileError
+from tl_core.services.proposals import accepting_proposal
 from tl_core.subject_chain import is_long_traveler, named_subject
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
@@ -33,6 +34,7 @@ from tl_mod_route.commands import HoldStep, LiftHold, RecordStep
 from tl_mod_route.errors import (
     MSG_ALREADY_RECORDED,
     MSG_ASSIGNMENT_MISMATCH,
+    MSG_ATTEMPT_MOVED,
     MSG_BLOCKED,
     MSG_EVIDENCE,
     MSG_FUTURE,
@@ -295,6 +297,8 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
     view = view_of(views_for(uow, traveler, route), cmd.step_key)
     step = step_def(route, cmd.step_key)
     assert step is not None
+    if cmd.attempt is not None and cmd.attempt != view.attempt:
+        raise RouteStateError(MSG_ATTEMPT_MOVED)
     check_recordable(view, step)
     if step.quantity is not None and cmd.quantity is None:
         raise RouteRuleError(MSG_QUANTITY_NEEDED)
@@ -322,7 +326,7 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
                         "evidence": evidence,
                         "assignment_id": cmd.assignment_id,
                         "recorded_by": cmd.actor,
-                        "proposal": None,
+                        "proposal": accepting_proposal(),
                     }
                 ),
             )

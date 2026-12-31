@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import re
 from collections.abc import Iterator
+from datetime import date, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -30,6 +31,9 @@ PROJECT = "P123"
 SCOPE = f"project:{PROJECT}"
 IWP = "P123-IWP-0001"
 HEX32 = re.compile(r"\b[0-9a-f]{32}\b")
+#: The permit window: open today, whenever that is (a permit is not issued after its window).
+WINDOW_FROM = (date.today() - timedelta(days=30)).isoformat()
+WINDOW_UNTIL = (date.today() + timedelta(days=30)).isoformat()
 
 
 def load_world() -> ModuleType:
@@ -72,9 +76,9 @@ class Cli:
             "--holder",
             "Rob",
             "--from",
-            "2026-12-01",
+            WINDOW_FROM,
             "--until",
-            "2026-12-31",
+            WINDOW_UNTIL,
             "--actor",
             f"user:{who}",
             *extra,

@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
@@ -44,6 +44,20 @@ COUNTED = "('queued', 'held', 'sent', 'delivered')"
 def toronto(*parts: int) -> datetime:
     """A wall-clock instant in Toronto (the project zone), as an aware datetime."""
     return datetime(*parts, tzinfo=TZ)
+
+
+def _next_boxing_day() -> datetime:
+    """02:00 on the next 26 December that is ahead of the machine's clock. A permit carries the
+    machine's time of its last change, and a notice older than that does not count as told."""
+    now = datetime.now(UTC)
+    day = toronto(now.year, 12, 26, 2)
+    return day if day > now else toronto(now.year + 1, 12, 26, 2)
+
+
+def _january(day: int) -> datetime:
+    """10:00 on a day of the January after the safety notices of clause 8: an earlier January would
+    find its parties told already."""
+    return toronto(_next_boxing_day().year + 1, 1, day, 10)
 
 
 def _punch_line(key: str) -> str:
@@ -287,7 +301,8 @@ def _safety_and_opt_out(w: World) -> None:
     """c. a safety notice at 02:00 reaches the parties; d. an opted-out authority is alerted."""
     # four days before the repeat below, and in December, so no unit lands on the January meter
     # that clause 9 counts from zero
-    w.clock.set(toronto(2026, 12, 26, 2))
+    first = _next_boxing_day()
+    w.clock.set(first)
     permit_id, permit_key = w.permits()[0]
     start, sms_start = len(w.chat.outbox), len(w.sms.outbox)
     w.safety([permit_id], "user:rgarcia")
@@ -326,7 +341,7 @@ def _safety_and_opt_out(w: World) -> None:
     )
     # the scenario of d: the permit unchanged, the 72 hour window passed (96 hours on): the parties
     # are judged again, and mokafor, opted out, is reached by no route
-    w.clock.set(toronto(2026, 12, 30, 2))
+    w.clock.set(first + timedelta(days=4))
     start, feed_at = len(w.chat.outbox), len(w.feed())
     w.safety([permit_id], "user:rgarcia")
     check(
@@ -409,7 +424,7 @@ def quiet() -> str:
 def caps() -> str:
     w = World()
     try:
-        w.clock.set(toronto(2027, 1, 12, 10))
+        w.clock.set(_january(12))
         _start(
             w,
             ("rgarcia", "fake-sms"),
@@ -455,7 +470,8 @@ def caps() -> str:
         check(_feed_has(w, eleventh, REASON_TEXT["budget"]), "the 11th's feed line says the budget")
 
         permit_id, _ = w.permits()[0]
-        meter_before, start = _units(w, "2027-01"), len(w.chat.outbox)
+        month = f"{_january(12):%Y-%m}"
+        meter_before, start = _units(w, month), len(w.chat.outbox)
         sms_start = len(w.sms.outbox)  # a binding of an earlier clause (lchen on SMS) is still live
         w.safety([permit_id], "user:rgarcia")
         for person in ("lchen", "mokafor", "pnair"):
@@ -465,7 +481,7 @@ def caps() -> str:
                 f"the safety notice still reaches {person} at the cap",
             )
         check(
-            _units(w, "2027-01") - meter_before
+            _units(w, month) - meter_before
             == len(w.lines("fake-chat", since=start)) + len(w.lines("fake-sms", since=sms_start)),
             "the safety sends are counted on the meter",
         )
@@ -551,7 +567,7 @@ def caps() -> str:
 def feed() -> str:
     w = World()
     try:
-        w.clock.set(toronto(2027, 1, 19, 10))
+        w.clock.set(_january(19))
         _start(w, ("rgarcia", "fake-sms"))
         account, num = "user:rgarcia", NUMBERS["rgarcia"]
 

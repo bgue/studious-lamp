@@ -54,14 +54,18 @@ def test_every_command_is_there_with_its_word() -> None:
     assert table_word("assign.confirm") == "controller"
 
 
-def test_all_twenty_seven_commands_are_excluded_and_none_is_proposable() -> None:
+def test_all_twenty_seven_commands_are_excluded_from_delegation_and_four_are_proposable() -> None:
     names = {c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)}
     assert len(names) == 27
-    assert names <= set(EXCLUSIONS["commands"])
-    assert not names & {p.model.__name__ for p in module_proposables().values()}
+    # P2-RT2A S7b: a person accepts each of these; every other one keeps its exclusion row
+    proposed = {"CreateTraveler", "RecordStep", "SetTravelerLocation", "OfferAssignment"}
+    assert names - set(EXCLUSIONS["commands"]) == proposed
+    assert names & {p.model.__name__ for p in module_proposables().values()} == proposed
     for spec in load_modules():
-        if spec.name in ("route", "assign"):
-            assert tuple(spec.proposable) == ()
+        if spec.name == "assign":
+            assert [(p.model.__name__, p.access) for p in spec.proposable] == [
+                ("OfferAssignment", "user")
+            ]
 
 
 def test_the_signing_commands_carry_an_exclusion_mark() -> None:

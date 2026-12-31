@@ -151,11 +151,9 @@ RetireScope = "act: retiring is the controller's decision"
 AttachView = "a person attaches a view to an existing record from the viewer button (web route, models.annotate, user); the agent path in MOD-3 is create only (propose_create_from_fragment); an agent attach is not offered"
 # P2-SCH2 S2 schedule
 CertifyScheduleSnapshot = "act: certifying is the controller's decision"
-# P2-RT1 S3 route and assign (no proposal row in RT-1: ADR-0040 decision 17; none may be named by a delegation policy)
-CreateTraveler = "a person creates a traveler for the item they plan; the nested inspection needs the person's own plan word"
-RecordStep = "a step is recorded by the person who did it; the fact carries the session account"
+# P2-RT1 S3 route and assign (CreateTraveler, RecordStep, SetTravelerLocation, OfferAssignment are
+# proposable since P2-RT2A S7b; none may be named by a delegation policy)
 HoldStep = "act: a hold is a person's decision on site"
-OfferAssignment = "a person offers work to another person"
 AcceptAssignment = "act: only the person the work was offered to accepts it"
 MarkAssignmentDone = "act: only the assignee says the work is done"
 CancelAssignment = "person acts directly"
@@ -172,7 +170,6 @@ WaiveStep = "act: waiving a step is the controller's decision (ADR-0051 decision
 AddStep = "act: adding a step is the controller's decision (ADR-0051 decision 8)"
 VoidTraveler = "act: voiding a traveler is the controller's decision (ADR-0051 decision 8)"
 ReconfigureTraveler = "act: reconfiguring a traveler is the controller's decision (ADR-0070 decision 5)"
-SetTravelerLocation = "act: no agent path to a traveler exists yet (P2-RT2A S6b)"
 ConfirmAssignment = "act: confirming an assignment signs off the work of another person (decision 17)"
 # P2-RT2A S2 crews (ADR-0070 decision 1)
 FormCrew = "act: who is in a crew is the controller's decision"

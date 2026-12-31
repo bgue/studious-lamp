@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -38,14 +38,17 @@ READERS = (AGENT, "user:uma", "user:vera", "user:rob", "user:dora")
 #: the permit raised for one is hers to read; the other four read ``internal`` only.
 CONTROLLER = "user:dora"
 PERMIT_TOOLS = frozenset({"list_permits", "get_permit", "permit_board", "propose_permit"})
+#: The permit window: open today, whenever that is (a permit is not issued after its window).
+WINDOW_FROM = (date.today() - timedelta(days=30)).isoformat()
+WINDOW_UNTIL = (date.today() + timedelta(days=30)).isoformat()
 PROPOSAL = {
     "permit_kind": "general",
     "area": "A1",
     "location_text": "Pump room",
     "work_description": "Weld repair, rack 12",
     "holder": "Rob",
-    "needed_from": "2026-12-01",
-    "needed_until": "2026-12-31",
+    "needed_from": WINDOW_FROM,
+    "needed_until": WINDOW_UNTIL,
 }
 
 
@@ -143,7 +146,7 @@ def test_the_reads_return_rows_and_totals(env: McpHarness, world: Any) -> None:
 def test_five_readers_see_the_same_permits_and_a_restricted_one_is_absent(
     env: McpHarness, world: Any
 ) -> None:
-    world.active("general", area="A1")
+    world.active("general", area="A1", needed_until=WINDOW_UNTIL)
     world.request("dora", area="A2", for_record_id=world.hidden_record())
     for reader in READERS:
         page = as_reader(env, reader, "list_permits", project=PROJECT)

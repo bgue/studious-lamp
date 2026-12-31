@@ -173,6 +173,7 @@ _PHRASES: dict[str, tuple[str, str, str]] = {
     "File.Uploaded": ("uploaded", "file", "files"),
     "File.Processed": ("processed", "file", "files"),
     "File.Rejected": ("rejected", "file", "files"),
+    "System.CertificateWithdrawn": ("withdrew", "certificate", "certificates"),
 }
 
 

@@ -3,10 +3,12 @@
 The entry point ``throughline.modules`` / ``assign`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Assignment`` is offline class ``none``: every
 act is online only, so there are no offline drafts. The ``commands`` hook names ``ASSIGN_COMMANDS``:
-eleven assignment commands and the five of a crew, none proposable (ADR-0040 decision 17). The crew
+eleven assignment commands and the five of a crew. An agent may propose one, the offer (ADR-0070
+decision 7). The crew
 is a kit record (``schema/modules/assign/kit.yaml``, rules in ``hooks.py``; ADR-0070 decision 1);
 the assignment is hand-written. ``ConfirmAssignment`` signs off the work of another person
-(``delegation: excluded:reserved``); the others carry the same mark because no agent path exists.
+(``delegation: excluded:reserved``); the others carry the same mark, the offer included: no policy
+may run one without a person.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from typing import Any
 from tl_core.kit.engine import KitRow, command_rows
 from tl_core.kit.offers import actions_hook
 from tl_core.kit.projector import KitProjector
-from tl_core.modules import ModuleSpec, SubjectLink
+from tl_core.modules import ModuleSpec, ProposableCommand, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -100,8 +102,14 @@ ASSIGNMENT_COMMANDS: tuple[AssignCommand, ...] = (
 #: The crew's commands, from its declaration.
 CREW_COMMANDS = command_rows(KIT, MODELS, HOOKS)
 
-#: The module's commands; each row is a command, its handler and its fine word. None is proposable.
+#: The module's commands; each row is a command, its handler and its fine word.
 ASSIGN_COMMANDS: tuple[AssignCommand | KitRow, ...] = (*ASSIGNMENT_COMMANDS, *CREW_COMMANDS)
+
+
+#: What an agent may propose through MCP; a person with the command's word accepts.
+PROPOSABLE: tuple[ProposableCommand, ...] = (
+    ProposableCommand("propose_assignment_offer", OfferAssignment, handle_offer_assignment, "user"),
+)
 
 
 def projectors() -> list[Projector]:
@@ -119,8 +127,8 @@ def spec() -> ModuleSpec:
         # (P2-RT1 S4, ADR-0040 d27).
         subjects=(SubjectLink("assign.Assignment", "cur_assign_assignment", "id", "traveler_id"),),
         # an assignment allows no generic command (its fields and state change only through the
-        # module's commands) and nothing is proposable
-        proposable=(),
+        # module's commands)
+        proposable=PROPOSABLE,
         command_words={c.model.__name__: c.access for c in ASSIGN_COMMANDS},
         commands="tl_mod_assign.module:ASSIGN_COMMANDS",
         read_routers=("tl_mod_assign.routes:router",),

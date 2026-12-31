@@ -4706,6 +4706,24 @@
      ],
      "type": "object"
     },
+    "Attestation": {
+     "properties": {
+      "counts": {
+       "additionalProperties": {
+        "type": "integer"
+       },
+       "type": "object"
+      },
+      "hash": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "hash",
+      "counts"
+     ],
+     "type": "object"
+    },
     "AuthorNamesBody": {
      "additionalProperties": false,
      "properties": {
@@ -9246,6 +9264,17 @@
       "attempt": {
        "minimum": 1.0,
        "type": "integer"
+      },
+      "attest_hash": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       },
       "causation_id": {
        "anyOf": [
@@ -34649,6 +34678,17 @@
         }
        ]
       },
+      "attempt": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "causation_id": {
        "anyOf": [
         {
@@ -49511,6 +49551,16 @@
       "attempt": {
        "type": "integer"
       },
+      "attest": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Attestation"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "disagrees": {
        "type": "boolean"
       },
@@ -56430,6 +56480,17 @@
       "attempt": {
        "minimum": 1.0,
        "type": "integer"
+      },
+      "attest_hash": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       },
       "causation_id": {
        "anyOf": [

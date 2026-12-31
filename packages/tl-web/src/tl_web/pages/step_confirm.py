@@ -191,6 +191,7 @@ async def confirm_step(
         "step_key": step_key,
         "attempt": form.get("attempt"),
         "seen_fact_event_ids": [i for i in form.get("seen", "").split(",") if i],
+        "attest_hash": form.get("code") or None,  # the sign code the page showed
     }
     return await run_in_threadpool(
         _send, request, project, key, "ConfirmStep", fields, "Confirmed", REFUSED_FORM

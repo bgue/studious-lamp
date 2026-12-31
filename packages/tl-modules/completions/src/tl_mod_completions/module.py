@@ -59,5 +59,6 @@ def spec() -> ModuleSpec:
         tools=("tl_mcp.completions_tools:register_completions_tools",),
         traveler_subjects=("tl_mod_completions.traveler_subject:SYSTEM_SUBJECT",),
         actions={SYSTEM: system_actions},
+        reports=("tl_mod_completions.report_rows:REPORTS",),
         detail_sections={SYSTEM: "tl_mod_completions.sections:system_sections"},
     )

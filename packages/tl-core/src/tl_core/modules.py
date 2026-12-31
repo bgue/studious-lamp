@@ -148,6 +148,12 @@ class TravelerSubject:
     #: recorded before an earlier one was done again is not confirmed. A step that the verification
     #: of its inspection confirms follows neither rule.
     ordered: bool = False
+    #: ``(conn, subject id, step key)`` to ``{"hash": <64 hex>, "counts": {name: int}}``: what a
+    #: signature of that step covers (ADR-0090 d6). It reads at the lowest viewer. A signed step
+    #: of such a traveler is confirmed or waived only with that hash; an error refuses. The hash
+    #: covers the counts (same hash, same counts): only the hash is compared, both are kept. A count
+    #: name is a lower-case word, never a key or a name of what was counted.
+    attest: Callable[[Connection, str, str], Mapping[str, Any]] | None = None
 
 
 ProjectorFactory = Callable[[], Sequence[Projector]]

@@ -2,11 +2,11 @@
 
 The entry point ``throughline.modules`` / ``route`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Traveler`` is ``draft_only``, with no offline
-drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: eleven commands,
-none proposable (ADR-0040 decision 17; ADR-0051 decision 8). ``Confirm``, ``Refuse`` and
-``LiftHold`` are signing acts (``delegation: excluded:reserved``; no delegation policy may name
-them); the others
-carry the same mark: no agent path exists.
+drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: eleven commands.
+An agent may propose three of them (``PROPOSABLE``; ADR-0070 decision 7). ``Confirm``, ``Refuse``
+and ``LiftHold`` are signing acts (``delegation: excluded:reserved``; no delegation policy may name
+them); the others carry the same mark, the proposable ones included: no policy may run one without
+a person.
 """
 
 from __future__ import annotations
@@ -14,7 +14,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from tl_core.modules import ConfidentialSource, ModuleSpec, SubjectLink
+from tl_core.modules import (
+    ConfidentialSource,
+    ModuleSpec,
+    ProposableCommand,
+    SubjectLink,
+)
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -72,7 +77,7 @@ class RouteCommand:
     meta: dict[str, str] = field(default_factory=dict[str, str])
 
 
-#: The module's commands; each row is a command, its handler and its fine word. None is proposable.
+#: The module's commands; each row is a command, its handler and its fine word.
 ROUTE_COMMANDS: tuple[RouteCommand, ...] = (
     RouteCommand(CreateTraveler, handle_create_traveler, CREATE, {"delegation": EXCLUDED_RESERVED}),
     RouteCommand(RecordStep, handle_record_step, STEP_RECORD, {"delegation": EXCLUDED_RESERVED}),
@@ -100,6 +105,16 @@ ROUTE_COMMANDS: tuple[RouteCommand, ...] = (
 )
 
 
+#: What an agent may propose through MCP; a person with the command's word accepts.
+PROPOSABLE: tuple[ProposableCommand, ...] = (
+    ProposableCommand("propose_traveler", CreateTraveler, handle_create_traveler, "user"),
+    ProposableCommand("propose_step_record", RecordStep, handle_record_step, "user"),
+    ProposableCommand(
+        "propose_traveler_location", SetTravelerLocation, handle_set_traveler_location, "user"
+    ),
+)
+
+
 def projectors() -> list[Projector]:
     """Fresh projectors in the order they are registered."""
     return [TravelerProjector()]
@@ -122,8 +137,8 @@ def spec() -> ModuleSpec:
             ),
         ),
         # a traveler allows no generic command (its fields and state change only through the
-        # module's commands) and nothing is proposable
-        proposable=(),
+        # module's commands)
+        proposable=PROPOSABLE,
         command_words={c.model.__name__: c.access for c in ROUTE_COMMANDS},
         commands="tl_mod_route.module:ROUTE_COMMANDS",
         read_routers=("tl_mod_route.routes:router",),

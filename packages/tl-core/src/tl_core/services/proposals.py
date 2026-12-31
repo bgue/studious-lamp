@@ -36,8 +36,9 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Iterable, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Generator, Iterable, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
 
@@ -844,6 +845,30 @@ def _decide(
     )
 
 
+#: (proposal id, proposer) while :func:`accept_proposal` runs the stored command; else None.
+_ACCEPTING: ContextVar[tuple[str, str] | None] = ContextVar("tl_accepting_proposal", default=None)
+
+
+@contextmanager
+def _accepting(proposal_id: str, proposer: str) -> Generator[None]:
+    token = _ACCEPTING.set((proposal_id, proposer))
+    try:
+        yield
+    finally:
+        _ACCEPTING.reset(token)
+
+
+def accepting_proposal() -> dict[str, str] | None:
+    """``{id, proposer}`` of the proposal whose accept is running this command, else None.
+
+    For an event that says an accepted proposal wrote it. Only :func:`accept_proposal` sets it,
+    from the ``cur_proposals`` row it decides; no field of a command does, so a client that sends
+    a proposal's correlation and causation ids gets None.
+    """
+    found = _ACCEPTING.get()
+    return None if found is None else {"id": found[0], "proposer": found[1]}
+
+
 def _require_access(command_type: str, holds: Callable[[str], bool] | None) -> None:
     """Refuse to run a command whose accepting person lacks the access it needs (fail closed).
 
@@ -964,7 +989,8 @@ def accept_proposal(
     if not isinstance(command, DispatchFromThread):  # a dispatch is judged with its plan, below
         _require_no_closed_record(uow.conn(), row.agent, [stored])
     stored_intent = _stored_intent(uow.conn(), row.created_event_id)  # the Created event's column
-    with intent_scope(stored_intent):  # only the command's events; the decision carries none
+    # the intent goes on the command's events only, not on the decision
+    with intent_scope(stored_intent), _accepting(proposal_id, str(row.agent)):
         if isinstance(command, TransitionWorkflow):
             result = handle_transition_workflow(uow, command, roles=roles)
         elif isinstance(command, DispatchFromThread):

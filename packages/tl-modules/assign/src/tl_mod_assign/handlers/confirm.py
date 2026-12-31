@@ -19,11 +19,13 @@ from tl_core.services.commands import CommandResult
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 from tl_mod_route.credit_source import recompute_for_traveler
+from tl_mod_route.handlers.attest import declared
 from tl_mod_route.handlers.common import append as append_route
 from tl_mod_route.handlers.common import facts_of, load_traveler
 from tl_mod_route.handlers.confirm import check_step, complete_if_finished, confirmed_event
 from tl_mod_route.handlers.step import live_traveler, views_for
 from tl_mod_route.names import STEP_CONFIRM, TRAVELER
+from tl_mod_route.route_source import step_def
 
 from tl_mod_assign import crew_set
 from tl_mod_assign.commands import ConfirmAssignment
@@ -31,6 +33,7 @@ from tl_mod_assign.errors import (
     MSG_BOTH_WORDS,
     MSG_DOER,
     MSG_SEEN_LINES,
+    MSG_SIGN_ON_TRAVELER,
     MSG_STATE,
     AssignRuleError,
     AssignStateError,
@@ -98,6 +101,10 @@ def handle_confirm_assignment(uow: UnitOfWork, cmd: ConfirmAssignment) -> Comman
                 seen=seen.seen_fact_event_ids,
                 assignment_id=item.id,
             )
+            step = step_def(route, line.step_key)
+            # this command carries no sign code, so it signs no step that needs one
+            if step is not None and declared(traveler.subject_type, step) is not None:
+                raise AssignStateError(MSG_SIGN_ON_TRAVELER)
             new_events.append(
                 confirmed_event(
                     traveler.id,

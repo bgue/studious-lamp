@@ -1,7 +1,7 @@
 # P2-COMPLETIONS-S9 — the frozen record of what a certificate signature covered (Q19)
 
 Status: draft until S8 is merged and Q42 is answered | kind: piece | review: full (security) | Branch: `p2/register-comp-s9`
-Stop: 160 production lines. No approval is recorded.
+Stop: 200 production lines. No approval is recorded.
 
 ## Goal
 Signing `mc` stores counts and a fingerprint of everything the signature rested on. The certificate table shows the
@@ -25,6 +25,13 @@ counts and says whether those records changed since.
   `Records covered` = `no change` or `changed since signing` (recomputed hash against the stored one); `n/a` for all
   four when `open_a` is `n/a` (the lowest viewer cannot check, Q33).
 
+- From the S8 review: (a) `assign/handlers/offer.py:165` refuses a line whose step has `sign` and whose subject declares `attest`, with
+  `MSG_SIGN_ON_TRAVELER`; the confirm refusal stays as backstop. (b) `route/views.py` `_with_codes` reuses the held steps `steps_of` just read, and
+  a read that needs only the id (`step_confirm.py:157`, MCP `traveler_id_of`, the scan card, `next_ready_step`) works out no code. (c) Time the
+  traveler page of a subsystem with 300 tags, before and after; report both numbers.
+- The hash covers the five counts (contract in `modules.py`): same hash, same counts. Counts already stored stay in history when a covered record is
+  restricted later; say so in the module README.
+
 ## Rules (`tests/test_attest.py`, both databases)
 | Rule | Fails if |
 |---|---|
@@ -33,13 +40,16 @@ counts and says whether those records changed since.
 | a category A item raised afterwards leaves `no change` (it shows under `Open now`) | items hashed |
 | two readers of different clearance get the same hash | reader's viewer used |
 | a subsystem the lowest viewer cannot check shows `n/a`, no count | count leaks |
+| two states with different counts have different hashes | the signer saw other counts than the event keeps |
+| an offer of the signed turnover step is refused, nothing written | the work ends in a dead end |
+| a System traveler cannot be reconfigured (exists in route: pin it for `mc`) | a certificate step is dropped without the code |
 | an existing test that signs sends the code it read from the traveler | a bare confirm still works |
 Mutants (sentinel plus 4): sheet status dropped; member state dropped; reader's viewer; n/a guard removed.
 
 ## Allowed paths
-`completions/src/tl_mod_completions/{attest.py,traveler_subject.py,sections.py,holds.py}`, completions tests, tests and
-`dev/demos/p2_completions_demo.py` that confirm a turnover step (consequential), `docs/reports/P2-COMPLETIONS/S9.md`.
-Not: route, viewers, baselines.
+`completions/src/tl_mod_completions/{attest.py,traveler_subject.py,sections.py,holds.py}`, completions tests,
+`assign/handlers/offer.py`, `route/views.py`, their tests, tests and `dev/demos/p2_completions_demo.py` that confirm a turnover step (consequential), `docs/reports/P2-COMPLETIONS/S9.md`.
+Not: other route files, viewers, baselines.
 
 ## Gate and demo
 `just check`; `just gate` completions, tl-web; `just gate-pg` completions; `just demo P2-COMPLETIONS` on both.

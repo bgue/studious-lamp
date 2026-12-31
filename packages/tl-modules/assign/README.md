@@ -3,7 +3,7 @@
 Purpose: assignments of work to people (ADR-0040, P2-RT1). One record type, `assign.Assignment` (`P123-ASG-0001`): an offer of
 lines (steps of one traveler, or plain work) to one person for a window, accepted, done and confirmed.
 
-## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
+## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; all `delegation: excluded:reserved`; `OfferAssignment` proposable)
 | Command | Word | Purpose |
 |---|---|---|
 | `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offered, countered, accepted, on the way or done one (not one on site) |
@@ -13,6 +13,9 @@ lines (steps of one traveler, or plain work) to one person for a window, accepte
 | `MarkMissed` | `assign.offer` | the offerer or a controller, outside the assignee set, after the window's last day |
 | `AnswerCounter` | `assign.offer` | the offerer or a controller, outside the assignee set, accepts or rejects the proposed window |
 | `ConfirmAssignment` | `assign.confirm` | confirm every line in one unit or none; needs `route.step.confirm` too; never the doer or the assignee |
+
+An agent may **propose** an offer (MCP `propose_assignment_offer`); a person with `assign.offer` accepts and is the one who
+offered. It proposes no other command of this module, and no act on a crew.
 
 ## Files
 - Schema: `schema/modules/assign/` (`module.yaml`, `assignment.yaml`, `events.yaml`); workflow
@@ -56,10 +59,12 @@ marker scan (`hidden_things`): no word of the restricted line in anything a read
 - Web (`tl_web/pages/`): `assignments` (my work today, the assignment page and its history lines), `assignment_acts` (the offer page
   for a traveler, accept, decline, counter, answer, on the way, on site, missed, done; the offer takes a crew and `?from=` offers again),
   `assignment_confirm`. The web acts are P2-RT2A T2, T3a, T3b and S10.
+- MCP (`tl_mod_assign/tools.py`): reads `list_assignments`, `get_assignment` (not `my-work`); proposal `propose_assignment_offer`. Runbook: `docs/runbooks/route-and-assign.md`.
 - CLI: `tl assign ls`, `show-assignment` and `today`. No scan card for an assignment yet (three hops; DEFERRED). Demo: `dev/demos/P2-RT1.sh`.
-- Demo `dev/demos/P2-RT2A.sh`, six clauses: 1 a crew is formed and its refusals hold; 2 an offer to the crew, the foreman accepts,
+- Demo `dev/demos/P2-RT2A.sh`, nine clauses: 1 a crew is formed and its refusals hold; 2 an offer to the crew, the foreman accepts,
   members record; 3 the crew's work is signed by an outsider only; 4 decline and counter; 5 on the way to confirm; 6 missed and
-  offered again.
+  offered again; 7 a traveler reconfigured; 8 an agent reads and proposes; 9 hidden equals missing for a crew's work, on a ledger
+  of its own (`CLAUSES=9`).
 - Crews (`assign.Crew`, `P123-CRW-0001`; ADR-0070 decision 1): declared in `schema/modules/assign/kit.yaml`, rules in
   `hooks.py`, texts in `crew_errors.py`. `tl assign list`, `show`, `form`, `add-member`, `end-member`, `set-foreman`,
   `disband`; the crew list, page and forms on the web and terminal and the API routes come from the kit. Members and
