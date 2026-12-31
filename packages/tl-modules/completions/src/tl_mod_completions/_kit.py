@@ -55,6 +55,14 @@ class GenerateItrs(KitCommand):
     expected_version: int | None = Field(default=None, ge=1)
 
 
+class WithdrawCertificate(KitCommand):
+    """Withdraw the last signature of a subsystem. It stays in the history; a new one is needed."""
+
+    system: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    reason: Line = Field(min_length=1, max_length=300)
+
+
 KIT = KitModule(
     name="completions",
     projector="completions_system",
@@ -119,6 +127,16 @@ KIT = KitModule(
                         ("kind", Value(source="payload", name="kind", required=True)),
                         ("parent_id", Value(source="payload", name="parent_id")),
                     ),
+                ),
+            ),
+        ),
+        EventIR(
+            event_type="System.CertificateWithdrawn",
+            ops=(
+                RowOp(
+                    op="update",
+                    table="cur_completions_system",
+                    key=(("id", Value(source="stream")),),
                 ),
             ),
         ),
@@ -205,7 +223,21 @@ KIT = KitModule(
             target="system",
             delegation="excluded:reserved",
         ),
+        CommandIR(
+            name="WithdrawCertificate",
+            kind="custom",
+            record="System",
+            word="completions.cert.sign",
+            label="Withdraw certificate",
+            doc=WithdrawCertificate.__doc__ or "",
+            inputs=(
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+            ),
+            target="system",
+            event="System.CertificateWithdrawn",
+            delegation="excluded:reserved",
+        ),
     ),
 )
 
-MODELS = (CreateSystem, AssignMembers, RemoveMembers, GenerateItrs)
+MODELS = (CreateSystem, AssignMembers, RemoveMembers, GenerateItrs, WithdrawCertificate)

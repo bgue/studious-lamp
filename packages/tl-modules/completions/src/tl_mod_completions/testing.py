@@ -15,10 +15,14 @@ from pathlib import Path
 
 from tl_adapters.db import open_uow
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_core.services.commands import Command
 from tl_core.util import new_ulid
 from tl_mod_engineering.document import load_standards_file
 from tl_mod_engineering.handlers.tags import CreateTag, handle_create_tag
 from tl_mod_engineering.loader import load_standards
+from tl_mod_route.handlers.common import append, move
+from tl_mod_route.handlers.confirm import confirmed_event
+from tl_mod_route.names import T_START, TRAVELER
 from tl_testkit.kit.conformance import KitCase
 from tl_testkit.kit.world import KitWorld
 
@@ -97,6 +101,19 @@ def _tags(world: KitWorld) -> str:
     return _NUMBER[str(world.db), world.scope]
 
 
+def _signed(world: KitWorld, record_id: str) -> None:
+    """A signature that stands on the turnover traveler. A real one needs a member tag, its ITRs
+    and the walkdown sheet (``tests/test_withdraw.py``); the conformance suite only needs the
+    state, so the confirmation is appended as the ledger would hold it."""
+    traveler = str(
+        world.scalar("SELECT id FROM cur_route_traveler WHERE subject_id = :s", s=record_id)
+    )
+    cmd = Command(actor="user:lead", source="test", scope=world.scope)
+    with open_uow(world.db) as uow:
+        append(uow, cmd, traveler, TRAVELER, [confirmed_event(traveler, "mc", 1, [], "lead", None)])
+        move(uow, cmd, traveler, T_START)
+
+
 _ACTS = ("AssignMembers", "RemoveMembers", "GenerateItrs")
 _ELSEWHERE = "the command writes links or travelers, never the system's stream"
 
@@ -114,11 +131,18 @@ CASE = KitCase(
         "AssignMembers": {"tags": _tags},
         "RemoveMembers": {"tags": _tags, "reason": "moved"},
         "GenerateItrs": {},
+        "WithdrawCertificate": {"reason": "signed against the wrong sheet"},
     },
     paths={},
-    before={"AssignMembers": _pump, "RemoveMembers": _member, "GenerateItrs": _member},
+    before={
+        "AssignMembers": _pump,
+        "RemoveMembers": _member,
+        "GenerateItrs": _member,
+        "WithdrawCertificate": _signed,
+    },
     exempt={
         "CreateSystem.parent_id": "a system names no subject: nothing hides one (ADR-0090 d9)",
         **{f"{name} version": _ELSEWHERE for name in _ACTS},
+        "WithdrawCertificate offers": "offered only while a signature stands",
     },
 )

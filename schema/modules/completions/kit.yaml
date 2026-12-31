@@ -31,6 +31,8 @@ records:
 
 events:
   System.Created: {insert: System, unused: [key, title]}
+  # no column is written: the certificate table reads the event
+  System.CertificateWithdrawn: {update: System, unused: [traveler_id, step_key, attempt, reason]}
 
 commands:
   CreateSystem:
@@ -75,3 +77,13 @@ commands:
     label: Generate ITRs
     doc: |-
       Make the ITR travelers of the member tags that have none.
+  WithdrawCertificate:
+    custom: System
+    target: system
+    word: completions.cert.sign
+    label: Withdraw certificate
+    doc: |-
+      Withdraw the last signature of a subsystem. It stays in the history; a new one is needed.
+    inputs:
+      reason: {label: Reason, max: 300, required: true}
+    event: System.CertificateWithdrawn
