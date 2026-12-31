@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from tl_core.routes.model import route_hash
 from tl_schema.classify import classify_packages
 from tl_schema.lint import lint_documents
@@ -71,5 +72,35 @@ def test_the_weights_of_the_two_versions_have_the_same_sum() -> None:
 def test_the_classifier_calls_the_second_edition_additive() -> None:
     report = classify_packages(*_editions())
     assert (report.worst, report.auto_adoptable, report.blocks_submit) == ("additive", True, False)
-    # the classifier does not compare the ``routes`` section: only the description shows
-    assert [c.code for c in report.changes] == ["description_changed"]
+    assert {(c.code, c.path) for c in report.changes if c.code != "description_changed"} == {
+        ("route_added", "routes.concrete-pour.v2")
+    }
+
+
+@pytest.mark.parametrize(
+    ("what", "code", "cls"),
+    [
+        ("weight", "route_changed", "constraining"),
+        ("order", "route_changed", "constraining"),
+        ("dropped", "route_removed", "deprecation"),
+    ],
+)
+def test_a_published_version_that_changes_or_goes_is_not_adopted_by_itself(
+    what: str, code: str, cls: str
+) -> None:
+    old, new = _editions()
+    v1 = old.routes[0]
+    if what == "weight":
+        credit = v1.steps[1].credit
+        assert credit is not None
+        step = v1.steps[1].model_copy(update={"credit": credit.model_copy(update={"weight": 1})})
+        steps = [v1.steps[0], step, *v1.steps[2:]]
+    else:
+        steps = list(reversed(v1.steps))
+    routes = [new.routes[1]]
+    if what != "dropped":
+        routes = [v1.model_copy(update={"steps": steps}), *routes]
+    report = classify_packages(old, new.model_copy(update={"routes": routes}))
+    (change,) = [c for c in report.changes if c.path == "routes.concrete-pour.v1"]
+    assert (change.code, change.cls) == (code, cls)
+    assert not report.auto_adoptable

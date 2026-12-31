@@ -225,6 +225,7 @@ def classify_packages(old: PackageDoc | None, new: PackageDoc) -> Classification
         _ITEM_TYPE_FREE,
         sink,
     )
+    _routes(old, new, sink)
     return build_report(old.key(), new.key(), sink.items)
 
 
@@ -266,6 +267,23 @@ def _keyed_section(
                     path,
                     f"{name} of {words} {key} changed",
                 )
+
+
+def _routes(old: PackageDoc, new: PackageDoc, sink: _Sink) -> None:
+    """The versions of the routes. A new version is additive: work says which one it follows. A
+    version once published stands, so any change to one, the order of its steps included, is
+    constraining, and one left out is a deprecation."""
+    was = {(r.id, r.version): r.model_dump(mode="json") for r in old.routes}
+    now = {(r.id, r.version): r.model_dump(mode="json") for r in new.routes}
+    for name, version in sorted(set(was) | set(now)):
+        path, words = f"routes.{name}.v{version}", f"route {name} version {version}"
+        before, after = was.get((name, version)), now.get((name, version))
+        if before is None:
+            sink.add("additive", "route_added", path, f"{words} added")
+        elif after is None:
+            sink.add("deprecation", "route_removed", path, f"{words} removed")
+        elif before != after:
+            sink.add("constraining", "route_changed", path, f"{words} changed")
 
 
 def _unordered(value: object) -> object:

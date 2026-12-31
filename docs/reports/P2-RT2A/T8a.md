@@ -12,10 +12,11 @@
 - 1.0.0, the demo schema directory and the loader are unchanged. The format accepts two versions of one route id.
 
 ## Impact class 1.0.0 to 1.1.0
-- `classify_packages`: **additive**, `auto_adoptable` true, `blocks_submit` false; one change, `description_changed`
+- `classify_packages`: **additive**, `auto_adoptable` true, `blocks_submit` false; changes `description_changed` and, since the fix below, `route_added`
   (review flag).
-- **The classifier does not compare the `routes` section.** The added step and the changed weight do not show in the
-  report, so this class says nothing about their effect on travelers. Adoption work should not rely on it for that.
+- The builder found that the classifier did not compare `routes`: a package that changed or dropped a published route version was
+  graded additive and could be auto-adopted. Closed by the orchestrator in this branch (`classify._routes`): a new version is
+  additive, a changed one constraining, a dropped one a deprecation.
 - `route_hash` of version 1: `c1a469a67457...` in both editions; version 2: `1ca1259d6469...`.
 
 ## Readers of `schema/fixtures/packages` and of `co.acme.routes`
