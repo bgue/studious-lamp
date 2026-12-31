@@ -27,6 +27,8 @@ W6b t todo f - web location, links; after W6c
 W6d t todo f - tl traveler four verbs; after S6b
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
 T8b t todo f - demo clause 7; after T8a, W6b
+T10a t todo f - demo clauses 8, 9; after S7b
+T10b t todo l - runbook, READMEs; after S7b
 S8a p todo f - seed, demos adopt; after T8b, S7b
 S8b p todo f - adoption flip; parked at G6
 
@@ -84,7 +86,7 @@ Q24 reconfigure on an unadopted package; needs owner raised r5 (default: yes)
 2. Then in parallel: S7a, W6a, W6d (no shared file). r6 pastes S6b signatures into W6a, W6c, W6d first.
 3. W6c, W6b (share step_confirm.py, walk.py, reads.py with W6a: one after another); S7b after S7a.
 4. T8b, then S8a; S8b built and parked for G6. S7a, S7b, S8b share route_tools.py or module.py: serial.
-5. r6 writes T10 (demo clauses 8 agents and 9 hidden; runbook rows for reconfigure and agents).
+5. After S7b: T10a (demo clauses 8 agents, 9 hidden) and T10b (runbook) side by side.
 6. DONE: full gate, demo, security reviews (slice 2 if not run; increment), report per CLOSE.md.
 No piece edits viewers, tl_core/viewer, tl-modules/models or route handlers/confirm.py (COMPLETIONS 1b).
 
