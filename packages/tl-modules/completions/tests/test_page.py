@@ -200,6 +200,10 @@ def test_the_signature_and_the_tags_changed_since_it(plant: Plant) -> None:
         "Signed by": "Con2",
         "Signed on": day,
         "Changed since signing": "no change",
+        "Tags covered": "2",
+        "ITR steps verified": "2",
+        "ITR steps waived": "0",
+        "Records covered": "no change",
         "Open now": "0",
     }
     assert certificate(plant) == signed

@@ -40,7 +40,7 @@ from tl_mod_completions.names import SYSTEM_TABLE
 _LOWEST: Final = confidentiality.LOWEST
 MSG_UNREAD: Final = "what holds the certificate cannot be read"
 #: The member states whose ITRs are counted; ``no_route`` (a class without an ITR) is not.
-_COUNTED: Final = ("itrs", "due", "other_route", "ambiguous", "no_class")
+COUNTED: Final = ("itrs", "due", "other_route", "ambiguous", "no_class")
 
 _SYSTEMS = f"FROM {SYSTEM_TABLE} s JOIN cur_core_record r ON r.id = s.id WHERE s.id IN :ids"
 #: A count over the links alone: it meets the members the filter drops and names none.
@@ -55,7 +55,8 @@ _SHEET = text(
 _FIELDS = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id")
 # the check sheets of the ITR steps, for any number of travelers in a fixed number of statements
 _RECORDS = text(
-    "SELECT stream_id, seq, payload FROM events WHERE stream_id IN :ids AND event_type = :kind "
+    "SELECT stream_id, event_id, seq, payload FROM events "
+    "WHERE stream_id IN :ids AND event_type = :kind "
     "ORDER BY stream_id, stream_version"
 ).bindparams(bindparam("ids", expanding=True))
 _STANDING = text(
@@ -115,7 +116,7 @@ def _assess(conn: Connection, system_ids: Sequence[str]) -> tuple[dict[str, _Fou
     """The subsystems the lowest viewer reads, and the ids it does not."""
     with confidentiality.use_viewer(_LOWEST):
         asked = sorted(set(system_ids))
-        read = _systems(conn, asked)
+        read = systems_of(conn, asked)
         subsystems = [i for i, (_, kind) in read.items() if kind == "subsystem"]
         linked: dict[str, int] = {}
         for start in range(0, len(subsystems), tagged.BATCH):
@@ -140,7 +141,7 @@ def _assess(conn: Connection, system_ids: Sequence[str]) -> tuple[dict[str, _Fou
         return found, [i for i in asked if i not in read]
 
 
-def _systems(conn: Connection, ids: Sequence[str]) -> dict[str, tuple[str, str]]:
+def systems_of(conn: Connection, ids: Sequence[str]) -> dict[str, tuple[str, str]]:
     """``(scope, kind)`` of each system the viewer reads."""
     found: dict[str, tuple[str, str]] = {}
     for start in range(0, len(ids), tagged.BATCH):
@@ -169,7 +170,7 @@ def _subsystem(
     readable: bool,
 ) -> _Found:
     ended = tuple(p.member.number for p in plan if p.state == "ended")
-    counted = [p for p in plan if p.state in _COUNTED]
+    counted = [p for p in plan if p.state in COUNTED]
     waiting = tuple(
         p.member.number for p in counted if p.state != "itrs" or not finished(p.traveler)
     )
@@ -212,22 +213,48 @@ def _sheets(conn: Connection, counted: Sequence[tagged.Planned]) -> tuple[tuple[
         for s in p.traveler.steps
         if s.state == CONFIRMED
     ]
-    newest: dict[tuple[str, str, int], tuple[str | None, int]] = {}
-    for batch in _batches(sorted({traveler for _, traveler, _, _ in steps})):
+    newest = newest_records(conn, [traveler for _, traveler, _, _ in steps])
+    named = [
+        (number, found.sheet, found.seq)
+        for number, traveler, key, attempt in steps
+        if (found := newest.get((traveler, key, attempt))) is not None and found.sheet is not None
+    ]
+    sheets = sorted({sheet for _, sheet, _ in named})
+    if confidentiality.hidden_among(conn, sheets, _LOWEST):
+        return (), False
+    states = sheet_states(conn, sheets)
+    ended = (
+        number for number, sheet, seq in named if sheet_ended(*states.get(sheet, (None, 0)), seq)
+    )
+    return tuple(dict.fromkeys(ended)), True
+
+
+class Recorded(NamedTuple):
+    """The newest fact of an attempt, as the traveler's own stream holds it."""
+
+    event_id: str
+    seq: int
+    sheet: str | None
+
+
+def newest_records(
+    conn: Connection, travelers: Sequence[str]
+) -> dict[tuple[str, str, int], Recorded]:
+    """``(traveler, step key, attempt)`` to its newest fact. The caller read each traveler."""
+    newest: dict[tuple[str, str, int], Recorded] = {}
+    for batch in _batches(sorted(set(travelers))):
         for row in conn.execute(_RECORDS, {"ids": batch, "kind": STEP_RECORDED}):
             body = row.payload
             body = json.loads(body) if isinstance(body, str | bytes) else body
             sheet = (body.get("evidence") or {}).get("submission_id")
             at = (str(row.stream_id), str(body["step_key"]), int(body["attempt"]))
-            newest[at] = (sheet, int(row.seq))
-    named = [
-        (number, *found)
-        for number, traveler, key, attempt in steps
-        if (found := newest.get((traveler, key, attempt))) is not None and found[0] is not None
-    ]
-    sheets = sorted({str(sheet) for _, sheet, _ in named})
-    if confidentiality.hidden_among(conn, sheets, _LOWEST):
-        return (), False
+            newest[at] = Recorded(str(row.event_id), int(row.seq), sheet)
+    return newest
+
+
+def sheet_states(conn: Connection, sheets: list[str]) -> dict[str, tuple[str | None, int]]:
+    """Each sheet's status (``None``: voided) and the place of its last change in the ledger. The
+    caller has asked the class filter of every sheet."""
     status: dict[str, str | None] = {}
     changed: dict[str, int] = {}
     for batch in _batches(sheets):
@@ -235,12 +262,12 @@ def _sheets(conn: Connection, counted: Sequence[tagged.Planned]) -> tuple[tuple[
             status[str(row.id)] = row.status
         for row in conn.execute(_LAST_CHANGE, {"ids": batch}):
             changed[str(row.stream_id)] = int(row.seq)
-    ended = (
-        number
-        for number, sheet, seq in named
-        if status.get(str(sheet)) not in SHEET_STANDS or changed.get(str(sheet), 0) > seq
-    )
-    return tuple(dict.fromkeys(ended)), True
+    return {sheet: (status.get(sheet), changed.get(sheet, 0)) for sheet in sheets}
+
+
+def sheet_ended(status: str | None, changed: int, recorded: int) -> bool:
+    """The sheet no longer stands, or changed (sent, returned, voided) after the fact."""
+    return status not in SHEET_STANDS or changed > recorded
 
 
 def _batches(ids: list[str]) -> list[list[str]]:

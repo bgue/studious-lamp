@@ -3,7 +3,10 @@
 
 ``blockers`` is given no viewer and needs none: every read of ``holds`` is the lowest viewer's,
 whoever acts, and a record that filter drops holds the signature. So the answer never depends on
-what the signer may see, and it names step keys only."""
+what the signer may see, and it names step keys only.
+
+A signature keeps what it covered (``attest.py``). The steps are confirmed and waived in order, so
+work recorded before a withdrawal signs nothing after it (ADR-0090 d5)."""
 
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ from typing import Any, Final
 from sqlalchemy import Connection, text
 from tl_core.modules import TravelerSubject
 
+from tl_mod_completions.attest import attest
 from tl_mod_completions.holds import blockers
 from tl_mod_completions.names import SYSTEM, SYSTEM_TABLE
 
@@ -29,4 +33,6 @@ SYSTEM_SUBJECT: Final = TravelerSubject(
     subtype_field="kind",
     reserved=("kind",),
     blockers=blockers,
+    ordered=True,
+    attest=attest,
 )

@@ -13,7 +13,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -32,11 +32,13 @@ from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts, queries, sessions
 from tl_core.modules import ConfidentialSource
+from tl_mod_completions import traveler_subject
 from tl_mod_completions.testing import PACKAGE_FILE, STANDARDS
 from tl_mod_engineering.document import load_standards_file
 from tl_mod_engineering.handlers.tags import CreateTag, handle_create_tag
 from tl_mod_engineering.loader import load_standards
 from tl_mod_route.errors import MSG_LINKED, RouteStateError
+from tl_mod_route.views import traveler_detail
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -63,6 +65,7 @@ PUMP = "47-P-0001"
 OUT_OPEN, OUT_HELD = "47-V-0002", "47-V-9002"  # taken out after the signature
 IN_OPEN, IN_HELD = "47-V-0003", "47-V-9001"  # put in after it
 Page = dict[str, list[list[str]]]  # section name to its rows
+COVERED = ("Tags covered", "ITR steps verified", "ITR steps waived", "Records covered")
 
 
 class World(KitWorld):
@@ -144,7 +147,18 @@ class World(KitWorld):
             step_key="mc",
             attempt=1,
             seen_fact_event_ids=[str(done.events[0].event_id)],
+            attest_hash=self.code(mc),
         )
+
+    def code(self, traveler: str) -> str:
+        """The sign code the traveler shows for ``mc``."""
+        key = self.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=traveler)
+        with open_uow(self.db, readonly=True) as uow:
+            found = traveler_detail(uow.conn(), SCOPE, str(key))
+        assert found is not None
+        (step,) = [s for s in found.steps if s.step_key == "mc"]
+        assert step.attest is not None
+        return step.attest.hash
 
     def punch(self, number: str) -> str:
         made = self.call(
@@ -327,6 +341,11 @@ def changed(found: Page) -> str:
     return value
 
 
+def covered(found: Page) -> list[str]:
+    """The values of the four rows of what the signature covered."""
+    return [row[2] for row in found["certificate"] if row[1] in COVERED]
+
+
 def test_no_lower_reader_finds_a_restricted_member(world: World, doors: Doors) -> None:
     item = world.punch(IN_HELD)
     everyone = (*LOW, *CLEARED)
@@ -334,6 +353,7 @@ def test_no_lower_reader_finds_a_restricted_member(world: World, doors: Doors) -
         found, said = read(doors, who)
         assert changed(found) == f"added: {IN_OPEN}, {IN_HELD}; removed: {OUT_OPEN}, {OUT_HELD}"
         assert item in said and IN_HELD in said, who
+        assert covered(found) == ["3", "0", "2", "changed since signing"], who
 
     world.restrict(OUT_HELD)  # not a member: it holds nothing
     for who in LOW:
@@ -348,6 +368,7 @@ def test_no_lower_reader_finds_a_restricted_member(world: World, doors: Doors) -
     for who in everyone:
         found, said = read(doors, who)
         told.append(found["before-mc"])
+        assert covered(found) == ["n/a"] * 4, who
         listed = [row[0] for row in found["tags"]]
         if who in LOW:
             assert listed == [PUMP, IN_OPEN], who
@@ -391,13 +412,17 @@ def test_a_restricted_subsystem_holds_its_own_traveler_for_a_cleared_reader(
     for module in ("route", "completions", "assign"):
         world._grant("dora", module, "superuser")  # pyright: ignore[reportPrivateUsage]
     line = {"kind": "step", "traveler_id": mc, "step_key": "mc"}
-    offered = world.call(
-        "OfferAssignment",
-        assignee_id="user:dora",
-        window_start="2026-12-02",
-        window_end="2027-01-30",
-        lines=[line],
-    )
+    # an assignment of the signed step is made only while the subject declares no ``attest``
+    with monkeypatch.context() as earlier:
+        entry = replace(traveler_subject.SYSTEM_SUBJECT, attest=None)
+        earlier.setattr(traveler_subject, "SYSTEM_SUBJECT", entry)
+        offered = world.call(
+            "OfferAssignment",
+            assignee_id="user:dora",
+            window_start="2026-12-02",
+            window_end="2027-01-30",
+            lines=[line],
+        )
     world.call("AcceptAssignment", who="dora", assignment_id=offered.stream_id)
     sheet = Forms(world.db).call(
         WORKER,

@@ -133,6 +133,7 @@ def sign(plant: Plant, seen: list[str]) -> None:
         step_key="mc",
         attempt=2,
         seen_fact_event_ids=seen,
+        attest_hash=plant.world.code(plant.mc),
     )
 
 
