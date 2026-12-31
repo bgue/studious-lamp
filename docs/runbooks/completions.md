@@ -80,7 +80,8 @@ After a signature, the subsystem page says what the signature covered. Four rows
 - The row `Changed since signing` lists the tags added or taken out after the signature.
 - `n/a` means something covered cannot be checked. This happens when the subsystem, its turnover traveler or a check
   sheet is hidden from the lowest reader. Then the three count rows show `n/a` too.
-- If a covered record is restricted later, the counts still show. `Records covered` then says `changed since signing`.
+- If a covered tag is restricted later, the page shows `n/a`. The history of the signature still holds the counts, so
+  whoever reads the history sees them.
 
 ## Withdraw the certificate
 Use this when a signature was given in error. The signature stays in the history. A new one is needed.
@@ -89,13 +90,13 @@ Use this when a signature was given in error. The signature stays in the history
    ```
    uv run tl completions withdraw-certificate 200-01 --project P200 --reason "walkdown answer was wrong"
    ```
-2. The turnover step goes back to In progress and gets a new attempt. The new attempt must be recorded and confirmed
-   again. The person who records it cannot confirm it. The person who withdrew may record it, or confirm what someone
+2. The turnover traveler goes back to In progress and its signature step gets a new attempt. The new attempt must be
+   recorded and confirmed again. The person who records it cannot confirm it. The person who withdrew may record it, or confirm what someone
    else recorded.
 3. If the walkdown was wrong, void its check sheet as well. The walkdown can be recorded again with the old sheet, and
    the author of that sheet still cannot sign. Without the void, the new record can cite the wrong sheet again.
-4. A step that a standing signature rests on is not added again. The refusal is `a signature stands on this step; withdraw
-   it first`. Withdraw the certificate first.
+4. A step that a standing signature rests on is not added again. The refusal is `a signature stands on this step or on
+   one after it; withdraw it first`.
 
 ## Redo the ITRs of a tag
 Use this when a tag's ITRs are wrong, or a check sheet behind them was returned, voided or sent again.
@@ -109,7 +110,8 @@ Use this when a tag's ITRs are wrong, or a check sheet behind them was returned,
    You need both words: the completions edit word and the route word that voids a traveler (see the access table).
 3. The ITR travelers of those tags are voided, finished ones too. A redo also voids a live traveler of the tag that is on
    another route. Every step of the tag is filled again. Assignments on the old traveler stay as they are.
-4. A check sheet that the old work was recorded with does not count again. Fill a new one for each step.
+4. A check sheet that the old work was recorded with does not count again. Fill a new one for each step. The same goes for
+   a traveler that was voided by mistake.
 5. Make the new travelers: `uv run tl completions generate-itrs 200-01 --project P200`.
 
 ## Why the certificate is held

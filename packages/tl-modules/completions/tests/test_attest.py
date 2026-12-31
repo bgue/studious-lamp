@@ -265,7 +265,7 @@ def _hide(monkeypatch: pytest.MonkeyPatch, sheet: str) -> None:
     monkeypatch.setattr(cf, "hidden_among", hidden)
 
 
-def test_a_hidden_walkdown_shows_no_count_and_signs_nothing(
+def test_a_hidden_walkdown_shows_no_count_and_gives_no_code(
     plant: Plant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sign(plant)
@@ -276,6 +276,18 @@ def test_a_hidden_walkdown_shows_no_count_and_signs_nothing(
         with pytest.raises(ModuleHookError):
             now(plant)
     assert certificate(plant)["Records covered"] == SAME
+
+
+def test_a_recorded_walkdown_that_is_hidden_is_not_signed(
+    plant: Plant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plant.record()
+    code = plant.world.code(plant.mc)
+    _hide(monkeypatch, walkdown_of(plant))
+    events = plant.world.count("events")
+    with pytest.raises(RouteStateError):
+        _bare(plant, code)()
+    assert plant.world.count("events") == events
 
 
 def test_the_sheet_of_a_waived_step_is_not_asked(
@@ -532,6 +544,24 @@ def test_a_signature_is_reopened_by_a_withdrawal_only(chain: Plant) -> None:
     add("client")  # nothing signed comes after it yet
     chain.world.call("con", "WithdrawCertificate", system=chain.sub, reason="wrong boundary")
     assert chain.world.step_state(chain.mc, "mc") != "confirmed"
+
+
+def test_a_step_a_signature_rests_on_is_not_added_again(chain: Plant) -> None:
+    sign(chain)
+    chain.world.step("rob", chain.mc, "client")
+    _confirm(chain, "client")
+    _record_rfc(chain)
+    _confirm(chain, "rfc")
+    # as with a step still open after ``rfc``: a Complete traveler takes no step at all
+    chain.sql("UPDATE cur_core_record SET status = 'In progress' WHERE id = :i", i=chain.mc)
+    unchanged(
+        chain,
+        RouteStateError,
+        MSG_SIGNED_AFTER,
+        lambda: chain.world.call(
+            "con", "AddStep", traveler_id=chain.mc, step_key="client", cause_ref=chain.sub
+        ),
+    )
 
 
 def test_each_standing_signature_keeps_its_own_record(chain: Plant) -> None:
