@@ -1,4 +1,4 @@
-# P2-COMPLETIONS report: subsystems, their inspections and the completion certificate (slice 1)
+# P2-COMPLETIONS report: subsystems, their inspections and the completion certificate (slices 1 and 1b)
 
 Status: done on `p2/register` (merge to main waits for the tranche release). Written 2026-12-30 from
 `docs/tickets/P2-COMPLETIONS/STATE.md`. Contract: ADR-0090 with its amendments of 2026-12-30.
@@ -35,11 +35,21 @@ Answered 2026-12-30: questions Q19 to Q41 (defaults accepted) and G4 (ADR-0090 l
 G2 (schema, record type, three access words, MCP allow lines, hand-written permission entries), G3 (words of screens and refusals), G5
 (the `AGENTS.md` row quoted in T3's report), `just compat-update` for `System.Created`. Lines in `docs/reports/APPROVALS.md`.
 
-## Owed before first site use
-1. A frozen record of what a signature covered, with `tl report completions` (Q19).
-2. Withdrawing a signed certificate (Q32).
-3. Redoing the inspections of a tag whose class or route changed (Q38), and with it a hold for a sheet voided after the confirm (Q41).
-4. The company's own check sheets in place of the samples (Q27).
+## Slice 1b (2026-12-31): the four things owed after slice 1
+- **What a signature covered** (S8, S9): the signer sees counts and sends the code of what was shown; the traveler's history keeps both. The
+  page says `no change`, or `changed since signing` for a tag, an ITR step, a check sheet or the walkdown. On a turnover traveler a
+  signed step follows every step before it.
+- **Withdrawal** (S10): `WithdrawCertificate`, with a reason; the signature stays in the history, and the step is recorded and signed again.
+- **Redo** (S11): `RedoItrs` voids the ITR travelers of a tag, finished ones too; its old sheets do not count again. A sheet returned, voided
+  or sent again holds the certificate. Refused while a signature covers the tag.
+- **Report and own sheets** (T5, T6): `tl report completions`; runbook for the company's own check sheets.
+- Security reviews by the stronger tier of S8 to S11, each with a re-check: no open HI or MD. Open LO rows are in `DEFERRED.md`.
+- Demo clauses 9 to 13 (T7), documents (T8). Checks of the closing head: see `STATUS.md`.
+
+Owner: Q42 to Q46 accepted 2026-12-31. PENDING: G6 (S8), G7 (S9), G8 (S10), G9 (S11), G10 (T5), `just compat-update` for
+`System.CertificateWithdrawn` and the optional `attest` of `Step.Confirmed` and `Step.Waived`. Q47 to Q50 can wait.
+
+Before a route with a second signature is used: the two rows on it in `DEFERRED.md` (S4b, S9).
 
 ## Deviations
 Slice 1 became four pieces and three tickets instead of the units of the first plan. Phases, the package section, RFC, RFSU, handover, the
