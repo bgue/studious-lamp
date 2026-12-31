@@ -140,6 +140,22 @@ def configuration(world: World, traveler_id: str) -> None:
     check(detail["inspection_key"] == insp["key"], "the detail does not link the hold inspection")
 
 
+def adopt_routes(world: World) -> None:
+    """P200 adopts the route package before a traveler is made: ``mokafor``, its approver
+    (``ipetrov`` wrote it). A project that pins a version of it already keeps that pin."""
+    name, version = PACKAGE.split("@")
+    pinned = world.rows(
+        "SELECT semver AS v FROM cur_schemareg_adoption WHERE project = :p AND package = :n",
+        p=PROJECT,
+        n=name,
+    )
+    if not pinned:
+        world.api("mokafor").ok(
+            "AdoptSchemaPackage", scope="company", project=PROJECT, package=name, version=version
+        )
+    ok(f"P200 has adopted {name}@{pinned[0]['v'] if pinned else version}")
+
+
 def create(world: World) -> str:
     seeded = world.rows(
         "SELECT id, key FROM cur_core_record WHERE type = 'route.Traveler' AND scope = :s "
@@ -147,6 +163,7 @@ def create(world: World) -> str:
         s=SCOPE,
     )
     check(len(seeded) >= 2, "fewer than two seeded travelers")
+    adopt_routes(world)
     api = world.api("lhartmann")
     items = world.rows(ITEM_SQL, s=SCOPE, t=WORK_ITEM)
     if items:
