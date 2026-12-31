@@ -450,7 +450,6 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Item | Why deferred | Phase |
 |---|---|---|
 | The route's refusal "this step waits for a linked record to be closed" misleads for the other holds of a certificate (no tag, ITR not verified, replaced tag, failed walkdown) | One fixed route text for every ready blocker; the subsystem page says which check blocks | With the next route piece |
-| Completions batch 1b: the attestation (preview with counts and hash, refusal when it moved, stored counts, refusal of a bare confirm of a signed System step) and `tl report completions` | The demo signs without a frozen count (owner question Q19) | Before first site use |
 | A pending members proposal stores tag numbers as text, and the filter of a proposal's readers works on record ids (S3 review, F1) | No tag has a class today, so none can be restricted | Before a tag can be restricted |
 | A second signed step on a turnover route (ready for commissioning) without a check sheet can be recorded but neither confirmed nor waived: the walkdown check fails a step that has no sheet (S4b review) | The sample route has one signed step, and it has a sheet | With slice 2, before that step is added |
 | The web evidence list of a turnover step reads 500 sheets of a form in the project and then picks the subsystem's, so a sheet past the cut cannot be cited there (S4b) | No project is near 500 walkdowns | With the next web piece |

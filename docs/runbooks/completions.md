@@ -6,6 +6,7 @@ certificate of the subsystem. Exact commands and refusal texts: [completions ref
 ## When to use
 - A system or subsystem is defined, or tags join or leave one.
 - A subsystem is to be certified, or somebody asks why it cannot be signed.
+- A signature was given by mistake, or the ITRs of a tag must be done again.
 
 ## Before you start
 - Sign in: `uv run tl login <name>`. Every command takes `--project`.
@@ -18,11 +19,14 @@ certificate of the subsystem. Exact commands and refusal texts: [completions ref
 |---|---|---|
 | Create, assign, remove | `user` | |
 | Generate ITRs | `user` | `user` |
+| Redo ITRs | `user` | `superuser` |
 | Record a step | | `user` |
 | Verify (confirm) or refuse an ITR step | | `superuser` |
 | Sign the certificate | `superuser` | `superuser` |
+| Withdraw the certificate | `superuser` | |
 
-- Reversible: an ITR step can be refused. A signed certificate cannot be withdrawn. Safe during business hours: yes.
+- Reversible: an ITR step can be refused. A signed certificate can be withdrawn, with a reason, and then signed again.
+  Safe during business hours: yes.
 
 ## Steps
 1. Create the system and its subsystem. The key is the client's number.
@@ -47,7 +51,66 @@ certificate of the subsystem. Exact commands and refusal texts: [completions ref
    uv run tl completions show 200-01 --project P200
    ```
 6. Submit the walkdown form about the subsystem's turnover traveler and record the step. A second person who holds the
-   sign word confirms it.
+   sign word confirms it. The signature step is not offered as an assignment. Sign it on the turnover traveler.
+
+## The sign code
+Before the walkdown is signed, the confirm page shows what the signature will cover, with a sign code. The code is a
+fingerprint of those records. The terminal command (`uv run tl traveler confirm KEY STEP --project P200`) shows the counts
+on a line that starts `covers`, and sends the code with the confirmation. Read the counts before you say yes.
+
+- If anything covered changes before the confirmation, the confirmation is refused: `what this signature covers changed;
+  look again`. Look at the step again and confirm what is shown then.
+- If the code cannot be worked out, nothing is changed: `what this signature covers could not be worked out; nothing was
+  changed`.
+
+## Read the certificate
+After a signature, the subsystem page says what the signature covered. Four rows say it:
+
+| Row | What it says |
+|---|---|
+| `Tags covered` | How many tags the signature covered |
+| `ITR steps verified` | How many ITR steps were verified |
+| `ITR steps waived` | How many ITR steps were waived |
+| `Records covered` | `no change`, or `changed since signing` |
+
+- The counts come from the signing record, not from today's data. They stay as they were signed.
+- `Records covered` says `changed since signing` when something covered has changed. That is: a tag was added or taken
+  out; a class or an ITR step changed; or an ITR check sheet or the walkdown was returned, voided or sent again.
+  Accepting a sheet does not change it.
+- The row `Changed since signing` lists the tags added or taken out after the signature.
+- `n/a` means something covered cannot be checked. This happens when the subsystem, its turnover traveler or a check
+  sheet is hidden from the lowest reader. Then the three count rows show `n/a` too.
+- If a covered record is restricted later, the counts still show. `Records covered` then says `changed since signing`.
+
+## Withdraw the certificate
+Use this when a signature was given in error. The signature stays in the history. A new one is needed.
+
+1. Give a reason. Anyone with the sign word can withdraw. The person who signed may withdraw their own signature.
+   ```
+   uv run tl completions withdraw-certificate 200-01 --project P200 --reason "walkdown answer was wrong"
+   ```
+2. The turnover step goes back to In progress and gets a new attempt. The new attempt must be recorded and confirmed
+   again. The person who records it cannot confirm it. The person who withdrew may record it, or confirm what someone
+   else recorded.
+3. If the walkdown was wrong, void its check sheet as well. The walkdown can be recorded again with the old sheet, and
+   the author of that sheet still cannot sign. Without the void, the new record can cite the wrong sheet again.
+4. A step that a standing signature rests on is not added again. The refusal is `a signature stands on this step; withdraw
+   it first`. Withdraw the certificate first.
+
+## Redo the ITRs of a tag
+Use this when a tag's ITRs are wrong, or a check sheet behind them was returned, voided or sent again.
+
+1. If a certificate stands on the subsystem, withdraw it first. Redo is refused while it stands.
+   A tag that another subsystem's certificate covers is refused too. Withdraw that certificate first.
+2. Give the tags and a reason. Up to 30 tags in one act.
+   ```
+   uv run tl completions redo-itrs 200-01 --project P200 --tags P-1001,M-1001 --reason "check sheet voided"
+   ```
+   You need both words: the completions edit word and the route word that voids a traveler (see the access table).
+3. The ITR travelers of those tags are voided, finished ones too. A redo also voids a live traveler of the tag that is on
+   another route. Every step of the tag is filled again. Assignments on the old traveler stay as they are.
+4. A check sheet that the old work was recorded with does not count again. Fill a new one for each step.
+5. Make the new travelers: `uv run tl completions generate-itrs 200-01 --project P200`.
 
 ## Why the certificate is held
 The refusal reads `this step waits for a linked record to be closed` for every row. The table "Before mechanical
@@ -59,22 +122,21 @@ completion" on the subsystem page says which.
 | An ITR step is not verified, or ITRs were not generated | Steps 3 and 4 |
 | A tag was replaced or deleted | It holds until a person removes it: `tl completions remove-members`; then assign the new tag |
 | A tag has no class | Give the tag its class in engineering, or remove it. A class that has no ITR does not hold |
+| A check sheet behind a verified ITR step was returned, voided or sent again | Redo the ITRs of that tag (above). A verified step cannot be refused |
 | An open category A punch item or deficiency | Close or void it; only a controller may move it to another category. An item counts when it was raised from the subsystem or from a tag in it (or from a failed inspection of one of their travelers) |
 | The walkdown answers "no" to the boundary question | A new walkdown is recorded, or the step is refused and recorded again. "n/a" signs; only "no" holds |
 | The page shows `blocked` and `n/a` everywhere | Something the lowest reader may not read holds it, or a schema package cannot be read; tell an admin |
 
 ## Limits to know before you sign
-- A check sheet that is voided or returned after its ITR step was verified does not reopen the ITR. Look at the sheets before signing.
+- A check sheet that is voided or returned after its ITR step was verified holds the certificate. Look at the sheets
+  before signing.
 - A certificate step can be waived only after a walkdown is recorded.
 - An item that only has the system's name typed in its "system" field does not count. Raise it from the subsystem or a tag.
 - Removing a tag drops its open category A items from the check, items raised on a replaced tag's old number included.
 - A tag's finished ITRs stop counting for good if its class changes, its class's ITR route leaves the packages in force,
-  or a second package adds a route for the class. A finished traveler takes no void, so the only way out is to remove the
-  tag, which drops its open items from the check.
-- A signed certificate cannot be withdrawn: there is no void and no reopen, and a wrong signature stays. Read the page
-  before signing.
-- The certificate keeps no frozen count of what it covered. The page lists under "Changed since signing" the tags added or
-  removed after the signature, and under "Open now" the category A items open today.
+  or a second package adds a route for the class. Redo the ITRs of that tag to fill them again.
+- A signed certificate can be withdrawn. Read the page before signing anyway: a withdrawal is a second act with its own
+  reason.
 
 ## Your own check sheets
 Replace the sample questions by copying the sample package and changing it; publish it under the same package name.
@@ -103,11 +165,17 @@ Two things to keep:
   the same class (generate is refused). That is why the copy keeps the package name of the sample.
 - Keep the walkdown question that fails on "no". A failed answer is what holds the signature.
 
+## Report
+`uv run tl report completions --project P200` writes one row per ITR step of each tag of each subsystem you can read.
+A tag with no ITR traveler gets one row with the step columns empty. The columns are `system`, `subsystem`, `tag`,
+`class`, `status`, `step`, `form`, `attempt` and `step_state`. No person's name and no record id is a column.
+Add `--format jsonl` or `--out FILE` if needed. You need the completions view word.
+
 ## Verify
 - `uv run tl completions show 200-01 --project P200`: the certificate table names who recorded and who signed.
 
 ## Roll back
-- Before signing: refuse the step, or remove and assign tags. After signing: none.
+- Before signing: refuse the step, or remove and assign tags. After signing: withdraw the certificate (above).
 
 ## Related
 - [ADR-0090](../adr/0090-completions-on-routes.md), [module](../modules/completions/README.md),
