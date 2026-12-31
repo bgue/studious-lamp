@@ -7,10 +7,10 @@ S2 p mrg f d88340533 crew record
 S3 p mrg f 68a4cfd10 crew as assignee, with P2-REGISTER wavefix
 T1 t mrg f 86c5f0e75 demo 1-3
 T7 t mrg f 56ab2ffaf crew my forms
-S4 p gr f 8821065aa decline, counter; review answered, gates running
+S4 p mrg f 6731e5ad1 decline, counter; workflow v2
 S9 p mrg f 996dd7015 7-day window with own photo
-S5 p todo f - way, site, missed; after S4, T7
-T2 t todo f - web crew offer, builder tier; after S4
+S5 p disp f - way, site, missed
+T2 t pass f 305bf4f98 web crew offer; merge after S5
 T3 t todo f - web forms; spec after S5
 T5 t todo f - demo 4-6; spec after S5
 T6 t todo l - docs, DEFERRED rows
@@ -30,9 +30,11 @@ D8 2026-12-30 declined follows WITHDRAWN_OFFER_BARS; no second switch (Q15; S4).
 D9 2026-12-30 refused_chain over reassigned_from bars old and new crew at confirm and waive (S5).
 D10 2026-12-30 S9 needs a web "Done on" field: the web posts no done_at (S9).
 D11 2026-12-30 T2 is builder tier: six files fails the Haiku checklist.
+D12 2026-12-30 an accepted counter adds its window to the offered one; the days recorded work was done count too (S4 review).
+D13 2026-12-30 who accepting would bar does not answer a counter; an answer may name the proposal by both days (S4 review).
 
 ## SEC
-none
+S3, S4, S9 reviewed and answered (APPROVALS 2026-12-30, 2026-12-31)
 
 ## OPEN
 Q13 cancel a done assignment; needs owner raised r2 (default built)
@@ -43,12 +45,10 @@ Q17 event baseline update (list in REFS); needs owner raised r3 (builders never 
 Q18 S4 and S5 permission snapshot entries; needs orch raised r3 (write from pins-update delta)
 
 ## NEXT
-1. S3 security verdict, merge into p2/register, merge this plan there. If S3 interfaces change, re-check S4 and T7 specs.
-2. Wave A: S4 and S9 (2 builders, own worktrees); T1 and T7 (one implementer workflow).
-3. Merge S9, T1, T7 as they pass; S4 merges before anything on assign views.
-4. Wave B: S5 (after S4 and T7) and T2 (after S4); 2 builders. They share assign views.py and routes/assign.py: merge S5 first.
-5. Round 4: specs for T3, T5, T6; S6.
-6. COMPLETIONS slice 1b wants route handlers/confirm.py: none of S4, S5, S9, T2, T7 may edit it.
+1. S5: security review, merge; then T2 (same files).
+2. Round 4: specs for T3, T5, T6; S6.
+3. Then S7, S8.
+4. COMPLETIONS slice 1b wants route handlers/confirm.py: S5 and T2 may not edit it; free after them.
 
 ## REFS
 Specs: S4-decline-counter.md, S5-way-site-missed.md, S9-photo-window.md, T1-demo-crews.md, T2-web-crew-offer.md, T7-crew-my-forms.md.

@@ -139,7 +139,7 @@ Q35 (closing security review F2) A blocked readiness check names in its wording 
 2. `openapi.json`: T05 and U0b both regenerate it; the later merge runs `just gen`.
 3. S7a, then S7b, then T12b.
 4. T13 last.
-5. Wave security review (SR1, SR3, SR4, SR5; with T03, T05, S10), range from the p2/kit merge (D20): running 2026-12-30.
+5. DONE 2026-12-30: wave review answered, report `docs/reports/P2-REGISTER.md`.
 6. P2-QUAL U0b owns the route module: no register ticket edits `tl_mod_route` beside it.
 
 ## REFS
