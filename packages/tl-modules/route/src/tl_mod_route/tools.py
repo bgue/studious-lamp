@@ -1,30 +1,80 @@
-"""Traveler reads (P2-RT2A S7a; ADR-0070 decision 7): ``list_travelers`` and ``get_traveler``.
+"""Traveler reads and proposals (P2-RT2A S7a, S7b; ADR-0070 decision 7).
+
+``list_travelers`` and ``get_traveler`` read. ``propose_traveler``, ``propose_step_record`` and
+``propose_traveler_location`` file a pending proposal (``proposals.submit``): the handler runs as
+the agent in a unit that is rolled back, and nothing changes until a person with the command's word
+accepts it in the review queue, which makes them the one who did it (``recorded_by``). The tools
+take record keys, resolved as the agent reads them: an unknown, hidden, other-project or
+null-character key, the traveler of a quality issue, and a subject whose traveler only its own
+command makes, all answer ``MSG_NO_KEY``. No tool confirms, refuses, holds, waives, adds, voids or
+reconfigures.
 
 The order is: the view word ``route.view`` of the actor on the project, then the view of
 ``tl_mod_route.views`` as ``confidentiality.current_viewer()``, the viewer ``guarded`` sets (the
 lowest clearance for an agent), so a hidden traveler answers as a missing one. A null character is
-in no key (Postgres refuses it as a parameter). No tool changes or proposes anything.
+in no key (Postgres refuses it as a parameter).
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Final
 
 from mcp.server.mcpserver import MCPServer
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 from sqlalchemy import Connection
 from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
+from tl_core.intent import Intent
+from tl_core.services import proposals
+from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.services.queries import get_record
+from tl_core.uow import UnitOfWork
 from tl_mcp.context import McpContext
 from tl_mcp.errors import MAX_PART, guarded, resource_name
+from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
+from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
+    PROPOSES,
+    ProposalResult,
+    Summary,
+    _result,
+)
 
 from tl_mod_route import MODULE
 from tl_mod_route import views as route_views
+from tl_mod_route.commands import (
+    MAX_ID,
+    MAX_INPUT_TEXT,
+    MAX_INPUTS,
+    MAX_KEY,
+    MAX_LOCATION,
+    MAX_PACKAGE,
+    CreateTraveler,
+    RecordStep,
+    SetTravelerLocation,
+)
+from tl_mod_route.errors import MSG_NO_STEP, OWNED_TRAVELER
+from tl_mod_route.subjects import subjects
 
 #: ``identity.py`` ORs these into ``MCP_ACTIONS``; a tool not listed there is refused.
-ROUTE_MCP_ACTIONS: frozenset[str] = frozenset({"mcp.list_travelers", "mcp.get_traveler"})
+ROUTE_MCP_ACTIONS: frozenset[str] = frozenset(
+    {
+        "mcp.list_travelers",
+        "mcp.get_traveler",
+        "mcp.propose_traveler",
+        "mcp.propose_step_record",
+        "mcp.propose_traveler_location",
+    }
+)
+
+#: The one answer for a key a proposing tool cannot resolve.
+MSG_NO_KEY: Final = "no record with that key"
+
+_TIME: Final = TypeAdapter(datetime)
+MAX_QUANTITY: Final = 16  # twelve digits, a point and three more
+InputValue = Annotated[str, Field(max_length=MAX_INPUT_TEXT)] | int | bool
 
 #: The access word of every route read, as on the API routes.
 VIEW_WORD: Final = "route.view"
@@ -90,8 +140,255 @@ def get_traveler_impl(ctx: McpContext, *, project: str, key: str) -> route_views
     return found
 
 
+def traveler_id_of(uow: UnitOfWork, actor: str, scope: str, key: str) -> str:
+    """The id of the traveler ``actor`` reads under ``key``; ``MSG_NO_KEY`` otherwise."""
+    found = None
+    if "\0" not in key:
+        found = route_views.traveler_detail_for(
+            uow.conn(), scope, key, actor, viewer=confidentiality.current_viewer()
+        )
+    if found is None:
+        raise RecordNotFoundError(MSG_NO_KEY)
+    return found.row.id
+
+
+def proposing_scope(project: str) -> str:
+    """The scope of a proposal; a project id with a null character names none."""
+    if "\0" in project:
+        raise RecordNotFoundError(MSG_NO_KEY)
+    return f"project:{project}"
+
+
+def _subject_id_of(uow: UnitOfWork, scope: str, key: str) -> str:
+    """The id of a record ``key`` names that may take a traveler of its own command."""
+    found = None if "\0" in key else get_record(uow, scope, key)
+    kind = None if found is None else str(found["type"])
+    if found is None or kind not in subjects() or kind in OWNED_TRAVELER:
+        raise RecordNotFoundError(MSG_NO_KEY)
+    return str(found["id"])
+
+
+def _submit(
+    ctx: McpContext, tool: str, command: Command, summary: str | None, default: str
+) -> ProposalResult:
+    view = proposals.submit(
+        ctx.factory,
+        tool=tool,
+        agent=ctx.actor,
+        command=command,
+        summary=summary or default[: proposals.MAX_SUMMARY],
+    )
+    return _result(view)
+
+
+def propose_traveler_impl(
+    ctx: McpContext,
+    *,
+    project: str,
+    subject_key: str,
+    route_package: str,
+    route_id: str,
+    route_version: int,
+    inputs: dict[str, str | int | bool] | None,
+    activity_ref: str | None,
+    location_ref: str | None,
+    summary: str | None,
+    intent: Intent | None = None,
+) -> ProposalResult:
+    scope = proposing_scope(project)
+    with ctx.factory(True) as uow:
+        _require_view(uow.conn(), ctx.actor, scope)
+        subject_id = _subject_id_of(uow, scope, subject_key)
+    # a null character is in no package or route name; Postgres refuses it as a parameter
+    command = CreateTraveler(
+        actor=ctx.actor,
+        source=proposals.source_for(ctx.actor),
+        scope=scope,
+        subject_id=subject_id,
+        route_package=route_package.replace("\0", "?"),
+        route_id=route_id.replace("\0", "?"),
+        route_version=route_version,
+        inputs=inputs or {},
+        activity_ref=activity_ref,
+        location_ref=location_ref,
+        intent=intent,
+    )
+    default = f"Create traveler for {subject_key}: {command.route_id} v{route_version}"
+    return _submit(ctx, "propose_traveler", command, summary, default)
+
+
+def propose_step_record_impl(
+    ctx: McpContext,
+    *,
+    project: str,
+    traveler_key: str,
+    step_key: str,
+    quantity: str | None,
+    done_at: str | None,
+    summary: str | None,
+    intent: Intent | None = None,
+) -> ProposalResult:
+    scope = proposing_scope(project)
+    with ctx.factory(True) as uow:
+        _require_view(uow.conn(), ctx.actor, scope)
+        traveler_id = traveler_id_of(uow, ctx.actor, scope, traveler_key)
+    if "\0" in step_key:
+        raise RecordNotFoundError(MSG_NO_STEP)
+    command = RecordStep(
+        actor=ctx.actor,
+        source=proposals.source_for(ctx.actor),
+        scope=scope,
+        traveler_id=traveler_id,
+        step_key=step_key,
+        quantity=quantity,
+        done_at=None if done_at is None else _TIME.validate_python(done_at),
+        intent=intent,
+    )
+    default = f"Record step {step_key} of {traveler_key}"
+    return _submit(ctx, "propose_step_record", command, summary, default)
+
+
+def propose_traveler_location_impl(
+    ctx: McpContext,
+    *,
+    project: str,
+    traveler_key: str,
+    location_ref: str,
+    summary: str | None,
+    intent: Intent | None = None,
+) -> ProposalResult:
+    scope = proposing_scope(project)
+    with ctx.factory(True) as uow:
+        _require_view(uow.conn(), ctx.actor, scope)
+        traveler_id = traveler_id_of(uow, ctx.actor, scope, traveler_key)
+    command = SetTravelerLocation(
+        actor=ctx.actor,
+        source=proposals.source_for(ctx.actor),
+        scope=scope,
+        traveler_id=traveler_id,
+        location_ref=location_ref,
+        intent=intent,
+    )
+    default = f"Set the location of {traveler_key}"
+    return _submit(ctx, "propose_traveler_location", command, summary, default)
+
+
+TravelerKey = Annotated[
+    str, Field(min_length=1, max_length=MAX_PART, description="The traveler's key.")
+]
+
+
+def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
+    @server.tool(annotations=PROPOSES)
+    def propose_traveler(
+        project: Project,
+        subject_key: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=MAX_PART,
+                description="The key of the record the traveler follows, for example a scope item.",
+            ),
+        ],
+        route_package: Annotated[
+            str, Field(min_length=1, max_length=MAX_PACKAGE, description="`name@version`.")
+        ],
+        route_id: Annotated[str, Field(min_length=1, max_length=MAX_KEY)],
+        route_version: Annotated[int, Field(ge=1)],
+        inputs: Annotated[
+            dict[str, InputValue] | None,
+            Field(max_length=MAX_INPUTS, description="Extra values the route's steps read."),
+        ] = None,
+        activity_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
+        location_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
+        summary: Summary = None,
+        intent: IntentParam = None,
+    ) -> ProposalResult:
+        """Propose a new traveler for a record from a published route.
+
+        Nothing is made now. A person who may create travelers accepts it in the review queue.
+        """
+        with guarded(ctx, "propose_traveler", resource_name("traveler", project)):
+            return propose_traveler_impl(
+                ctx,
+                project=project,
+                subject_key=subject_key,
+                route_package=route_package,
+                route_id=route_id,
+                route_version=route_version,
+                inputs=inputs,
+                activity_ref=activity_ref,
+                location_ref=location_ref,
+                summary=summary,
+                intent=intent,
+            )
+
+    @server.tool(annotations=PROPOSES)
+    def propose_step_record(
+        project: Project,
+        traveler_key: TravelerKey,
+        step_key: Annotated[str, Field(min_length=1, max_length=MAX_KEY)],
+        quantity: Annotated[
+            str | None,
+            Field(max_length=MAX_QUANTITY, description="A decimal, for example `12.5`."),
+        ] = None,
+        done_at: Annotated[
+            str | None,
+            Field(
+                max_length=40,
+                description="When the step was done: ISO 8601 with a time zone. Left out, it is "
+                "the time the proposal is accepted.",
+            ),
+        ] = None,
+        summary: Summary = None,
+        intent: IntentParam = None,
+    ) -> ProposalResult:
+        """Propose the record that one step of a traveler was done.
+
+        Nothing is recorded now. A person who may record steps accepts it in the review queue and is
+        then the recorder, so they may not confirm it. No file or form can be cited: a step that
+        needs one is refused.
+        """
+        with guarded(ctx, "propose_step_record", resource_name("traveler", project, traveler_key)):
+            return propose_step_record_impl(
+                ctx,
+                project=project,
+                traveler_key=traveler_key,
+                step_key=step_key,
+                quantity=quantity,
+                done_at=done_at,
+                summary=summary,
+                intent=intent,
+            )
+
+    @server.tool(annotations=PROPOSES)
+    def propose_traveler_location(
+        project: Project,
+        traveler_key: TravelerKey,
+        location_ref: Annotated[str, Field(min_length=1, max_length=MAX_LOCATION)],
+        summary: Summary = None,
+        intent: IntentParam = None,
+    ) -> ProposalResult:
+        """Propose where the thing a traveler follows is now.
+
+        Nothing changes now. A person who may record steps accepts it in the review queue.
+        """
+        with guarded(
+            ctx, "propose_traveler_location", resource_name("traveler", project, traveler_key)
+        ):
+            return propose_traveler_location_impl(
+                ctx,
+                project=project,
+                traveler_key=traveler_key,
+                location_ref=location_ref,
+                summary=summary,
+                intent=intent,
+            )
+
+
 def register_route_tools(server: MCPServer, ctx: McpContext) -> None:
-    """Add the two traveler read tools to ``server``."""
+    """Add the two traveler read tools and the three proposing tools to ``server``."""
+    _register_proposals(server, ctx)
 
     @server.tool(annotations=READ_ONLY)
     def list_travelers(

@@ -20,7 +20,7 @@ def test_spec_loads_with_the_assignment_and_the_crew() -> None:
     assert [type(p) for p in projectors()] == [AssignmentProjector, KitProjector]
 
 
-def test_sixteen_commands_no_proposal_no_draft() -> None:
+def test_sixteen_commands_one_proposal_no_draft() -> None:
     built = spec()
     assert [c.model.__name__ for c in ASSIGN_COMMANDS] == [
         "OfferAssignment",
@@ -41,7 +41,7 @@ def test_sixteen_commands_no_proposal_no_draft() -> None:
         "DisbandCrew",
     ]
     assert built.commands == "tl_mod_assign.module:ASSIGN_COMMANDS"
-    assert tuple(built.proposable) == ()
+    assert [p.tool for p in built.proposable] == ["propose_assignment_offer"]
     assert dict(built.offline_drafts) == {}  # offline class none: every act is online only
     assert dict(built.generic_commands) == {}
     assert not built.company_roles

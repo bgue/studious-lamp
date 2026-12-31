@@ -1,32 +1,63 @@
-"""Assignment reads (P2-RT2A S7a; ADR-0070 decision 7): ``list_assignments`` and
-``get_assignment``.
+"""Assignment reads and one proposal (P2-RT2A S7a, S7b; ADR-0070 decision 7):
+``list_assignments``, ``get_assignment`` and ``propose_assignment_offer``.
+
+``propose_assignment_offer`` files a pending proposal of ``OfferAssignment``
+(``proposals.submit``): a person with ``assign.offer`` accepts it and is the one who offered. Keys
+are resolved as the agent reads them: a traveler key answers as in the traveler tools
+(``tl_mod_route.tools``), and a crew key that is not a readable crew of the project answers the one
+text of an unknown assignee. No tool accepts, declines, answers or cancels.
 
 The order is: the view word ``assign.view`` of the actor on the project, then the view of
 ``tl_mod_assign.views`` as ``confidentiality.current_viewer()``, the viewer ``guarded`` sets (the
 lowest clearance for an agent), so a hidden assignment answers as a missing one. A null character
-is in no key (Postgres refuses it as a parameter). No tool changes or proposes anything; a crew is
+is in no key (Postgres refuses it as a parameter). A crew is
 read through ``get_register_record``.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 
 from mcp.server.mcpserver import MCPServer
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection
 from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
+from tl_core.intent import Intent
+from tl_core.services import proposals
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.services.queries import get_record
+from tl_core.uow import UnitOfWork
 from tl_mcp.context import McpContext
 from tl_mcp.errors import MAX_PART, guarded, resource_name
+from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
+from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
+    PROPOSES,
+    ProposalResult,
+    Summary,
+    _result,
+)
+from tl_mod_route.tools import proposing_scope, traveler_id_of
 
 from tl_mod_assign import MODULE
 from tl_mod_assign import views as assign_views
+from tl_mod_assign.commands import (
+    DATE_PATTERN,
+    MAX_ID,
+    MAX_LINES,
+    MAX_SHORT,
+    MAX_TEXT,
+    Line,
+    OfferAssignment,
+)
+from tl_mod_assign.errors import MSG_UNKNOWN_ASSIGNEE, AssignRuleError
+from tl_mod_assign.names import CREW
 
 #: ``identity.py`` ORs these into ``MCP_ACTIONS``; a tool not listed there is refused.
-ASSIGN_MCP_ACTIONS: frozenset[str] = frozenset({"mcp.list_assignments", "mcp.get_assignment"})
+ASSIGN_MCP_ACTIONS: frozenset[str] = frozenset(
+    {"mcp.list_assignments", "mcp.get_assignment", "mcp.propose_assignment_offer"}
+)
 
 #: The access word of every assign read, as on the API routes.
 VIEW_WORD: Final = "assign.view"
@@ -100,8 +131,146 @@ def get_assignment_impl(
     return found
 
 
+Day = Annotated[str, Field(pattern=DATE_PATTERN, max_length=10, description="YYYY-MM-DD.")]
+
+
+class OfferLine(BaseModel):
+    """One line of a proposed offer: a step of a traveler, or a piece of work in words."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    kind: Literal["step", "work"]
+    traveler_key: str | None = Field(default=None, min_length=1, max_length=MAX_PART)
+    step_key: str | None = Field(default=None, min_length=1, max_length=MAX_PART)
+    text: str | None = Field(default=None, min_length=1, max_length=MAX_TEXT)
+    qty: str | None = Field(default=None, max_length=16)
+    unit: str | None = Field(default=None, max_length=16)
+
+
+def _assignee_id(uow: UnitOfWork, scope: str, assignee: str) -> tuple[str, str]:
+    """``(assignee kind, assignee id)``. A ``user:`` name is checked by the handler; anything else
+    is a crew key. Unknown, not a crew, and a null character are one text."""
+    if "\0" not in assignee:
+        if assignee.startswith("user:"):
+            return "person", assignee
+        found = get_record(uow, scope, assignee)
+        if found is not None and found["type"] == CREW:
+            return "crew", str(found["id"])
+    raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
+
+
+def propose_assignment_offer_impl(
+    ctx: McpContext,
+    *,
+    project: str,
+    assignee: str,
+    window_start: str,
+    window_end: str,
+    lines: list[OfferLine],
+    shift: str | None,
+    place: str | None,
+    location_ref: str | None,
+    summary: str | None,
+    intent: Intent | None = None,
+) -> ProposalResult:
+    scope = proposing_scope(project)
+    with ctx.factory(True) as uow:
+        _require_view(uow.conn(), ctx.actor, scope)
+        kind, assignee_id = _assignee_id(uow, scope, assignee)
+        travelers = {
+            line.traveler_key: traveler_id_of(uow, ctx.actor, scope, line.traveler_key)
+            for line in lines
+            if line.traveler_key is not None
+        }
+    command = OfferAssignment(
+        actor=ctx.actor,
+        source=proposals.source_for(ctx.actor),
+        scope=scope,
+        assignee_kind="crew" if kind == "crew" else "person",
+        assignee_id=assignee_id,
+        window_start=window_start,
+        window_end=window_end,
+        shift=shift,
+        place=place,
+        location_ref=location_ref,
+        lines=[
+            Line(
+                kind=line.kind,
+                traveler_id=None if line.traveler_key is None else travelers[line.traveler_key],
+                # a null character is in no step key; Postgres refuses it as a parameter
+                step_key=None if line.step_key is None else line.step_key.replace("\0", "?"),
+                text=line.text,
+                qty=line.qty,
+                unit=line.unit,
+            )
+            for line in lines
+        ],
+        intent=intent,
+    )
+    default = f"Offer work to {assignee}, {window_start} to {window_end}"
+    view = proposals.submit(
+        ctx.factory,
+        tool="propose_assignment_offer",
+        agent=ctx.actor,
+        command=command,
+        summary=summary or default[: proposals.MAX_SUMMARY],
+    )
+    return _result(view)
+
+
+def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
+    @server.tool(annotations=PROPOSES)
+    def propose_assignment_offer(
+        project: Project,
+        assignee: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=MAX_ID,
+                description="`user:<name>` of a person, or the key of a crew.",
+            ),
+        ],
+        window_start: Day,
+        window_end: Day,
+        lines: Annotated[
+            list[OfferLine],
+            Field(
+                min_length=1,
+                max_length=MAX_LINES,
+                description="Each a step (`traveler_key`, `step_key`) or work in words (`text`, "
+                "`qty`, `unit`). The step lines are of one traveler.",
+            ),
+        ],
+        shift: Annotated[str | None, Field(min_length=1, max_length=MAX_SHORT)] = None,
+        place: Annotated[str | None, Field(min_length=1, max_length=MAX_TEXT)] = None,
+        location_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
+        summary: Summary = None,
+        intent: IntentParam = None,
+    ) -> ProposalResult:
+        """Propose an offer of work to a person or a crew.
+
+        Nothing is offered now. A person who may offer work accepts it in the review queue and is
+        then the one who offered it.
+        """
+        with guarded(ctx, "propose_assignment_offer", resource_name("assignment", project)):
+            return propose_assignment_offer_impl(
+                ctx,
+                project=project,
+                assignee=assignee,
+                window_start=window_start,
+                window_end=window_end,
+                lines=lines,
+                shift=shift,
+                place=place,
+                location_ref=location_ref,
+                summary=summary,
+                intent=intent,
+            )
+
+
 def register_assign_tools(server: MCPServer, ctx: McpContext) -> None:
-    """Add the two assignment read tools to ``server``."""
+    """Add the two assignment read tools and the proposing tool to ``server``."""
+    _register_proposals(server, ctx)
 
     @server.tool(annotations=READ_ONLY)
     def list_assignments(
