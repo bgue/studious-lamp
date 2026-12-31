@@ -7,7 +7,8 @@ waits for the window; the assignee, and a person without the offerer's right, ar
 work is offered again from the page; the old crew cannot confirm it).
 
 Each mode prints ``ok <what>`` lines and a final ``RESULT <line>``; a miss prints ``FAIL`` and exits
-1. A mode may run twice: it looks before it makes. Every act of an assignee or an offerer goes
+1. ``negotiate`` and ``field`` may run twice: they look before they make; ``missed`` needs the spare
+traveler's steps ready, so it runs once on a ledger. Every act of an assignee or an offerer goes
 through the web form; a first offer goes through ``OfferAssignment``, and the reassignment through
 the offer page. Everything shared with the RT-1 and RT2A drivers is imported, nothing is copied.
 """
@@ -193,7 +194,7 @@ def negotiate(world: World) -> str:
 
     refuse(
         world, "ipetrov", akey, "answer", NOT_ASSIGNEE,
-        "ipetrov answers his own counter", [("accept", "yes"), *window],
+        "ipetrov answers their own counter", [("accept", "yes"), *window],
     )  # fmt: skip
     if status_of(world, akey) != "Accepted":
         do(world, "lhartmann", akey, "answer", [("accept", "yes"), *window])

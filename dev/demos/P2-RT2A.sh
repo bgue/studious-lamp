@@ -13,8 +13,8 @@
 #      (driver offer);
 #   3  the crew's work is not confirmed by the doer, a removed member or the foreman; the outsider
 #      confirms the assignment; the IWP earned percent moves on the confirm only (driver sign);
-#   4  decline frees the step (embeds to cbrooks, then to ipetrov); ipetrov counters; he cannot answer
-#      his own counter; the offerer lhartmann accepts it: Accepted, the new window (driver negotiate);
+#   4  decline frees the step (embeds to cbrooks, then to ipetrov); ipetrov counters and cannot
+#      answer that counter; the offerer lhartmann accepts it: Accepted, the new window (driver negotiate);
 #   5  a blocking start constraint holds the on-the-way (refused, nothing written); cleared; on the
 #      way, on site, the step recorded, done; the outsider mokafor confirms; the earned percent is
 #      higher (driver field);
