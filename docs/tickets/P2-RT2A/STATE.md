@@ -63,6 +63,7 @@ S3, S4, S9 reviewed and answered (APPROVALS 2026-12-30, 2026-12-31)
 S5 F1 HI fixed (S5.md; hidden source id in Offered); core SCANNED_STREAM_TYPES entry: owner review pending
 S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
+Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
 
 ## OPEN
 Q13 cancel a done assignment; needs owner raised r2 (default built)
