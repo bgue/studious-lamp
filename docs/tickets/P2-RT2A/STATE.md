@@ -9,14 +9,14 @@ T1 t mrg f 86c5f0e75 demo 1-3
 T7 t mrg f 56ab2ffaf crew my forms
 S4 p mrg f 6731e5ad1 decline, counter; workflow v2
 S9 p mrg f 996dd7015 7-day window with own photo
-S5 p disp f 048ee74e8 way, site, missed; report uncommitted
-T2 t pass f 305bf4f98 web crew offer; merge after S5
-S10 p todo f - who sees which act, offer again
-T3a t todo f - web decline, counter, answer
+S5 p mrg f fed23692e way, site, missed
+T2 p mrg f 722a861a8 web crew offer
+S10 p mrg f ecdec7603 acts by reader, offer again
+T3a t disp f - web decline, counter, answer
 T3b t todo f - web on way, on site, missed
 T5 t todo f - demo 4-6
 T6 t todo l - runbook, module pages, DEFERRED
-S6a p todo f - reconfigure command and composed route
+S6a p disp f - reconfigure; limit raised to 750
 S6b p todo f - preview, due list, location
 T8 t todo f - route v2 fixture, demo 7; spec after S6b
 W6 t todo f - web and CLI reconfigure, location

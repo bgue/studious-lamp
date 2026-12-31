@@ -15,14 +15,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from tl_adapters.backend import open_backend
 from tl_adapters.db import as_target
 from tl_core import confidentiality as cf
+from tl_core.sitetime import DEFAULT_ZONE
 from tl_mod_qr import service
 from tl_mod_qr.commands import IssueScanCode
 
@@ -36,7 +38,7 @@ ROUTE_ID = "concrete-pour"
 WORK_ITEM = "Driver pour slab"  # the scope item clause 2 makes
 OFFERED = ("formwork", "rebar", "embeds")
 STEP_NAMES = ("Formwork", "Reinforcement", "Embeds")
-TODAY = datetime.now(UTC).date()
+TODAY = datetime.now(ZoneInfo(DEFAULT_ZONE)).date()  # the site's day, not the one of UTC
 PLATFORM_FILE = Path(__file__).resolve().parents[2] / "schema" / "settings" / "platform.yaml"
 BASE_ADDRESS = '  - key: api.public_base_url\n    type: string\n    default: ""\n'
 ITEM_SQL = (

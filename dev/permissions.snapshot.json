@@ -950,6 +950,11 @@
    "module": "engineering",
    "word": "user"
   },
+  "ReconfigureTraveler": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.traveler.reconfigure"
+  },
   "RecordCalibration": {
    "delegation": "excluded:reserved",
    "module": "quality",

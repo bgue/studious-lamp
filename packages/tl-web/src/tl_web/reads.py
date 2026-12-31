@@ -816,10 +816,16 @@ class WebReadClient:
         )
         return found
 
-    def assignment_acts(self, project: str, rows: Sequence[AssignmentRow]) -> dict[str, str]:
-        """By key, ``accept`` or ``done`` when the caller may do it now; ``rows`` came from a
+    def assignment_acts(
+        self, project: str, rows: Sequence[AssignmentRow]
+    ) -> dict[str, tuple[str, ...]]:
+        """By key, the acts the caller may do now; ``rows`` came from a
         read above, so they are the caller's to see."""
         return assign_routes.acts_of(self._ctx, project, list(rows), self._principal.actor)
+
+    def open_step_keys(self, project: str, traveler_id: str) -> frozenset[str]:
+        """The step keys of a traveler read above that are on open work."""
+        return assign_routes.open_step_keys(self._ctx, project, traveler_id)
 
     def my_work_today(self, project: str, *, today: date | None = None) -> list[AssignmentDetail]:
         """The caller's open work whose window holds ``today`` (the server date when absent)."""

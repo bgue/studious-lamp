@@ -88,11 +88,20 @@ def view_reader(
 Reader = Annotated[str, Depends(view_reader)]
 
 
-def acts_of(ctx: ApiContext, project: str, rows: list[AssignmentRow], actor: str) -> dict[str, str]:
-    """Not a route (the web pages call it): by key, ``accept`` or ``done`` when ``actor`` may do
-    it now. ``rows`` came from a read above, so they are the caller's to see."""
+def acts_of(
+    ctx: ApiContext, project: str, rows: list[AssignmentRow], actor: str
+) -> dict[str, tuple[str, ...]]:
+    """Not a route (the web pages call it): by key, the acts ``actor`` may do now. ``rows`` came
+    from a read above, so they are the caller's to see."""
     with ctx.backend(True) as uow:
         return assign_views.acts_of(uow.conn(), f"project:{project}", rows, actor)
+
+
+def open_step_keys(ctx: ApiContext, project: str, traveler_id: str) -> frozenset[str]:
+    """Not a route (the offer page calls it): the step keys of the traveler on open work. The
+    traveler came from a read, so it is the caller's to see."""
+    with ctx.backend(True) as uow:
+        return assign_views.open_step_keys(uow.conn(), f"project:{project}", traveler_id)
 
 
 @router.get("/projects/{project}/assignments", operation_id="list_assignments")

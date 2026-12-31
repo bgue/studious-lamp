@@ -4,8 +4,10 @@
 <h1>Offer work for {{ key }}</h1>
 {% if steps %}
 <form class="tl-form tl-offer-form" method="post" action="/web/p/{{ project }}/travelers/{{ key }}/offer" hx-post="/web/p/{{ project }}/travelers/{{ key }}/offer" hx-target="#log-status" hx-swap="outerHTML">
-<p><label for="f-assignee">Offer to</label>
-<select id="f-assignee" name="assignee" required>{% for p in people %}<option value="{{ p.actor }}">{{ p.name }}</option>{% endfor %}</select></p>
+{% if replaces %}<p>Replaces {{ replaces }}</p>
+<input type="hidden" name="replaces" value="{{ replaces }}">
+{% endif %}<p><label for="f-assignee">Offer to</label>
+<select id="f-assignee" name="assignee" required><optgroup label="People">{% for p in people %}<option value="{{ p.actor }}">{{ p.name }}</option>{% endfor %}</optgroup><optgroup label="Crews">{% for c in crews %}<option value="crew:{{ c.key }}">{{ c.key }} {{ c.name }}</option>{% endfor %}</optgroup></select></p>
 <p><label for="f-window_start">From</label>
 <input type="date" id="f-window_start" name="window_start" required></p>
 <p><label for="f-window_end">To</label>

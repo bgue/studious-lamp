@@ -27,6 +27,7 @@ from tl_mod_assign.handlers import life
 from tl_mod_assign.testing import SPEC, RtWorld
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_route import errors as e
+from tl_mod_route.handlers import step
 from tl_testkit.quality.punch_world import SCOPE
 
 TODAY, LATE = "2026-03-10", "2026-03-16"
@@ -43,7 +44,7 @@ Clock = Callable[[str], None]
 def at(monkeypatch: pytest.MonkeyPatch) -> Clock:
     def move(day: str) -> None:  # noon UTC of the day, which is the same day on the site
         now = datetime.fromisoformat(f"{day}T12:00:00").replace(tzinfo=UTC)
-        for module in (engine, crew_set, life):
+        for module in (engine, crew_set, life, step):  # ``step``: the day work was recorded
             monkeypatch.setattr(module, "utcnow", lambda: now)
 
     move(TODAY)
@@ -428,13 +429,15 @@ def test_the_reads_name_the_crew_and_give_it_to_its_members(world: RtWorld, at: 
     assert (row.assignee_kind, row.assignee_name) == ("crew", f"{key} Concrete A")
     assert today("ian") == []
 
-    def acts(who: str) -> dict[str, str]:
+    def acts(who: str) -> dict[str, tuple[str, ...]]:
         with open_uow(world.db, readonly=True) as uow:
             return views.acts_of(uow.conn(), SCOPE, [today("ria")[0]], f"user:{who}")
 
-    assert [acts(w) for w in ("rob", "ria", "ian")] == [{row.key: "accept"}, {}, {}]
+    hears = {row.key: ("accept", "decline", "counter")}
+    assert [acts(w) for w in ("rob", "ria", "ian")] == [hears, {}, {}]
     _on(world, "rob", "AcceptAssignment", assignment)
-    assert [acts(w) for w in ("rob", "ria", "ian")] == [{row.key: "done"}, {row.key: "done"}, {}]
+    works = {row.key: ("on_the_way", "on_site", "done")}
+    assert [acts(w) for w in ("rob", "ria", "ian")] == [works, works, {}]
 
     # what ``tl assign ls`` and ``show-assignment`` print (a server database needs a sign-in)
     detail = read("uma", views.assignment_detail, row.key)
