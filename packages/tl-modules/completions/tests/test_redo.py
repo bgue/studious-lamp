@@ -320,3 +320,7 @@ def test_redo_is_offered_on_a_subsystem_only(plant: Plant) -> None:
         with open_uow(plant.world.db, readonly=True) as uow:
             found = allowed_actions(uow, record, actor="user:uma", holds=lambda level: True)
         assert ("RedoItrs" in [o.command for o in found.actions]) is offered
+    with open_uow(plant.world.db, readonly=True) as uow:  # holds the system word only
+        found = allowed_actions(uow, plant.sub, actor="user:rob", holds=lambda level: True)
+    names = [o.command for o in found.actions]
+    assert "GenerateItrs" in names and "RedoItrs" not in names
