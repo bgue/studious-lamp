@@ -17,7 +17,6 @@ from tl_testkit.forms.forms_world import PASSWORD, SCOPE, World
 from typer.testing import CliRunner, Result
 
 PROJECT = SCOPE.removeprefix("project:")
-RECEIVED = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 
 
 class Cli:
@@ -143,6 +142,13 @@ def test_revoke_and_the_code_list_show_no_secret(cli: Cli, world: World) -> None
     assert only.stdout.splitlines()[0] == "intake codes: 1" and "Revoked" in only.stdout
 
 
+def _received(world: World, moment: datetime) -> None:
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE forms_intake_body SET received_at = :r"), {"r": moment.isoformat()}
+        )
+
+
 def test_the_queue_accept_reject_and_purge(cli: Cli, world: World, tmp_path: Path) -> None:
     template = world.intake_template()
     general = world.template()
@@ -194,14 +200,11 @@ def test_the_queue_accept_reject_and_purge(cli: Cli, world: World, tmp_path: Pat
     )
     states = cli.run("intake", "ls", "--project", PROJECT, "--state", "Rejected")
     assert states.stdout.splitlines()[0] == "intake items: 1" and "spam" in states.stdout
+    _received(world, datetime.now(UTC))  # the command goes by the machine's clock
     assert cli.run("intake", "purge", "--project", PROJECT).stdout.strip() == "purged 0"
     with_old = world.rows("SELECT item_id FROM forms_intake_body")
     assert [r["item_id"] for r in with_old] == [drop]
-    stale = RECEIVED - timedelta(days=60)
-    with open_uow(world.db) as uow:
-        uow.conn().execute(
-            text("UPDATE forms_intake_body SET received_at = :r"), {"r": stale.isoformat()}
-        )
+    _received(world, datetime.now(UTC) - timedelta(days=60))
     gone = cli.run("intake", "purge", "--project", PROJECT)
     assert gone.stdout.strip() == "purged 1" and world.body_rows(drop) == 0
     assert cli.run("intake", "purge", "--project", PROJECT).stdout.strip() == "purged 0"

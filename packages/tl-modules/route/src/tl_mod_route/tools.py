@@ -285,7 +285,11 @@ def propose_step_record_impl(
         intent=intent,
     )
     assert command.done_at is not None
-    default = f"Record step {step_key} of {traveler_key}, done {iso_utc(command.done_at)}"
+    try:
+        when = iso_utc(command.done_at)
+    except OverflowError:  # a year with no UTC form; the handler refuses it as too old or too new
+        when = "at the time given"
+    default = f"Record step {step_key} of {traveler_key}, done {when}"
     if quantity is not None:
         default += f", quantity {quantity}"
     return _submit(ctx, "propose_step_record", command, summary, default)

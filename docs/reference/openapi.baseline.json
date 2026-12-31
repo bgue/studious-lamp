@@ -34649,6 +34649,17 @@
         }
        ]
       },
+      "attempt": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "causation_id": {
        "anyOf": [
         {

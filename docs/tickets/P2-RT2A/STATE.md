@@ -20,17 +20,19 @@ T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
 S6b p mrg f 2160ccadf preview, due list, location
 S7a p mrg f 3d213dd7f agent reads; G3 pending
-S7b p disp f 9b7fde805 four propose tools; in security review
+S7b p mrg f 9b7fde805 four propose tools; G3 pending
+S7c p mrg f 0b5fdb702 review fixes; re-check pass
 W6a t mrg f 094af114c web preview, apply
 W6c t mrg f 1c37bbdbd web due list
 W6b t mrg f d91cc4e9b web location, links
 W6d t mrg f fe31cff1f tl traveler four verbs
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
-T10a t todo f - demo clauses 8, 9; after S7b
-T10b t todo l - runbook, READMEs; after S7b
+T10a t mrg f demo clause 8; clause 9 is T10c
+T10c p disp f - demo clause 9, by a restricted tag
+T10b t mrg l c29b6c04f runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
-S8b p todo f - adoption flip; parked at G6
+S8b p todo f - adoption flip; built last (D26); G6
 
 ## DEC
 D1 2026-12-25 U5 independent of QUAL U2a and ADR-0070; its late window was cut (now S9).
@@ -57,6 +59,7 @@ D20 2026-12-31 Q19 to Q22: the build takes the stated defaults until the owner a
 D21 2026-12-31 agents get four propose tools; no propose_reconfigure (Q23; S7b).
 D22 2026-12-31 preview, due list, my-work get own guard actions so route.view, assign.view can open (S7a).
 D23 2026-12-31 S8 = S8a adopt (additive) then S8b flip; no two-form body (ADR-0034).
+D26 2026-12-31 S8b is built after P2-COMPLETIONS S8 to S11: same files, and it cannot merge before G6 (orchestrator).
 D25 2026-12-31 Q23, Q24: the build takes the stated defaults until the owner answers (orchestrator).
 D24 2026-12-31 demo v2 adds slump with no condition and lowers rebar weight (T8a, T8b).
 
@@ -67,6 +70,7 @@ S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
 Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
 
+S7c re-check: pass; F11 LO fixed; F12 tell the owner under G3: a forms template whose `accepts_as` names one of the four may run it for a controller
 S7b review: 0 HI, F1 to F5 MD, F6 to F10 LO; fixes in S7c; new agent links to travelers, assignments, crews accepted with a test (tell the owner, G3)
 
 ## OPEN

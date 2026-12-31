@@ -141,7 +141,7 @@ run_backend() {
   step "[$backend] people: the seven demo accounts sign in"
   for who in jdoe lhartmann rgarcia cbrooks pnair lchen mokafor; do
     password_file "$who" "$P2_SITEFORMS_PASSWORD"
-    printf '%s' "$P2_SITEFORMS_PASSWORD" | as "$who" uv run tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
+    printf '%s' "$P2_SITEFORMS_PASSWORD" | as "$who" tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
   done
 
   port="$(free_port)"
