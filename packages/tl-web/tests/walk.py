@@ -477,6 +477,23 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "the readers, the hidden-equals-missing answer and the closed agent answer are walked in "
         "test_web_assignment_acts.py"
     ),
+    ("POST", "/web/p/{project}/assignments/{key}/on-the-way"): (
+        "a write of an assignment by key: the answer is the refusal of the command, the workflow's "
+        "refusal of an open start constraint or the status line 'On the way' (no record text); the "
+        "readers, the hidden-equals-missing answer and the closed agent answer are walked in "
+        "test_web_assignment_acts.py"
+    ),
+    ("POST", "/web/p/{project}/assignments/{key}/on-site"): (
+        "a write of an assignment by key: the answer is the refusal of the command or the status "
+        "line 'On site' (no record text); the readers, the hidden-equals-missing answer and the "
+        "closed agent answer are walked in test_web_assignment_acts.py"
+    ),
+    ("POST", "/web/p/{project}/assignments/{key}/missed"): (
+        "a write of an assignment by key: the answer is the refusal of the command, the fixed "
+        "check text or the status line 'Marked missed' (no record text; the reason is never "
+        "echoed); the readers, the hidden-equals-missing answer and the closed agent answer are "
+        "walked in test_web_assignment_acts.py"
+    ),
     ("GET", "/web/p/{project}/travelers/{key}/offer"): (
         "the offer form for one traveler: the page reads the traveler first (a hidden one is the "
         "one 404), then lists the people and the steps that can be offered; the readers, the "
