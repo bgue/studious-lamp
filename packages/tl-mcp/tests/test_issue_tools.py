@@ -204,6 +204,6 @@ def test_to_an_agent_the_traveler_of_an_issue_is_a_missing_one(rig: Rig) -> None
     assert said(traveler) == said(never)
     scope = "project:P123"
     with open_uow(rig.world.db, readonly=True) as uow:
-        for actor, reads in (("agent:claude", False), ("user:uma", True)):
+        for actor, reads in (("agent:claude", False), ("agent:uma", False), ("user:uma", True)):
             found = route_views.traveler_detail_for(uow.conn(), scope, traveler, actor)
             assert (found is not None) is reads, actor

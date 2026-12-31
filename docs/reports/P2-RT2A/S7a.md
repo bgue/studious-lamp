@@ -55,5 +55,6 @@ a tool without `require_word` (2), `agent_read` false (1).
 
 ## Security review (stronger tier, 9ecc3e16f): no restricted record leaks; 2 MD, 4 LO
 F1 MD the traveler of a quality issue was open to agents: now a missing one (REST, MCP). F2 MD `p2_qual_demo.py` expected 403: rows updated
-(outside the allowed paths). F3 LO null characters in keys and filters refused, the project text DEFERRED. F4 LO said above. F5 LO the
+(outside the allowed paths, as are both `views.py` and `test_issue_tools.py`). F3 LO null characters in keys and filters refused, the project text DEFERRED. F4 LO said above. F5 LO the
 command line reads: DEFERRED. F6 LO READMEs corrected.
+Re-check of f7605057c: pass. F7 LO (an `agent:` name of a person's account, dev tokens only) and F8 LO (this list) done.
