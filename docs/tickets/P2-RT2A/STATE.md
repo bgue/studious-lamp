@@ -29,7 +29,7 @@ T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
 T10a t todo f - demo clauses 8, 9; after S7b
 T10b t todo l - runbook, READMEs; after S7b
 T8b t mrg f d762acd52 demo clause 7
-S8a p disp f - seed, demos adopt
+S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
 S8b p todo f - adoption flip; parked at G6
 
 ## DEC

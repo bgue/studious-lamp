@@ -106,6 +106,29 @@ def test_the_package_is_published(runs: dict[str, Run]) -> None:
     assert rows(runs["main"].db, PACKAGE) == [{"key": "co.acme.routes@1.0.0", "state": "Published"}]
 
 
+def test_p200_adopts_the_package_before_the_first_traveler(runs: dict[str, Run]) -> None:
+    db = runs["main"].db
+    pins = rows(
+        db,
+        "SELECT project, semver AS version FROM cur_schemareg_adoption "
+        "WHERE package = 'co.acme.routes'",
+    )
+    assert pins == [{"project": "P200", "version": "1.0.0"}]
+    adopted = rows(
+        db,
+        "SELECT seq, actor FROM events WHERE event_type = 'Adoption.Pinned' "
+        "AND stream_id IN (SELECT id FROM cur_core_record WHERE key = 'P200/co.acme.routes')",
+    )
+    first = rows(db, "SELECT MIN(seq) AS seq FROM events WHERE event_type = 'Traveler.Created'")
+    author = rows(
+        db,
+        "SELECT actor FROM events WHERE event_type = 'SchemaPackage.Drafted' "
+        "AND stream_id IN (SELECT id FROM cur_core_record WHERE key = 'co.acme.routes@1.0.0')",
+    )
+    assert len(adopted) == 1 and int(adopted[0]["seq"]) < int(first[0]["seq"])
+    assert (adopted[0]["actor"], author[0]["actor"]) == ("user:mokafor", "user:ipetrov")
+
+
 def test_two_travelers_on_the_first_concrete_items_in_key_order(runs: dict[str, Run]) -> None:
     db = runs["main"].db
     items = rows(db, CONCRETE)
