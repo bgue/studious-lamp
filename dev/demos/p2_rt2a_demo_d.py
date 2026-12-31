@@ -31,7 +31,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p2_mod3_demo import check, ok  # noqa: E402
 from p2_rt1_demo import run_clause  # noqa: E402
 from p2_rt1_world import (  # noqa: E402
-    PACKAGE,
     PROJECT,
     ROUTE_ID,
     SCOPE,
@@ -210,7 +209,7 @@ def own_traveler(world: World) -> Work:
     arguments: dict[str, Any] = {
         "project": PROJECT,
         "subject_key": subject,
-        "route_package": f"{EDITION}@{EDITION_VERSION}" if newer else PACKAGE,
+        "route_package": EDITION,
         "route_id": ROUTE_ID,
         "route_version": 2 if newer else 1,
     }

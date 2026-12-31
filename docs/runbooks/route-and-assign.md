@@ -149,7 +149,9 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 | `the traveler changed; preview again` | state | Run the preview again and send the hash it shows |
 | `these route versions cannot be combined` | rule | The target version has steps that cannot all be confirmed in order; ask the route's owner, or pick another `--to` |
 | `that traveler takes no more steps` | state | The traveler is not Open or In progress; read it with `tl traveler show` |
-| `that route is not published` | rule | The route package is not registered, or does not carry that route; check the package is adopted (`docs/runbooks/schema-package-change.md`) |
+| `that route is not published` | rule | The version of the package in force does not carry that route and route version; check the route id and number |
+| `that route package is not in force here` | rule | The project has not adopted the package, or the name is wrong; adopt it (`docs/runbooks/schema-package-change.md`) |
+| `give the route package by its name, without a version` | rule | Send `co.acme.routes`, not `co.acme.routes@1.0.0`; a pending proposal in the old form fails on accept, so file it again |
 | `that step is on another attempt now; look again` | state | A proposed step record failed; the agent proposes again from the current traveler |
 | `an argument may not hold a record id; name a record by its key` | rule | An agent's proposal is refused when filed, so nothing reaches the queue; the agent gives the key |
 

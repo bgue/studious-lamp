@@ -418,7 +418,7 @@ def command_calls(
     return {
         "CreateTraveler": {
             "subject_id": item,
-            "route_package": "co.acme.routes@1.0.0",
+            "route_package": "co.acme.routes",
             "route_id": "concrete-pour",
             "route_version": 1,
         },
@@ -774,7 +774,7 @@ def test_evidence_of_a_restricted_traveler_is_checked_as_a_viewer_who_reads_it(
 
 # --- the duplicate check of CreateTraveler (D20) -------------------------------------------------
 
-CREATE = {"route_package": "co.acme.routes@1.0.0", "route_id": "concrete-pour", "route_version": 1}
+CREATE = {"route_package": "co.acme.routes", "route_id": "concrete-pour", "route_version": 1}
 
 
 def test_a_live_traveler_the_creator_cannot_read_answers_as_an_unknown_id(

@@ -29,6 +29,7 @@ from tl_core.services.errors import NoChangesError, ServiceError, UnsupportedRec
 from tl_core.uow import UnitOfWork
 from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.handlers.create import handle_create_traveler
+from tl_mod_route.route_source import split_package
 from tl_mod_route.subject_reads import live_step_states
 
 from tl_mod_techreg.commands import CreateTravelers
@@ -170,7 +171,7 @@ def handle_create_travelers(uow: UnitOfWork, cmd: CreateTravelers) -> CommandRes
                     correlation_id=cmd.correlation_id,
                     causation_id=cmd.causation_id,
                     subject_id=one.id,
-                    route_package=one.package,
+                    route_package=split_package(one.package)[0],
                     route_id=one.route_id,
                     route_version=one.route_version,
                 ),

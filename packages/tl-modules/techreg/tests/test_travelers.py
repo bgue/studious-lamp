@@ -84,7 +84,7 @@ class Register(KitWorld):
 
     def traveler(self, item: str, **more: Any) -> str:
         fields: dict[str, Any] = {
-            "route_package": PACK,
+            "route_package": NAME,
             "route_id": "cs-butt-weld",
             "route_version": 1,
             **more,
@@ -396,25 +396,23 @@ def test_a_published_version_the_project_has_not_adopted_gives_no_traveler(
         )
         _refused(
             register,
-            lambda: register.traveler(weld),  # names 1.1.0
-            UnsupportedRecordTypeError,
-            e.MSG_NO_ROUTE,
+            lambda: register.traveler(weld),  # the name takes 1.0.0, which has no route
+            route_errors.RouteRuleError,
+            route_errors.MSG_ROUTE_UNKNOWN,
         )
 
 
-def test_a_newer_route_that_is_only_published_is_refused(new_db: Callable[[], DbTarget]) -> None:
+def test_a_newer_route_that_is_only_published_is_not_taken(new_db: Callable[[], DbTarget]) -> None:
     with _project(new_db()) as (registry, register):
         _publish(registry, "1.1.0")
         _adopt(registry, "1.1.0")
         _publish(registry, "1.2.0", _text("1.1.0").replace("version: 1.1.0\n", "version: 1.2.0\n"))
         weld = register.weld()
-        _refused(
-            register,
-            lambda: register.traveler(weld, route_package=f"{NAME}@1.2.0"),
-            route_errors.RouteRuleError,
-            route_errors.MSG_ROUTE_NOT_IN_FORCE,
+        traveler = register.traveler(weld)
+        stored = register.scalar(
+            "SELECT route_package FROM cur_route_traveler WHERE id = :i", i=traveler
         )
-        assert register.traveler(weld)
+        assert stored == PACK
 
 
 def test_a_traveler_keeps_its_version_after_a_later_adoption(
@@ -436,12 +434,14 @@ def test_a_traveler_keeps_its_version_after_a_later_adoption(
             with cf.use_viewer(cf.viewer_for_actor(conn, f"user:{LEAD}")):
                 states = {v.key: str(v.state) for v in read_effective(conn, traveler)}
         assert states["fitup"] == "done"
-        _refused(
-            register,
-            lambda: register.traveler(other),  # still names 1.1.0
-            route_errors.RouteRuleError,
-            route_errors.MSG_ROUTE_NOT_IN_FORCE,
-        )
+        second = register.traveler(other)  # the name takes the version now in force
+        packages = {
+            made: register.scalar(
+                "SELECT route_package FROM cur_route_traveler WHERE id = :i", i=made
+            )
+            for made in (traveler, second)
+        }
+        assert packages == {traveler: PACK, second: f"{NAME}@1.2.0"}
 
 
 def test_a_weld_made_under_1_0_0_needs_its_values_once_1_1_0_is_adopted(

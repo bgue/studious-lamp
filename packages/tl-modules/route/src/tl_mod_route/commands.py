@@ -59,7 +59,8 @@ class CreateTraveler(_Strict):
     plan word of the quality module too."""
 
     subject_id: str = Field(min_length=1, max_length=MAX_ID)
-    route_package: str = Field(min_length=1, max_length=MAX_PACKAGE)  # name@version
+    # the name alone; the handler takes the version the scope has in force
+    route_package: str = Field(min_length=1, max_length=MAX_PACKAGE)
     route_id: str = Field(min_length=1, max_length=MAX_KEY)
     route_version: int = Field(ge=1)
     inputs: dict[str, str | int | bool] = Field(default_factory=dict, max_length=MAX_INPUTS)

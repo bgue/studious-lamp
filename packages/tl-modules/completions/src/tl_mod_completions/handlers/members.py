@@ -27,6 +27,7 @@ from tl_mod_route.commands import CreateTraveler, VoidTraveler
 from tl_mod_route.handlers.acts import void_traveler
 from tl_mod_route.handlers.common import load_traveler
 from tl_mod_route.handlers.create import handle_create_traveler
+from tl_mod_route.route_source import split_package
 
 from tl_mod_completions import errors as e
 from tl_mod_completions._kit import AssignMembers, GenerateItrs, RedoItrs, RemoveMembers
@@ -171,7 +172,7 @@ def handle_generate_itrs(uow: UnitOfWork, cmd: GenerateItrs) -> CommandResult:
         traveler = CreateTraveler(
             **_origin(cmd),
             subject_id=member.tag_id,
-            route_package=package,
+            route_package=split_package(package)[0],
             route_id=route.id,
             route_version=route.version,
         )

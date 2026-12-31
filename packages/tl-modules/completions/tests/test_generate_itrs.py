@@ -143,7 +143,7 @@ def test_a_traveler_on_another_route_is_other_route(
         "con",
         "CreateTraveler",
         subject_id=ids["47-P-0001"],
-        route_package=PACKAGE,
+        route_package=PACKAGE.partition("@")[0],
         route_id="itr-pump",
         route_version=1,
     )

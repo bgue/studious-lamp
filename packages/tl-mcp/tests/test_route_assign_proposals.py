@@ -28,7 +28,7 @@ from tl_core.services.errors import (
 from tl_core.util import new_ulid
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
-from tl_mod_assign.testing import PACKAGE, provider, write_package
+from tl_mod_assign.testing import PACKAGE_NAME, provider, write_package
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_quality.testing import provider as quality_provider
 from tl_mod_route.errors import (
@@ -159,7 +159,7 @@ def new_item(world: WalkWorld) -> str:
 def traveler_args(world: WalkWorld, item_key: str) -> dict[str, Any]:
     return {
         "subject_key": item_key,
-        "route_package": PACKAGE,
+        "route_package": PACKAGE_NAME,
         "route_id": "concrete-pour",
         "route_version": 1,
     }

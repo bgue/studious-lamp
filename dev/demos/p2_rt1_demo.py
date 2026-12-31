@@ -26,6 +26,7 @@ from p2_rt1_world import (  # noqa: E402
     ITEM_SQL,
     OFFERED,
     PACKAGE,
+    PACKAGE_NAME,
     PROJECT,
     ROUTE_ID,
     SCOPE,
@@ -183,7 +184,7 @@ def create(world: World) -> str:
         api.ok(
             "CreateTraveler",
             subject_id=item_id,
-            route_package=PACKAGE,
+            route_package=PACKAGE_NAME,
             route_id=ROUTE_ID,
             route_version=1,
         )

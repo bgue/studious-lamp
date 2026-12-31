@@ -201,7 +201,7 @@ def test_the_route_commands_neither_make_nor_void_a_turnover_traveler(
     subsystem = world.subsystem(system)
     traveler = world.traveler_of(subsystem)
     route = {
-        "route_package": "co.acme.completions@1.0.0",
+        "route_package": "co.acme.completions",
         "route_id": "subsystem-turnover",
         "route_version": 1,
     }
