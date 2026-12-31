@@ -89,6 +89,10 @@ chunk_count() { # chunk_count <dir>: 0 when the directory is not split
     packages/tl-modules/documents/tests) echo 2 ;;
     packages/tl-mcp/tests) echo 2 ;;
     packages/tl-modules/models/tests) echo 2 ;;
+    # over 25 minutes on both adapters (run 52903287823): mod-route alone left its shard no time for the rest
+    packages/tl-web/tests) echo 3 ;;
+    packages/tl-modules/route/tests|packages/tl-modules/quality/tests|packages/tl-modules/awp/tests) echo 2 ;;
+    packages/tl-modules/completions/tests|packages/tl-modules/techreg/tests) echo 2 ;;
     *) echo 0 ;;
   esac
 }
