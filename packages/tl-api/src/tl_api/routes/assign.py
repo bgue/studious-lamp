@@ -104,6 +104,15 @@ def open_step_keys(ctx: ApiContext, project: str, traveler_id: str) -> frozenset
         return assign_views.open_step_keys(uow.conn(), f"project:{project}", traveler_id)
 
 
+def working_steps(ctx: ApiContext, project: str, traveler_id: str, actor: str) -> dict[str, str]:
+    """Not a route (the traveler page calls it): by step key, the assignment ``actor`` may record
+    the step under now."""
+    with ctx.backend(True) as uow:
+        return assign_views.working_steps(
+            uow.conn(), f"project:{project}", traveler_id, actor, viewer=current_viewer()
+        )
+
+
 @router.get("/projects/{project}/assignments", operation_id="list_assignments")
 def list_assignments(
     ctx: Ctx,

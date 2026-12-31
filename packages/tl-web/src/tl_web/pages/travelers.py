@@ -27,7 +27,6 @@ from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
 if TYPE_CHECKING:
-    from tl_api.routes.assign import AssignmentDetail
     from tl_api.routes.route import TravelerRow
 
 router = web_router()
@@ -65,18 +64,6 @@ def _quantity_text(quantity: str | None, planned: str | None, unit: str | None) 
         return quantity or ""
     have = quantity if quantity is not None else "0"
     return " ".join(part for part in (have, "of", planned, unit or "") if part)
-
-
-def _my_assignment(mine: list[AssignmentDetail], key: str, step_key: str) -> str | None:
-    """The key of the viewer's working assignment with a line for this step of this traveler, if
-    any. The record form offers it (D38): ``StepRow.assignment_key`` is a display fact only."""
-    for detail in mine:
-        if detail.row.state not in WORKING_STATES:
-            continue
-        for line in detail.lines:
-            if line.traveler_key == key and line.step_key == step_key:
-                return detail.row.key
-    return None
 
 
 def takes_only_its_own(subject: dict[str, Any] | None) -> bool:
@@ -159,8 +146,8 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
     detail = client.get_traveler(project, key)
-    mine = client.my_work_today(project)
     row = detail.row
+    mine = client.working_steps(project, row.id)
     subject = client.get_record_by_id(row.subject_id)
     issue = subject is not None and subject["type"] == "quality.Issue"  # no assignment of one
     about = {row.id, row.subject_id}
@@ -168,7 +155,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
     steps = []
     for step in detail.steps:
-        shown = _step_dict(project, row.key, step, _my_assignment(mine, row.key, step.step_key))
+        shown = _step_dict(project, row.key, step, mine.get(step.step_key))
         need = step.evidence
         if shown["record_form"]:
             shown["idempotency_key"] = secrets.token_urlsafe(18)  # one per form and render
