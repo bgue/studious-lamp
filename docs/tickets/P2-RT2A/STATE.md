@@ -32,7 +32,7 @@ T10c p todo f - demo clause 9, by a restricted tag
 T10b t mrg l c29b6c04f runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
-S8b p todo f - adoption flip; parked at G6
+S8b p todo f - adoption flip; built last (D26); G6
 
 ## DEC
 D1 2026-12-25 U5 independent of QUAL U2a and ADR-0070; its late window was cut (now S9).
@@ -59,6 +59,7 @@ D20 2026-12-31 Q19 to Q22: the build takes the stated defaults until the owner a
 D21 2026-12-31 agents get four propose tools; no propose_reconfigure (Q23; S7b).
 D22 2026-12-31 preview, due list, my-work get own guard actions so route.view, assign.view can open (S7a).
 D23 2026-12-31 S8 = S8a adopt (additive) then S8b flip; no two-form body (ADR-0034).
+D26 2026-12-31 S8b is built after P2-COMPLETIONS S8 to S11: same files, and it cannot merge before G6 (orchestrator).
 D25 2026-12-31 Q23, Q24: the build takes the stated defaults until the owner answers (orchestrator).
 D24 2026-12-31 demo v2 adds slump with no condition and lowers rebar weight (T8a, T8b).
 

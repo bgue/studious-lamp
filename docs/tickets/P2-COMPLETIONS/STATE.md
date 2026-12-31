@@ -8,7 +8,7 @@ T5 t mrg f a1859437a report; ready
 T6 t mrg l bdd6f1057 own check sheets runbook; ready
 S10 p disp f - withdraw; Q44 default, owner answer pending
 S11 p todo f - redo and sheet hold; after S10
-S8 p disp f - confirm hook; on RT2A S7c; Q43 default, owner answer pending
+S8 p disp f 448b96e22 confirm hook; in security review
 S9 p todo f - frozen record; after S8
 T7 t todo f - demo 9-13; after S9 S10 S11
 T8 t todo l - docs 1b; after S9 S10 S11
