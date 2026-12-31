@@ -24,7 +24,7 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 
 ## Offer work
 1. Open `/web/p/<project>/travelers/<key>/offer` and post it.
-2. Give lines (steps of one traveler, or work with text, quantity and unit), the window (first and last day), shift and place.
+2. Pick steps of that traveler, the window (first and last day), shift and place. Lines of plain work (text, quantity, unit) go through the API only.
 3. The offer checks: the window does not end before it starts; step lines share one traveler; each step is ready or not
    ready, not a gate inspection, and on no other open assignment; the traveler is Open or In progress, not long or issue;
    a person is an active person account, or a crew is Active with a foreman today; everyone who may do the work can read
@@ -58,7 +58,7 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 
 ## Roll back
 - Cancel: the offerer or a controller cancels an Offered, Countered, Accepted, On the way or Done assignment, not On site
-  (`CancelAssignment`; no web page or `tl` verb here). End a member or disband the crew; neither changes a past day.
+  from its web page, with a reason (`CancelAssignment`). End a member or disband the crew; neither changes a past day.
 
 ## When you are refused (each text is fixed; find it, then do the last column)
 
