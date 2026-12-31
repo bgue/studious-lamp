@@ -11,7 +11,7 @@ certificate of the subsystem. Exact commands and refusal texts: [completions ref
 - Sign in: `uv run tl login <name>`. Every command takes `--project`.
 - The project has a turnover route and ITR routes in force. The sample package
   `dev/seed/demo_project/data/co.acme.completions@1.0.0.yaml` holds both; its check sheet questions are samples, and a
-  company writes its own.
+  company writes its own (see [Your own check sheets](#your-own-check-sheets)).
 - Access, granted per module by an admin (`uv run tl admin roles grant`):
 
 | Act | Module `completions` | Module `route` |
@@ -75,6 +75,33 @@ completion" on the subsystem page says which.
   before signing.
 - The certificate keeps no frozen count of what it covered. The page lists under "Changed since signing" the tags added or
   removed after the signature, and under "Open now" the category A items open today.
+
+## Your own check sheets
+Replace the sample questions by copying the sample package and changing it; publish it under the same package name.
+Keep the route ids (`subsystem-turnover` is looked up by id), the `applies_to` class codes and the step `sign` word.
+A changed question needs four version steps: the form `version` +1, the step's `evidence.version` +1, the route
+`version` +1 and the package `version` +1. Publish refuses a form whose version did not rise
+(`form mc-walkdown: version 2 does not follow the version held`).
+1. Copy and edit (`$DIR` is a scratch directory): `cp dev/seed/demo_project/data/co.acme.completions@1.0.0.yaml
+   $DIR/co.acme.completions@1.1.0.yaml`, then change the question and the four versions in that copy.
+2. Draft, analyse and submit as the author; approve and publish as a different admin:
+   ```
+   uv run tl schema package draft $DIR/co.acme.completions@1.1.0.yaml --changelog "boundary question"
+   uv run tl schema package analyse co.acme.completions@1.1.0
+   uv run tl schema package submit co.acme.completions@1.1.0
+   uv run tl schema package approve co.acme.completions@1.1.0
+   uv run tl schema package publish co.acme.completions@1.1.0
+   ```
+3. Publishing retires the old form template for every project at once. Change sheets before ITRs are generated. Else
+   adopt the package (`schema-package-change.md`, "Registry lifecycle"), then run
+   `uv run tl traveler reconfigure KEY --project P200 --reason "new check sheet"` for each unfinished ITR traveler
+   (`uv run tl traveler due --project P200` lists them). A step already recorded keeps the old version of the sheet. A different package
+   name after ITRs exist leaves them "on another route".
+
+Two things to keep:
+- Never have two packages in force that both hold `subsystem-turnover` (a subsystem is then refused) or an ITR route for
+  the same class (generate is refused). That is why the copy keeps the package name of the sample.
+- Keep the walkdown question that fails on "no". A failed answer is what holds the signature.
 
 ## Verify
 - `uv run tl completions show 200-01 --project P200`: the certificate table names who recorded and who signed.
