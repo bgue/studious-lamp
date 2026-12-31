@@ -53,10 +53,13 @@ MSG_STRICT: Final = "a strict route takes no waiver"
 MSG_DEEP_SUBJECT: Final = "that record cannot have a traveler"
 MSG_ISSUE_TRAVELER: Final = "the traveler of an issue is made and voided with the issue"
 MSG_SYSTEM_TRAVELER: Final = "the traveler of a subsystem is made and voided with the subsystem"
+MSG_CANNOT_COMBINE: Final = "these route versions cannot be combined"
 #: The subject types whose traveler the route's own commands neither make nor void, and the words.
 OWNED_TRAVELER: Final = {ISSUE: MSG_ISSUE_TRAVELER, SYSTEM: MSG_SYSTEM_TRAVELER}
 
 # --- states (``RouteStateError``) --------------------------------------------------------------
+MSG_CANNOT_RECONFIGURE: Final = "this traveler cannot be reconfigured"
+MSG_PREVIEW_AGAIN: Final = "the traveler changed; preview again"
 MSG_EXISTS: Final = "that record already has a traveler for that route"
 MSG_LIVE_OTHER: Final = "that record already has a traveler for another route"
 MSG_TRAVELER_STATE: Final = "that traveler takes no more steps"

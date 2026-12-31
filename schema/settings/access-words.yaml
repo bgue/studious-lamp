@@ -80,6 +80,7 @@ words:
   route.step.confirm: controller
   route.step.waive: controller
   route.traveler.void: controller
+  route.traveler.reconfigure: controller
   # assign: assignments of work to people (ADR-0040, P2-RT1)
   assign.view: read
   assign.offer: user

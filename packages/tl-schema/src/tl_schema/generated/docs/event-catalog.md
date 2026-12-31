@@ -373,6 +373,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Transmittal.Issued`](#transmittalissued) | `tl.core.Transmittal.Issued.v1` | A transmittal was issued to its recipients. |
 | [`Transmittal.ResponseRecorded`](#transmittalresponserecorded) | `tl.core.Transmittal.ResponseRecorded.v1` | The recipients answered a transmittal. |
 | [`Traveler.Created`](#travelercreated) | `tl.core.Traveler.Created.v1` | A traveler was created. |
+| [`Traveler.Reconfigured`](#travelerreconfigured) | `tl.core.Traveler.Reconfigured.v1` | A traveler was moved to another version of its route and to the values its subject has now. |
 | [`Traveler.Voided`](#travelervoided) | `tl.core.Traveler.Voided.v1` | A traveler was voided. |
 | [`TypeRegistration.Deprecated`](#typeregistrationdeprecated) | `tl.core.TypeRegistration.Deprecated.v1` | The owner retired a version. |
 | [`TypeRegistration.Quarantined`](#typeregistrationquarantined) | `tl.core.TypeRegistration.Quarantined.v1` | A type package failed validation, or its files changed under a version that is already registered. |
@@ -21470,6 +21471,99 @@ A traveler was created. Stream type `route.Traveler`.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Traveler.Created.v1"
+}
+```
+
+## Traveler.Reconfigured
+
+A traveler was moved to another version of its route and to the values its subject has now. No step with work or an assignment is removed or redefined. Stream type `route.Traveler`.
+
+- CloudEvents type: `tl.core.Traveler.Reconfigured.v1`
+- Ledger payload class: `TravelerReconfiguredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `added` | any | yes |  |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `changed` | any | yes |  |
+| `dropped` | any | yes |  |
+| `earned_after` | string or null | no | The earned fraction after, as `n/d`, or null. |
+| `earned_before` | string or null | no | The earned fraction before, as `n/d`, or null. |
+| `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
+| `from_package` | string | yes | The package before, name@version. |
+| `from_version` | integer | yes | The route version before. |
+| `gate_inspections` | any | yes |  |
+| `kept` | any | yes |  |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `reconfigured_by` | string | yes | The account id of who did it. |
+| `record_id` | string | yes | The traveler. |
+| `route_hash` | string | yes | The hash of the route as composed, 64 hex digits. |
+| `route_package` | string | yes | The package now, name@version. |
+| `route_version` | integer | yes | The route version now. |
+| `steps` | any | yes |  |
+| `subject_id` | string | yes | The record carried. |
+| `subject_type` | string | yes | Its record type. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "added": [],
+      "changed": [
+        "fit"
+      ],
+      "dropped": [],
+      "earned_after": "0",
+      "earned_before": "0",
+      "feed_policy": "none",
+      "from_package": "co.acme.routes@1.0.0",
+      "from_version": 1,
+      "gate_inspections": {},
+      "kept": [],
+      "reason": "New revision",
+      "reconfigured_by": "user:sue",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "route_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "route_package": "co.acme.routes@1.1.0",
+      "route_version": 2,
+      "steps": [
+        {
+          "included": true,
+          "key": "fit",
+          "reason": null
+        }
+      ],
+      "subject_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "subject_type": "awp.ScopeItem"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Traveler.Reconfigured/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Traveler.Reconfigured.v1"
 }
 ```
 

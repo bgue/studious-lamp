@@ -3304,6 +3304,15 @@
       },
       "title": "A traveler was created."
     },
+    "Traveler.Reconfigured": {
+      "address": "Traveler.Reconfigured",
+      "messages": {
+        "Traveler.Reconfigured": {
+          "$ref": "#/components/messages/Traveler.Reconfigured"
+        }
+      },
+      "title": "A traveler was moved to another version of its route and to the values its subject has now."
+    },
     "Traveler.Voided": {
       "address": "Traveler.Voided",
       "messages": {
@@ -105273,6 +105282,364 @@
         "summary": "A traveler was created.",
         "title": "A traveler was created."
       },
+      "Traveler.Reconfigured": {
+        "contentType": "application/json",
+        "description": "A traveler was moved to another version of its route and to the values its subject has now. No step with work or an assignment is removed or redefined. Stream type `route.Traveler`.",
+        "examples": [
+          {
+            "headers": {
+              "webhook-id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "webhook-signature": "v1,ZXhhbXBsZS1zaWduYXR1cmU=",
+              "webhook-timestamp": "1760000047"
+            },
+            "name": "sample",
+            "payload": {
+              "data": {
+                "changes": {},
+                "detail": {
+                  "added": [],
+                  "changed": [
+                    "fit"
+                  ],
+                  "dropped": [],
+                  "earned_after": "0",
+                  "earned_before": "0",
+                  "feed_policy": "none",
+                  "from_package": "co.acme.routes@1.0.0",
+                  "from_version": 1,
+                  "gate_inspections": {},
+                  "kept": [],
+                  "reason": "New revision",
+                  "reconfigured_by": "user:sue",
+                  "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+                  "route_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "route_package": "co.acme.routes@1.1.0",
+                  "route_version": 2,
+                  "steps": [
+                    {
+                      "included": true,
+                      "key": "fit",
+                      "reason": null
+                    }
+                  ],
+                  "subject_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+                  "subject_type": "awp.ScopeItem"
+                },
+                "links": [],
+                "origin": {
+                  "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "key": "47-1234-W012",
+                  "type": "core.Record",
+                  "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+                  "version": 7
+                }
+              },
+              "datacontenttype": "application/json",
+              "dataschema": "https://tl.example.com/schema/events/Traveler.Reconfigured/1",
+              "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "source": "https://tl.example.com/c/acme/p/P123",
+              "specversion": "1.0",
+              "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+              "time": "2026-10-09T03:14:07.000000Z",
+              "tlactor": "user:jsmith",
+              "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+              "tlseq": 48211933,
+              "tlstreamversion": 7,
+              "type": "tl.core.Traveler.Reconfigured.v1"
+            }
+          }
+        ],
+        "headers": {
+          "$ref": "#/components/schemas/WebhookHeaders"
+        },
+        "name": "tl.core.Traveler.Reconfigured.v1",
+        "payload": {
+          "additionalProperties": false,
+          "description": "The CloudEvents 1.0 envelope (brief 18.3) used for webhooks, streams, the events API and exports. Extension attributes are lower-case as CloudEvents requires: `tlseq`, `tlstreamversion`, `tlcorrelationid`, `tlactor`.",
+          "properties": {
+            "data": {
+              "additionalProperties": true,
+              "description": "The `data` member of a webhook CloudEvent.",
+              "properties": {
+                "changes": {
+                  "description": "Delta and full modes. Object of field path to `[old, new]`; `old` is null when the event does not carry it."
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
+                  "properties": {
+                    "added": {},
+                    "at": {
+                      "description": "When it happened in the field; absent means the recorded time.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "changed": {},
+                    "dropped": {},
+                    "earned_after": {
+                      "description": "The earned fraction after, as `n/d`, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "earned_before": {
+                      "description": "The earned fraction before, as `n/d`, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "feed_policy": {
+                      "const": "none",
+                      "description": "Always `none`: a traveler makes no feed card.",
+                      "type": "string"
+                    },
+                    "from_package": {
+                      "description": "The package before, name@version.",
+                      "type": "string"
+                    },
+                    "from_version": {
+                      "description": "The route version before.",
+                      "type": "integer"
+                    },
+                    "gate_inspections": {},
+                    "kept": {},
+                    "reason": {
+                      "description": "Why, at most 300 characters.",
+                      "type": "string"
+                    },
+                    "reconfigured_by": {
+                      "description": "The account id of who did it.",
+                      "type": "string"
+                    },
+                    "record_id": {
+                      "description": "The traveler.",
+                      "type": "string"
+                    },
+                    "route_hash": {
+                      "description": "The hash of the route as composed, 64 hex digits.",
+                      "type": "string"
+                    },
+                    "route_package": {
+                      "description": "The package now, name@version.",
+                      "type": "string"
+                    },
+                    "route_version": {
+                      "description": "The route version now.",
+                      "type": "integer"
+                    },
+                    "steps": {},
+                    "subject_id": {
+                      "description": "The record carried.",
+                      "type": "string"
+                    },
+                    "subject_type": {
+                      "description": "Its record type.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "record_id",
+                    "subject_id",
+                    "subject_type",
+                    "from_package",
+                    "from_version",
+                    "route_package",
+                    "route_version",
+                    "route_hash",
+                    "steps",
+                    "gate_inspections",
+                    "added",
+                    "dropped",
+                    "changed",
+                    "kept",
+                    "reason",
+                    "reconfigured_by",
+                    "feed_policy"
+                  ],
+                  "title": "TravelerReconfiguredPayload",
+                  "type": "object"
+                },
+                "links": {
+                  "description": "Delta and full modes. Immediate links.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One immediate link of the origin record (delta mode).",
+                    "properties": {
+                      "id": {
+                        "description": "`urn:tl:<ulid>` of the record at the other end.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rel": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rel"
+                    ],
+                    "title": "EventLinkRef",
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "origin": {
+                  "additionalProperties": false,
+                  "description": "Pointer to the originating record at the version of the event (brief 18.3, `RecordRef`).",
+                  "properties": {
+                    "api": {
+                      "description": "API URL of the record.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`urn:tl:<ulid>` of the record.",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Human-readable key.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "Record type.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uri": {
+                      "description": "Resolvable URI of the record at this version (`...@v7`).",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Version of the record after the event.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "uri",
+                    "version"
+                  ],
+                  "title": "EventOrigin",
+                  "type": "object"
+                },
+                "record": {
+                  "description": "Full mode only. The record projection as of delivery preparation, with its `version`."
+                }
+              },
+              "required": [
+                "origin"
+              ],
+              "title": "CloudEventData",
+              "type": "object"
+            },
+            "datacontenttype": {
+              "const": "application/json",
+              "type": "string"
+            },
+            "dataschema": {
+              "const": "https://tl.example.com/schema/events/Traveler.Reconfigured/1",
+              "description": "URI of the catalog schema of this event type.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The ledger event id. Receivers dedupe on it.",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "source": {
+              "description": "URI of the company and project the event came from.",
+              "type": "string"
+            },
+            "specversion": {
+              "const": "1.0",
+              "type": "string"
+            },
+            "subject": {
+              "description": "`urn:tl:<ulid>` of the subject record, the ordering key.",
+              "type": "string"
+            },
+            "time": {
+              "description": "When the ledger committed the event (UTC).",
+              "format": "date-time",
+              "type": "string"
+            },
+            "tlactor": {
+              "type": "string"
+            },
+            "tlcorrelationid": {
+              "type": "string"
+            },
+            "tlseq": {
+              "description": "Ledger `seq`.",
+              "type": "integer"
+            },
+            "tlstreamversion": {
+              "description": "Version within the event's stream.",
+              "type": "integer"
+            },
+            "type": {
+              "const": "tl.core.Traveler.Reconfigured.v1",
+              "description": "`tl.<module>.<Class>.<Verb>.v<schema version>`, for example `tl.core.Record.Created.v1`.",
+              "pattern": "^tl\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.v[0-9]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "source",
+            "type",
+            "time",
+            "subject",
+            "dataschema",
+            "datacontenttype",
+            "tlseq",
+            "tlstreamversion",
+            "tlcorrelationid",
+            "tlactor",
+            "data"
+          ],
+          "title": "CloudEvent",
+          "type": "object"
+        },
+        "summary": "A traveler was moved to another version of its route and to the values its subject has now.",
+        "title": "A traveler was moved to another version of its route and to the values its subject has now."
+      },
       "Traveler.Voided": {
         "contentType": "application/json",
         "description": "A traveler was voided. Stream type `route.Traveler`.",
@@ -117831,6 +118198,18 @@
         }
       ],
       "summary": "A traveler was created."
+    },
+    "receiveTravelerReconfigured": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/Traveler.Reconfigured"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/Traveler.Reconfigured/messages/Traveler.Reconfigured"
+        }
+      ],
+      "summary": "A traveler was moved to another version of its route and to the values its subject has now."
     },
     "receiveTravelerVoided": {
       "action": "receive",

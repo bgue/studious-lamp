@@ -3335,6 +3335,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Traveler.Reconfigured.v1",
+      "event_type": "Traveler.Reconfigured",
+      "payload_class": "TravelerReconfiguredPayload",
+      "sample": "samples/Traveler.Reconfigured.v1.json",
+      "schema": "schemas/Traveler.Reconfigured.v1.json",
+      "title": "A traveler was moved to another version of its route and to the values its subject has now.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Traveler.Voided.v1",
       "event_type": "Traveler.Voided",
       "payload_class": "TravelerVoidedPayload",

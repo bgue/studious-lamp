@@ -384,3 +384,95 @@ classes:
         required: true
     examples:
       - value: '{"feed_policy": "none", "reason": "Wrong item", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "voided_by": "user:sue"}'
+  TravelerReconfiguredPayload:
+    is_a: EventPayload
+    description: >-
+      A traveler was moved to another version of its route and to the values its subject has now. No step with work
+      or an assignment is removed or redefined. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Traveler.Reconfigured
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      subject_id:
+        description: "The record carried."
+        required: true
+      subject_type:
+        description: "Its record type."
+        required: true
+      from_package:
+        description: "The package before, name@version."
+        required: true
+      from_version:
+        range: integer
+        description: "The route version before."
+        required: true
+      route_package:
+        description: "The package now, name@version."
+        required: true
+      route_version:
+        range: integer
+        description: "The route version now."
+        required: true
+      route_hash:
+        description: "The hash of the route as composed, 64 hex digits."
+        required: true
+      steps:
+        range: Any
+        description: "List of {key, included, reason, quantity_planned?, from?: [package, route_version]}."
+        required: true
+        annotations:
+          tl:json: true
+      gate_inspections:
+        range: Any
+        description: "Object of step key to inspection record id."
+        required: true
+        annotations:
+          tl:json: true
+      added:
+        range: Any
+        description: "List of the step keys added."
+        required: true
+        annotations:
+          tl:json: true
+      dropped:
+        range: Any
+        description: "List of the step keys removed."
+        required: true
+        annotations:
+          tl:json: true
+      changed:
+        range: Any
+        description: "List of the step keys that took their new definition."
+        required: true
+        annotations:
+          tl:json: true
+      kept:
+        range: Any
+        description: "List of {key, reason}: steps left as they were."
+        required: true
+        annotations:
+          tl:json: true
+      earned_before:
+        description: "The earned fraction before, as `n/d`, or null."
+      earned_after:
+        description: "The earned fraction after, as `n/d`, or null."
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      reconfigured_by:
+        description: "The account id of who did it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"added": [], "changed": ["fit"], "dropped": [], "earned_after": "0", "earned_before": "0", "feed_policy": "none", "from_package": "co.acme.routes@1.0.0", "from_version": 1, "gate_inspections": {}, "kept": [], "reason": "New revision", "reconfigured_by": "user:sue", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "route_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "route_package": "co.acme.routes@1.1.0", "route_version": 2, "steps": [{"key": "fit", "included": true, "reason": null}], "subject_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3", "subject_type": "awp.ScopeItem"}'
