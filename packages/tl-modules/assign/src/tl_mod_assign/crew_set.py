@@ -137,18 +137,32 @@ def foreman_on(conn: Connection, crew_id: str, day: str) -> frozenset[str]:
     return spans_of(conn, crew_id).foreman_on(day)
 
 
-def _work_days(
-    conn: Connection, assignment_id: str, scope: str, offered: dict[str, Any]
-) -> list[str]:
-    """The site days on which work recorded under the assignment was done. A late record names a
-    day that may lie before the offer."""
-    held = {line["traveler_id"] for line in offered["lines"] if line["kind"] == LINE_STEP}
-    return [
-        sitetime.site_day_then(conn, scope, datetime.fromisoformat(fact.done_at)).isoformat()
-        for traveler_id in sorted(held)
-        for fact in facts_of(conn, traveler_id)
-        if fact.assignment_id == assignment_id and fact.done_at
-    ]
+def _work(
+    conn: Connection, assignment_id: str, scope: str, offered: dict[str, Any], crew: CrewSpans
+) -> tuple[list[str], frozenset[str]]:
+    """The site days on which work recorded under the assignment was done (a late record names a
+    day that may lie before the offer), and who was in the crew on each day one of them did a
+    step of the assignment and recorded it under none: nobody can name an offer still open."""
+    steps = {
+        (str(line["traveler_id"]), str(line["step_key"]))
+        for line in offered["lines"]
+        if line["kind"] == LINE_STEP
+    }
+    days: list[str] = []
+    beside: frozenset[str] = frozenset()
+    for traveler_id in sorted({traveler for traveler, _ in steps}):
+        for fact in facts_of(conn, traveler_id):
+            if not fact.done_at:
+                continue
+            done = datetime.fromisoformat(fact.done_at)
+            day = sitetime.site_day_then(conn, scope, done).isoformat()
+            if fact.assignment_id == assignment_id:
+                days.append(day)
+            elif fact.assignment_id is None and (traveler_id, fact.step_key) in steps:
+                there = crew.anyone_within(day, day)
+                if fact.recorded_by in there:
+                    beside |= there
+    return days, beside
 
 
 def refused_set(
@@ -163,7 +177,9 @@ def refused_set(
     accepted counter adds its window to the offered one (who left before the new days may have
     worked on the old ones), the day it was answered is the day it was accepted, and who
     countered counts as who accepted. A day it was declined ends the window like a day it was
-    cancelled; an offer declined before anyone accepted it follows ``WITHDRAWN_OFFER_BARS``. The
+    cancelled; an offer declined before anyone accepted it follows ``WITHDRAWN_OFFER_BARS``.
+    Whoever was in the crew on a day one of them did a step of the assignment and recorded it
+    under no assignment is always in the set, for a withdrawn offer whatever the switch says. The
     day of an act is the one its event names, so no later change or lock of the project's time
     zone moves anybody out; an event that names none is read in the zone that was in force then.
     ``crews`` keeps the crews already folded."""
@@ -200,23 +216,25 @@ def refused_set(
             days[kind] = sitetime.site_day_then(conn, where, moment).isoformat()
     ended = ASSIGNMENT_CANCELLED in acted or ASSIGNMENT_DECLINED in acted
     withdrawn = ended and ASSIGNMENT_ACCEPTED not in acted
-    if withdrawn and not WITHDRAWN_OFFER_BARS:
-        return frozenset()
+    unbarred = withdrawn and not WITHDRAWN_OFFER_BARS
     assignee = str(offered["assignee_id"])
     if offered["assignee_kind"] == PERSON:
-        return frozenset({assignee})
+        return frozenset() if unbarred else frozenset({assignee})
     known = {} if crews is None else crews
     if assignee not in known:
         known[assignee] = spans_of(conn, assignee)
+    cited, beside = _work(conn, assignment_id, scope, offered, known[assignee])
+    if unbarred:
+        return beside
     took_part = (ASSIGNMENT_ACCEPTED, ASSIGNMENT_ON_THE_WAY, ASSIGNMENT_ON_SITE, ASSIGNMENT_DONE)
     there = [days[k] for k in took_part if k in days]
-    worked = [*_work_days(conn, assignment_id, scope, offered), *there]
+    worked = [*cited, *there]
     first = min([str(offered["window_start"]), *worked])
     closing = (ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED, ASSIGNMENT_DECLINED, ASSIGNMENT_MISSED)
     ends = [days[k] for k in closing if k in days]
     last = max([str(offered["window_end"]), *worked, *(ends or [today(conn, scope)])])
     took = {acted[k] for k in took_part if k in acted}
-    return known[assignee].anyone_within(first, last) | took
+    return known[assignee].anyone_within(first, last) | took | beside
 
 
 def _reassigned_from(conn: Connection, assignment_id: str) -> str | None:

@@ -145,6 +145,13 @@ def test_a_controller_of_the_crew_is_shown_no_answer_and_no_missed(
     assert _acts(world, accepted, "con") == ("missed", *CANCEL)
 
 
+def test_an_offerer_who_may_no_longer_offer_is_shown_no_act(world: RtWorld, at: Clock) -> None:
+    offered = _assigned(world, "person")
+    assert _acts(world, offered, "uma") == CANCEL
+    world.grant("uma", "assign", "viewer")  # the commands ask the word of who may offer
+    assert _acts(world, offered, "uma") == ()
+
+
 def _plain(world: RtWorld, assignee: str, kind: str = "person") -> str:
     made = world.call(
         "uma",

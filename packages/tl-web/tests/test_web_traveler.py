@@ -145,8 +145,6 @@ def test_the_form_carries_csrf_and_the_assignment_and_quantity_only_with_a_unit(
     assert 'name="csrf"' in body
     # An offer is not an accepted line: the record command refuses it, so no checkbox (D38).
     assert 'name="assignment"' not in body
-    # The my-work read keeps the lines whose window holds the server date, so the accepted line
-    # is offered for today (the walk world's own window is in December 2026, not today).
     today = date.today()
     fresh = world.open_traveler_on_new_item()
     offered = str(
@@ -168,6 +166,24 @@ def test_the_form_carries_csrf_and_the_assignment_and_quantity_only_with_a_unit(
     for command in ("MarkOnTheWay", "MarkOnSite"):  # P2-RT2A S5: still the line being worked
         world.call("rob", command, assignment_id=offered)
         assert f"Record under {assignment}" in web.get("user", detail(world.key(fresh))).text
+    # The window does not matter: work is also recorded before its first day and after its last.
+    for first, last in ((-4, -2), (2, 4)):
+        other = world.open_traveler_on_new_item()
+        early_or_late = str(
+            world.call(
+                "uma",
+                "OfferAssignment",
+                assignee_id="user:rob",
+                window_start=(today + timedelta(days=first)).isoformat(),
+                window_end=(today + timedelta(days=last)).isoformat(),
+                lines=[{"kind": "step", "traveler_id": other, "step_key": "formwork"}],
+            ).stream_id
+        )
+        page = detail(world.key(other))
+        assert "Record under" not in web.get("user", page).text
+        world.call("rob", "AcceptAssignment", assignment_id=early_or_late)
+        assert f"Record under {world.key(early_or_late)}" in web.get("user", page).text
+        assert "Record under" not in web.get("admin", page).text  # not theirs
     item = world.scope_item()
     world.set_class(item, "internal")
     pour = world.traveler("uma", item)
