@@ -559,6 +559,13 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "in words) and a More link with the key of the last one examined; no count; the hidden "
         "traveler and the agent are walked in test_web_reconfiguration_due.py"
     ),
+    # --- P2-RT2A W6b row (set the location): the place is record text and is never echoed
+    ("POST", "/web/p/{project}/travelers/{key}/location"): (
+        "the set-location POST answers the command's refusal, the fixed text for a place that is "
+        "not one line of at most 40 characters, or the status line 'Location set'; the place is "
+        "never echoed; the hidden traveler, the agent and the readers are walked in "
+        "test_web_location.py"
+    ),
     # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
     **{
         (method, path): (

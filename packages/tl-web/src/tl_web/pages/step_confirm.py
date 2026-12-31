@@ -54,6 +54,9 @@ RECONFIGURE_REFUSED = (
     "look at the preview again and give a reason of one line, at most 300 characters"
 )
 BAD_VERSION = "the version is a whole number of one or more"
+#: Where the carried thing is (P2-RT2A W6b): a place of one line, the form's field ``location``.
+LOCATION = "/p/{project}/travelers/{key}/location"
+PLACE_INVALID = "give a place of one line, at most 40 characters"
 #: The due list (P2-RT2A W6c): a page of travelers, its key, and the words of each ``why``.
 DUE = "/p/{project}/reconfiguration-due"
 DUE_LIMIT = 50
@@ -235,6 +238,22 @@ def _due_page(request: Request, project: str, after: str) -> Response:
     if page.next is not None:
         more = f"/web/p/{project}/reconfiguration-due?{urlencode({'after': page.next})}"
     return render(request, "reconfiguration_due.html", rows=rows, more=more)
+
+
+@router.post(LOCATION, dependencies=[Depends(csrf.verify)])
+async def set_location(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    form = await _form(request)
+    fields = {"location_ref": form.get("location")}
+    return await run_in_threadpool(
+        _send,
+        request,
+        project,
+        key,
+        "SetTravelerLocation",
+        fields,
+        "Location set",
+        PLACE_INVALID,
+    )
 
 
 @router.get(DUE)
