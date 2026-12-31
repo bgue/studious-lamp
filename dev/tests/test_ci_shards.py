@@ -386,7 +386,7 @@ def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
     names = [s.get("name", "") for s in steps]
     gate_at = next(i for i, s in enumerate(steps) if "gate.sh" in s.get("run", ""))
     assert all(steps.index(s) < gate_at for s in web), names
-    assert any("tl-web" in s["parts"].split() for s in _shards())
+    assert any("tl-web-1" in s["parts"].split() for s in _shards())
 
 
 def test_dev_tests_is_a_part_in_a_shard_and_the_baseline_names_it() -> None:
