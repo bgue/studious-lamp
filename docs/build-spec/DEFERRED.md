@@ -484,6 +484,7 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 Plan: `docs/tickets/P2-RT2A/README.md`; report `docs/reports/P2-RT2A/T6.md`.
 | Item | Why deferred | Phase |
 |---|---|---|
+| The impact report (`tl_mod_schemareg` impact) counts no travelers for a changed or added route, so the digest an admin passes at adoption does not mention them; `classify.py` grades the change since T8a | Found in the T8a review | P2-RT2A S8a, or before first site use |
 | The access words page (`docs/reference/access-words.md`) lacks the other `route.*` and `assign.*` words (`route.view`, `route.traveler.create`, `route.step.record`, `route.step.hold`, `route.step.confirm`, `route.step.waive`, `route.traveler.void`, `assign.view`, `assign.offer`, `assign.accept`, `assign.confirm`); only `assign.crew.manage` is added | The page copies `schema/settings/access-words.yaml`, which is schema and needs a named approver | With a schema ticket that names a human approver |
 | One replaced assignment can be named by two new offers: `OfferAssignment` checks only that the replaced one is Declined, Missed or Cancelled, and nothing marks it as replaced (`handlers/offer.py`) | No test covers it; both new offers would bar the same earlier crew | Next assign piece |
 | A counter rejected and re-made with the same days and another shift is answered as seen: `AnswerCounter` compares the answered days with the counter's days, not the shift (`handlers/life.py`) | Found by reading; the answer names the proposal by its days only | Next assign piece |

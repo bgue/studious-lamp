@@ -1,9 +1,10 @@
 # P2-RT2A T8a: route package 1.1.0, `concrete-pour` version 2
 
 ## Deviations
+- `packages/tl-schema/src/tl_schema/classify.py` is outside the ticket's allowed paths: the orchestrator changed it here (reason below).
 - The package `description` says "second edition" (1.0.0 says "first edition"), as later quality-routes editions reword
-  theirs. It is the one change the classifier reports, flagged for review. Everything else outside `routes` is as in 1.0.0.
-- No other change outside the spec. No approval recorded; the spec names the owner (G5) as approver of this `schema` piece.
+  theirs. The classifier flags it for review. Everything else outside `routes` is as in 1.0.0.
+- Nothing else outside the spec. No approval recorded; the spec names the owner (G5) as approver of this `schema` piece.
 
 ## Built
 - `schema/fixtures/packages/co.acme.routes@1.1.0.yaml`: `concrete-pour` version 1 (text of 1.0.0) and version 2
@@ -16,7 +17,9 @@
   (review flag).
 - The builder found that the classifier did not compare `routes`: a package that changed or dropped a published route version was
   graded additive and could be auto-adopted. Closed by the orchestrator in this branch (`classify._routes`): a new version is
-  additive, a changed one constraining, a dropped one a deprecation.
+  additive for scope items (its version is named) and constraining for every other record (issues, turnover, register items follow
+  the highest version unasked; review F2), a changed one constraining, a dropped one a deprecation. `impact.py` still counts no travelers
+  for a route change (S8a).
 - `route_hash` of version 1: `c1a469a67457...` in both editions; version 2: `1ca1259d6469...`.
 
 ## Readers of `schema/fixtures/packages` and of `co.acme.routes`

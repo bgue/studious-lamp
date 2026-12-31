@@ -77,6 +77,19 @@ def test_the_classifier_calls_the_second_edition_additive() -> None:
     }
 
 
+@pytest.mark.parametrize(("record_type", "adoptable"), [("awp.ScopeItem", True), ("x.Y", False)])
+def test_a_new_version_that_work_follows_unasked_is_not_adopted_by_itself(
+    record_type: str, adoptable: bool
+) -> None:
+    old, new = _editions()
+    about = new.routes[1].applies_to.model_copy(update={"record_type": record_type})
+    routes = [new.routes[0], new.routes[1].model_copy(update={"applies_to": about})]
+    report = classify_packages(old, new.model_copy(update={"routes": routes}))
+    assert report.auto_adoptable is adoptable
+    first = old.model_copy(update={"routes": []})  # a route nobody had yet is always additive
+    assert classify_packages(first, new.model_copy(update={"routes": routes})).auto_adoptable
+
+
 @pytest.mark.parametrize(
     ("what", "code", "cls"),
     [
