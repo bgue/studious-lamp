@@ -299,6 +299,29 @@ def test_the_event_log_names_nothing_of_the_restricted_line(
     assert (world.secret_assignment in by_stream) is may and world.open_assignment in by_stream
 
 
+def test_an_offer_does_not_tell_which_hidden_assignment_it_replaces(
+    world: WalkWorld, web: Web
+) -> None:
+    """``Assignment.Offered`` names the source (P2-RT2A S5): an open offer, a restricted source."""
+    source = world.secret_assignment
+    world.call("dora", "CancelAssignment", assignment_id=source, reason="moved")
+    fields = {"window_start": "2026-12-01", "window_end": "2026-12-03", "assignee_id": "user:rob"}
+    lines = [{"kind": "work", "text": "Sweep"}]
+    made = world.call("dora", "OfferAssignment", reassigned_from=source, lines=lines, **fields)
+    new = str(made.stream_id)
+    for reader in sorted(HTTP_READERS):
+        pages = [
+            web.get(reader, f"/records/{new}"),
+            web.get(reader, f"/records/{new}/history"),
+            web.get(reader, f"/records/{new}/activity"),
+        ]
+        assert pages[0].status == pages[1].status == 200
+        told = json.dumps(scan_events(web, reader, scope="project:P123"))
+        shown = any(source in page.body for page in pages[1:]) or source in told
+        assert shown is (reader in MAY_READ_SECRET), reader
+        assert reader in MAY_READ_SECRET or source not in pages[0].body, reader
+
+
 @pytest.mark.parametrize("reader", OTHERS)
 @pytest.mark.parametrize("kind", ["traveler", "assignment", "item"])
 def test_the_event_log_of_a_hidden_stream_is_the_log_of_a_missing_one(

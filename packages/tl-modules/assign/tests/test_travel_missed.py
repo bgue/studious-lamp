@@ -27,10 +27,12 @@ from test_crew_assignee import (  # pyright: ignore[reportMissingImports]
 )
 from tl_adapters.db import create_schema, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
+from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.constraints.commands import ClearConstraint, RaiseConstraint
 from tl_core.constraints.handlers import handle_clear_constraint, handle_raise_constraint
 from tl_core.services.errors import GuardFailedError, RecordNotFoundError
+from tl_core.settings.service import set_setting
 from tl_mod_assign import crew_set, views
 from tl_mod_assign import errors as ae
 from tl_mod_assign.cli import assignment_lines
@@ -439,6 +441,41 @@ def test_a_hidden_source_answers_as_a_made_up_one_and_its_key_is_not_told(
     told = _detail(walk, new, READERS["controller"])
     assert told.reassigned_from_key == key
     assert f"reassigned from  {key}" in assignment_lines(told)
+
+
+# --- who was on the way or on site ---------------------------------------------------------------
+
+
+def _zone(world: RtWorld, zone: str) -> None:
+    with open_uow(world.db) as uow:
+        set_setting(
+            uow, key=sitetime.KEY_TIME_ZONE, layer=SCOPE, value=zone, reason="test",
+            actor="user:ada", source="test",
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize("command", [WAY, SITE])
+def test_who_was_on_the_way_or_on_site_never_signs_after_a_zone_change(
+    world: RtWorld, clock: Clock, command: str
+) -> None:
+    """Accepted on the 11th in Auckland; the zone is corrected and it is the 10th again, the last
+    day of ``con2``, who reports. The window and the day of the accept hold ``con2`` no more."""
+    _zone(world, "Pacific/Auckland")
+    clock("2027-03-08")
+    crew = _crew(world, "rob", "ria", "con2")
+    clock("2027-03-10")
+    traveler = world.traveler()
+    offered = _offer(world, crew, traveler, "formwork", start="2027-03-12", end="2027-03-14")
+    _on(world, "rob", "AcceptAssignment", offered)
+    _zone(world, "America/Vancouver")
+    _member(world, "EndCrewMember", crew, "con2")
+    with open_uow(world.db, readonly=True) as uow:
+        assert "user:con2" not in crew_set.refused_set(uow.conn(), offered)
+    _on(world, "con2", command, offered)
+    clock("2027-03-12")
+    _record(world, "ria", traveler, offered)
+    _on(world, "ria", "MarkAssignmentDone", offered)
+    _barred(world, "con2", offered, traveler)
 
 
 # --- rebuild --------------------------------------------------------------------------------------

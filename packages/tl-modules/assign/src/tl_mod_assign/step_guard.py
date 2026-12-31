@@ -69,8 +69,9 @@ def _refusal(
         return None
     step = {"traveler": item.traveler_id, "step": item.step_key}
     # in any state, a cancelled one included: the work may have been done before it ended
+    seen: set[str] = set()  # each assignment of the chains is asked once
     for held in conn.execute(_OF_STEP_SQL, step).scalars().all():
-        if actor in crew_set.refused_chain(conn, str(held), crews=crews):
+        if actor in crew_set.refused_chain(conn, str(held), crews=crews, seen=seen):
             return StepRefusal("forbidden", MSG_ASSIGNEE)
     if phase == CONFIRM:
         other = {**step, "own": item.assignment_id or ""}

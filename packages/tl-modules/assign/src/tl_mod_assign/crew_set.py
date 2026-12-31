@@ -26,6 +26,8 @@ from tl_mod_assign.names import (
     ASSIGNMENT_DONE,
     ASSIGNMENT_MISSED,
     ASSIGNMENT_OFFERED,
+    ASSIGNMENT_ON_SITE,
+    ASSIGNMENT_ON_THE_WAY,
     CREW_DISBANDED_EVENT,
     CREW_FOREMAN_SET,
     CREW_MEMBER_ADDED,
@@ -50,6 +52,8 @@ _ACTOR_FIELDS: Final = {
     ASSIGNMENT_CANCELLED: "cancelled_by",
     ASSIGNMENT_DECLINED: "declined_by",
     ASSIGNMENT_MISSED: "missed_by",
+    ASSIGNMENT_ON_THE_WAY: "marked_by",
+    ASSIGNMENT_ON_SITE: "marked_by",
 }
 
 
@@ -152,16 +156,17 @@ def refused_set(
 ) -> frozenset[str]:
     """Whom the assignment bars from confirming, refusing and waiving its work, and whose facts
     prove it done. A person assignee: that person. A crew: everyone who was a member or the
-    foreman on any site day from the earliest of the window's start, the day it was accepted and
-    the days its recorded work was done, to the later of the window's end and the day it was
-    reported done, missed or cancelled (today while none), and whoever accepted it or reported it
-    done. An accepted counter adds its window to the offered one (who left before the new days
-    may have worked on the old ones), the day it was answered is the day it was accepted, and
-    who countered counts as who accepted. A day it was declined ends the window like a day it
-    was cancelled; an offer declined before anyone accepted it follows ``WITHDRAWN_OFFER_BARS``.
-    The day of an act is the one its event names, so no later change or lock of the project's
-    time zone moves anybody out; an event that names none is read in the zone that was in force
-    then. ``crews`` keeps the crews already folded."""
+    foreman on any site day from the earliest of the window's start, the day it was accepted,
+    the days its assignee was on the way or on site and the days its recorded work was done, to
+    the later of the window's end and the day it was reported done, missed or cancelled (today
+    while none), and whoever accepted it, reported it done or was on the way or on site. An
+    accepted counter adds its window to the offered one (who left before the new days may have
+    worked on the old ones), the day it was answered is the day it was accepted, and who
+    countered counts as who accepted. A day it was declined ends the window like a day it was
+    cancelled; an offer declined before anyone accepted it follows ``WITHDRAWN_OFFER_BARS``. The
+    day of an act is the one its event names, so no later change or lock of the project's time
+    zone moves anybody out; an event that names none is read in the zone that was in force then.
+    ``crews`` keeps the crews already folded."""
     offered: dict[str, Any] = {}
     scope = ""
     acted: dict[str, str] = {}  # event type -> who
@@ -203,13 +208,14 @@ def refused_set(
     known = {} if crews is None else crews
     if assignee not in known:
         known[assignee] = spans_of(conn, assignee)
-    accepted = days.get(ASSIGNMENT_ACCEPTED)
-    starts = [str(offered["window_start"]), *_work_days(conn, assignment_id, scope, offered)]
-    first = min([*starts, accepted] if accepted else starts)
+    took_part = (ASSIGNMENT_ACCEPTED, ASSIGNMENT_ON_THE_WAY, ASSIGNMENT_ON_SITE, ASSIGNMENT_DONE)
+    there = [days[k] for k in took_part if k in days]
+    worked = [*_work_days(conn, assignment_id, scope, offered), *there]
+    first = min([str(offered["window_start"]), *worked])
     closing = (ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED, ASSIGNMENT_DECLINED, ASSIGNMENT_MISSED)
     ends = [days[k] for k in closing if k in days]
-    last = max(str(offered["window_end"]), max(ends) if ends else today(conn, scope))
-    took = {acted[k] for k in (ASSIGNMENT_ACCEPTED, ASSIGNMENT_DONE) if k in acted}
+    last = max([str(offered["window_end"]), *worked, *(ends or [today(conn, scope)])])
+    took = {acted[k] for k in took_part if k in acted}
     return known[assignee].anyone_within(first, last) | took
 
 
@@ -223,13 +229,18 @@ def _reassigned_from(conn: Connection, assignment_id: str) -> str | None:
 
 
 def refused_chain(
-    conn: Connection, assignment_id: str, *, crews: dict[str, CrewSpans] | None = None
+    conn: Connection,
+    assignment_id: str,
+    *,
+    crews: dict[str, CrewSpans] | None = None,
+    seen: set[str] | None = None,
 ) -> frozenset[str]:
     """``refused_set`` of the assignment and of each one it replaced, so the old assignee is barred
-    from its work as the new one is."""
+    from its work as the new one is. ``seen`` holds the links a caller asked before: they are left
+    out."""
     known = {} if crews is None else crews
     barred: frozenset[str] = frozenset()
-    seen: set[str] = set()
+    seen = set() if seen is None else seen
     link: str | None = assignment_id
     while link is not None and link not in seen:  # an offer names an earlier one; no loop anyway
         seen.add(link)
