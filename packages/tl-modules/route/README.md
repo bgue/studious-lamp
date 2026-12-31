@@ -12,6 +12,8 @@ moves the IWP's earned percent. Online only, a person assignee only.
 | `HoldStep` | `route.step.hold` | hold a step |
 | `ConfirmStep`, `RefuseStep`, `LiftHold` | `route.step.confirm` | sign off, refuse, lift a hold; never the doer or the assignee |
 `assign.confirm` also confirms a step, and only when the actor holds both words (see `tl_mod_assign`).
+Step guards (P2-RT2A S1, `tl_mod_assign.step_guard`): a step on an open assignment line is confirmed only through the assignment, and a person barred from its work is refused.
+Crews (P2-RT2A): an assignment may name a crew; the foreman accepts, a member records and reports done, and the crew of a work day is barred from signing it.
 
 ## Files
 - Schema: `schema/modules/route/` (`module.yaml`, `traveler.yaml`, `events.yaml`); workflow

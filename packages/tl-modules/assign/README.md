@@ -52,8 +52,13 @@ marker scan (`hidden_things`): no word of the restricted line in anything a read
 
 ## Surfaces
 - API: the read routes are shared with `route` (`tl_api/routes/assign.py`); closed to agents (`assign.view`).
-- Web (`tl_web/pages/`): `assignments` (my work today, the assignment page), `assignment_acts` (offer, accept, done), `assignment_confirm`.
+- Web (`tl_web/pages/`): `assignments` (my work today, the assignment page and its history lines), `assignment_acts` (the offer page
+  for a traveler, accept, decline, counter, answer, on the way, on site, missed, done; the offer takes a crew and `?from=` offers again),
+  `assignment_confirm`. The web acts are P2-RT2A T2, T3a, T3b and S10.
 - CLI: `tl assign ls`, `show-assignment` and `today`. No scan card for an assignment yet (three hops; DEFERRED). Demo: `dev/demos/P2-RT1.sh`.
+- Demo `dev/demos/P2-RT2A.sh`, six clauses: 1 a crew is formed and its refusals hold; 2 an offer to the crew, the foreman accepts,
+  members record; 3 the crew's work is signed by an outsider only; 4 decline and counter; 5 on the way to confirm; 6 missed and
+  offered again.
 - Crews (`assign.Crew`, `P123-CRW-0001`; ADR-0070 decision 1): declared in `schema/modules/assign/kit.yaml`, rules in
   `hooks.py`, texts in `crew_errors.py`. `tl assign list`, `show`, `form`, `add-member`, `end-member`, `set-foreman`,
   `disband`; the crew list, page and forms on the web and terminal and the API routes come from the kit. Members and
@@ -71,4 +76,5 @@ just gate packages/tl-modules/assign/tests
 ```
 
 ## Status
-Introduced in P2-RT1 (ADR-0040). Last interface change: P2-RT1 T5c1 (none; reads and walk harness from S4).
+Introduced in P2-RT1 (ADR-0040). Last interface change: P2-RT2A T2 (`views.open_step_keys`, a read for the web). P2-RT2A S10 changed no command, handler, schema,
+route or `openapi.json`.

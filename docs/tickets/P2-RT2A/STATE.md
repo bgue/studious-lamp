@@ -15,7 +15,7 @@ S10 p mrg f ecdec7603 acts by reader, offer again
 T3a t mrg f f77525099 web decline, counter, answer
 T3b t mrg f 847cc5a79 web on the way, on site, missed
 T5 t mrg f 08b817717 demo clauses 4-6
-T6 t disp l - runbook, module pages, DEFERRED
+T6 t mrg l 5f530ae4 runbook, module pages, DEFERRED
 T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
 S6b p disp f - preview, due list, location

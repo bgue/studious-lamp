@@ -44,3 +44,4 @@ Operational procedures, one file per alert or recovery path (§24.6). Template: 
 - `terminal-release.md` — install the terminal release, try it on the demo project, run a real server, connect a user, and cut a release (P2-REL-T06).
 - `new-module.md` — scaffold a module, add a record type and a command row, the three surfaces, what agents cannot reach yet (P2-X4).
 - `forms.md` — publish a template, fill and review submissions from the CLI, the terminal and the web, bound forms, agents, signed-in intake, and the known limits (V3-F5).
+- `route-and-assign.md` — form and change a crew, offer work, accept, decline, counter, on the way, on site, done, missed, confirm, and what each refusal means (P2-RT2A).
