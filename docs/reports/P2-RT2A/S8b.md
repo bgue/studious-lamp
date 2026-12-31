@@ -1,5 +1,4 @@
 # P2-RT2A S8b: `CreateTraveler` takes the route package by name
-
 Status: built, parked for the owner gate (G6). No approval recorded. Not pushed, not merged.
 ## Deviations
 - **`just demo P2-QUAL` is red at clause 8 as committed.** `dev/demos/p2_qual_demo.py` expects the agent's issue and step tools
