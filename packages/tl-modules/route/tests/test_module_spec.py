@@ -1,4 +1,4 @@
-"""The route module spec (P2-RT1 S2): one record type, one projector, nine commands (ADR-0051)."""
+"""The route module spec (P2-RT1 S2): one record type, one projector, ten commands."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def test_spec_loads_with_one_record_type_and_one_projector() -> None:
     assert [type(p) for p in projectors()] == [TravelerProjector]
 
 
-def test_nine_commands_no_proposal_no_draft() -> None:
+def test_ten_commands_no_proposal_no_draft() -> None:
     built = spec()
     assert [c.model.__name__ for c in ROUTE_COMMANDS] == [
         "CreateTraveler",
@@ -30,6 +30,7 @@ def test_nine_commands_no_proposal_no_draft() -> None:
         "WaiveStep",
         "AddStep",
         "VoidTraveler",
+        "ReconfigureTraveler",
     ]
     assert built.commands == "tl_mod_route.module:ROUTE_COMMANDS"
     assert tuple(built.proposable) == ()
@@ -43,7 +44,7 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
     assert TRAVELER in by_name["route"].record_types
 
 
-def test_projector_handles_exactly_the_nine_events() -> None:
+def test_projector_handles_exactly_the_ten_events() -> None:
     # its own events, the record that makes its class row and the class events it follows
     assert TravelerProjector.handles == TRAVELER_EVENTS | {"Record.Created", "Item.ClassSet"}
     assert TRAVELER_EVENTS == {
@@ -56,4 +57,5 @@ def test_projector_handles_exactly_the_nine_events() -> None:
         "Step.Waived",
         "Step.Added",
         "Traveler.Voided",
+        "Traveler.Reconfigured",
     }

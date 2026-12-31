@@ -59,6 +59,7 @@ NAMED = (
     "WaiveStep",
     "AddStep",
     "VoidTraveler",
+    "ReconfigureTraveler",
     "OfferAssignment",
     "AcceptAssignment",
     "DeclineAssignment",
@@ -427,6 +428,12 @@ def command_calls(
         "WaiveStep": {**step, "attempt": 1, "reason": "Not needed"},
         "AddStep": {**step, "cause_ref": item},
         "VoidTraveler": {"traveler_id": traveler, "reason": "Wrong item"},
+        "ReconfigureTraveler": {
+            "traveler_id": traveler,
+            "target_version": 1,
+            "delta_hash": "0" * 64,
+            "reason": "New revision",
+        },
         "OfferAssignment": {
             "assignee_id": "user:ria",
             "window_start": "2026-12-02",

@@ -41,7 +41,10 @@ _CANCEL = "CancelInspection"
 
 def _cancel(uow: UnitOfWork, cmd: ReconfigureTraveler, inspection: str) -> list[Event]:
     """Quality's ``CancelInspection`` as the actor. It is not proposable, so the nested seam does
-    not take it: its access is asked here as the dispatcher asks it."""
+    not take it: its word is asked here. The dispatcher's other questions cannot differ: its role
+    guard asks for a person who holds ``controller`` for quality on some project, which holding the
+    word here implies (agents are refused this command at its own door), and the source and ids are
+    the outer command's, already checked."""
     row = next((c for c in module_commands() if c.model.__name__ == _CANCEL), None)
     if row is None:
         raise ModuleHookError("the command that cancels an inspection is not installed")

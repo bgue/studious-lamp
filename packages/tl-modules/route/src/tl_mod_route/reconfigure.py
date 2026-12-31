@@ -5,9 +5,10 @@
 linked records with no viewer, so that the answer is the same for everyone and a hidden assignment
 still keeps its step.
 
-A step with work, an assignment line, a gate result or a linked record is never removed, and one
-with work or an open line is never redefined: it is kept, and its line says in ``from`` where its
-definition comes from (``route_source.pinned_route``).
+A step with work, a gate result or a linked record (it is touched) or with an assignment line is
+never removed. One that is touched or has an open line is never redefined, nor is one with any
+line whose new definition has an inspection. Such a step is kept, and its line says in ``from``
+where its definition comes from (``route_source.pinned_route``).
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
-from graphlib import CycleError, TopologicalSorter
 from typing import Any, Final
 
 from sqlalchemy import Connection, text
@@ -33,19 +33,34 @@ from tl_mod_route.errors import (
     RouteRuleError,
     RouteStateError,
 )
+from tl_mod_route.handlers.confirm import require_signed_before
 from tl_mod_route.handlers.create import require_applies, require_record_type
 from tl_mod_route.names import (
     ASSIGNMENT_LINE_TABLE,
     ASSIGNMENT_OPEN_STATES,
+    CONFIRMED,
+    DONE,
     IN_PROGRESS,
     INSPECTION_CANCELLED,
+    INSPECTION_VERIFIED,
     OPEN,
+    PASSING_RESULT,
+    READY,
 )
-from tl_mod_route.readiness import TravelerRow, current_of, linked_of, read_chains
+from tl_mod_route.readiness import (
+    InspectionFact,
+    StepRow,
+    TravelerRow,
+    current_of,
+    effective_states,
+    linked_of,
+    read_chains,
+)
 from tl_mod_route.route_source import (
     pinned_route,
     resolve_route,
     route_of,
+    specs_for,
     split_package,
     step_def,
 )
@@ -105,7 +120,8 @@ class _Holds:
     linked: set[str]
 
     def of(self, key: str, assigned: bool) -> str | None:
-        """Why ``key`` is kept; ``assigned`` says whether its assignment lines count."""
+        """Why ``key`` stays as it is: it is touched, or ``assigned`` says its assignment lines
+        count (the open ones, or for a removal any)."""
         if key in self.work:
             return WORK
         if assigned:
@@ -150,13 +166,36 @@ def _earned(conn: Connection, traveler: TravelerRow) -> str | None:
     return None if figure is None else str(figure.fraction)
 
 
-def _require_no_cycle(route: RouteDef, lines: list[dict[str, Any]]) -> None:
-    included = {line["key"] for line in lines if line["included"]}
-    graph = {s.key: [a for a in s.after if a in included] for s in route.steps if s.key in included}
-    try:
-        TopologicalSorter(graph).prepare()
-    except CycleError:
-        raise RouteRuleError(MSG_CANNOT_COMBINE) from None
+def _require_no_lock(route: RouteDef, lines: list[dict[str, Any]], *, ordered: bool) -> None:
+    """``MSG_CANNOT_COMBINE`` unless every included step can be done and confirmed. It walks the
+    route with the functions that order a traveler: ``effective_states`` says what is ready,
+    ``require_signed_before`` what may be confirmed; an inspection follows neither's order."""
+    included = {str(line["key"]) for line in lines if line["included"]}
+    specs = specs_for(route, included)
+    inspected = {s.key for s in specs if s.inspection}
+    states: dict[str, str] = {}
+    moved = True
+    while moved:
+        moved = False
+        rows = {key: StepRow(1, state) for key, state in states.items()}
+        passed = InspectionFact(INSPECTION_VERIFIED, PASSING_RESULT)
+        facts = {key: passed for key in states if key in inspected}
+        views = effective_states(specs, rows, facts, False)
+        for view in views:
+            if view.state == READY:
+                states[view.key] = CONFIRMED if view.key in inspected else DONE
+                moved = True
+            elif view.state == DONE:
+                step = step_def(route, view.key)
+                assert step is not None
+                try:
+                    require_signed_before(route, views, step, ordered=ordered)
+                except RouteStateError:
+                    continue
+                states[view.key] = CONFIRMED
+                moved = True
+    if any(states.get(key) != CONFIRMED for key in included):
+        raise RouteRuleError(MSG_CANNOT_COMBINE)
 
 
 def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
@@ -179,6 +218,7 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
     holds = _holds(conn, traveler)
     before = {str(s["key"]): s for s in traveler.steps}
     was = {key for key, line in before.items() if line.get("included")}
+    replaced: set[str] = set()  # changed steps whose inspection is not the planned one
     added: list[str] = []
     dropped: list[str] = []
     changed: list[str] = []
@@ -209,14 +249,16 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
                 line = keep(key, why)
             else:
                 dropped.append(key)
-        elif step_def(old, key) != step:
+        elif (defined := step_def(old, key)) != step:
             # a line that has ended still bars its people; an inspection would pass them by
             assigned = key in holds.open or (key in holds.lined and step.inspection is not None)
-            if key in holds.work or assigned:
-                line = keep(key, WORK if key in holds.work else ASSIGNMENT)
+            if why := holds.of(key, assigned):
+                line = keep(key, why)
             else:
                 changed.append(key)
-        elif key in holds.work or key in holds.open:
+                if defined is None or defined.inspection != step.inspection:
+                    replaced.add(key)
+        elif holds.of(key, key in holds.open):
             line.pop("quantity_planned", None)
             if "quantity_planned" in before[key]:
                 line["quantity_planned"] = before[key]["quantity_planned"]
@@ -236,10 +278,12 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
         earlier.append(key)
 
     route = pinned_route(package, traveler.route_id, target_version, lines)
-    _require_no_cycle(route, lines)
+    _require_no_lock(route, lines, ordered=entry.ordered)
     included = {line["key"] for line in lines if line["included"]}
     inspected = [s.key for s in route.steps if s.key in included and s.inspection is not None]
-    gates = {k: v for k, v in traveler.gate_inspections.items() if k in inspected}
+    gates = {
+        k: v for k, v in traveler.gate_inspections.items() if k in inspected and k not in replaced
+    }
     chains = read_chains(conn, traveler.gate_inspections.values())
     cancel = tuple(
         link.id
