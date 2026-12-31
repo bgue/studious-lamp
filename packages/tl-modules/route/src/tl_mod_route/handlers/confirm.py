@@ -321,6 +321,15 @@ def complete_after_gate(
         route = route_of(traveler)
     except RouteRuleError:
         return []
+    return complete_without_an_act(uow, cmd, traveler, route)
+
+
+def complete_without_an_act(
+    uow: UnitOfWork, cmd: Command, traveler: TravelerRow, route: RouteDef
+) -> list[Event]:
+    """Start and complete an Open or In progress traveler whose included steps are all confirmed
+    or waived, when no act on a step is what finishes it. ``MSG_LINKED`` or, for one with no act
+    yet under a blocking start constraint, ``MSG_BLOCKED`` refuses the caller's command."""
     views = views_for(uow, traveler, route)
     if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
         return []

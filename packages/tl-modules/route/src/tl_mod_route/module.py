@@ -2,7 +2,7 @@
 
 The entry point ``throughline.modules`` / ``route`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Traveler`` is ``draft_only``, with no offline
-drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: nine commands, none
+drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: ten commands, none
 proposable (ADR-0040 decision 17; ADR-0051 decision 8). ``Confirm``, ``Refuse`` and ``LiftHold`` are
 signing acts (``delegation: excluded:reserved``; no delegation policy may name them); the others
 carry the same mark: no agent path exists.
@@ -24,6 +24,7 @@ from tl_mod_route.commands import (
     CreateTraveler,
     HoldStep,
     LiftHold,
+    ReconfigureTraveler,
     RecordStep,
     RefuseStep,
     VoidTraveler,
@@ -33,6 +34,7 @@ from tl_mod_route.credit_source import register as register_credit_source
 from tl_mod_route.handlers.acts import handle_add_step, handle_void_traveler, handle_waive_step
 from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_step
 from tl_mod_route.handlers.create import handle_create_traveler
+from tl_mod_route.handlers.reconfigure import handle_reconfigure_traveler
 from tl_mod_route.handlers.step import handle_hold_step, handle_lift_hold, handle_record_step
 from tl_mod_route.names import (
     CLASS_TABLE,
@@ -43,6 +45,7 @@ from tl_mod_route.names import (
     STEP_RECORD,
     STEP_WAIVE,
     TRAVELER,
+    TRAVELER_RECONFIGURE,
     TRAVELER_VOID,
 )
 from tl_mod_route.projectors import TravelerProjector
@@ -74,6 +77,12 @@ ROUTE_COMMANDS: tuple[RouteCommand, ...] = (
     RouteCommand(AddStep, handle_add_step, STEP_CONFIRM, {"delegation": EXCLUDED_RESERVED}),
     RouteCommand(
         VoidTraveler, handle_void_traveler, TRAVELER_VOID, {"delegation": EXCLUDED_RESERVED}
+    ),
+    RouteCommand(
+        ReconfigureTraveler,
+        handle_reconfigure_traveler,
+        TRAVELER_RECONFIGURE,
+        {"delegation": EXCLUDED_RESERVED},
     ),
 )
 

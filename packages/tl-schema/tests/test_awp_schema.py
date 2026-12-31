@@ -298,6 +298,7 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
         "Step.Waived",
         "Step.Added",
         "Traveler.Voided",
+        "Traveler.Reconfigured",
         "Assignment.Offered",
         "Assignment.Accepted",
         "Assignment.Done",

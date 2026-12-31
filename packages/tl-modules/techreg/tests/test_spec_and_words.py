@@ -100,7 +100,8 @@ def test_one_record_type_one_projector_seven_events_offline_none() -> None:
     assert [type(p) for p in built.projectors()] == [RegisterProjector]
     assert [p.name for p in projectors()] == [p.name for p in built.projectors()]
     assert [p.name for p in projectors()] == ["techreg_item"]
-    assert built.projectors()[0].handles == ITEM_EVENTS | {"Traveler.Created"}
+    followed = {"Traveler.Created", "Traveler.Reconfigured"}
+    assert built.projectors()[0].handles == ITEM_EVENTS | followed
     assert ITEM_EVENTS == {
         "Item.Created",
         "Item.Revised",

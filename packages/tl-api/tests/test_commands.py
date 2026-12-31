@@ -82,6 +82,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         3,  # the channel module's relay commands (P2-FIELD S5)
         2,  # the forms module's distribution commands (P2-SITEFORMS S4)
         1,  # the requisitions module's FulfilRequisition (P2-REQ1 S3)
+        1,  # the route module's ReconfigureTraveler (P2-RT2A S6a)
     )
     assert len(COMMANDS) == sum(counts)
 
@@ -414,6 +415,8 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "WaiveStep",
             "AddStep",
             "VoidTraveler",
+            # P2-RT2A S6a
+            "ReconfigureTraveler",
             # P2-QUAL-Q3a: voiding an issue
             "VoidIssue",
             # P2-QUAL-U4a: the instrument register's controlling acts

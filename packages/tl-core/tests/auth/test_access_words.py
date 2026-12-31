@@ -181,6 +181,7 @@ ROUTE = {
     "route.step.confirm": "controller",
     "route.step.waive": "controller",
     "route.traveler.void": "controller",
+    "route.traveler.reconfigure": "controller",
 }
 ASSIGN = {
     "assign.view": "read",

@@ -171,6 +171,7 @@ LiftHold = "act: lifting a hold is the controller's decision (decision 17)"
 WaiveStep = "act: waiving a step is the controller's decision (ADR-0051 decision 8)"
 AddStep = "act: adding a step is the controller's decision (ADR-0051 decision 8)"
 VoidTraveler = "act: voiding a traveler is the controller's decision (ADR-0051 decision 8)"
+ReconfigureTraveler = "act: reconfiguring a traveler is the controller's decision (ADR-0070 decision 5)"
 ConfirmAssignment = "act: confirming an assignment signs off the work of another person (decision 17)"
 # P2-RT2A S2 crews (ADR-0070 decision 1)
 FormCrew = "act: who is in a crew is the controller's decision"
