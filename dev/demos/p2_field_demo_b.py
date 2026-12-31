@@ -191,9 +191,10 @@ def halt() -> str:
         w.inbound("fake-sms", NUMBERS["rgarcia"], "HALT crane zone B")
         n_sms = len(_sms(w, "rgarcia"))
         w.inbound("fake-sms", NUMBERS["rgarcia"], "STOP")
+        said = _sms(w, "rgarcia")[n_sms:]
         check(
-            OPTOUT_PHRASE in _sms(w, "rgarcia")[-1] and len(_sms(w, "rgarcia")) == n_sms + 1,
-            "STOP: one confirmation line, the binding is opted out",
+            len(said) == 2 and said[0] == HALT_CANCELLED_LINE and OPTOUT_PHRASE in said[1],
+            "STOP over a waiting stop-work: it is cancelled, then one opt-out confirmation",
         )
         plan_before = _plans(w, rg)
         sent_before = len(w.sms.outbox) + len(w.chat.outbox)
