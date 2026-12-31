@@ -412,7 +412,10 @@ def traveler_detail_for(
     """``traveler_detail`` as ``actor`` is answered. For an agent the traveler of an issue is
     missing too: issues are closed to agents (ADR-0051), and it carries the key and title of one."""
     found = traveler_detail(conn, scope, key, viewer=viewer)
-    if found is None or holder_for_actor(conn, actor).kind != "agent":
+    if found is None:
+        return None
+    # the kind is the account's: a dev token may name an agent after a person's account
+    if not actor.startswith("agent:") and holder_for_actor(conn, actor).kind != "agent":
         return found
     return None if is_issue_traveler(conn, found.row.id) else found
 

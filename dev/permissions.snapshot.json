@@ -1904,8 +1904,10 @@
   "CreateCwp": "user",
   "CreateFromFragment": "user",
   "CreateSystem": "user",
+  "CreateTraveler": "user",
   "EscalateTechnical": "controller",
   "InstallScopeItem": "user",
+  "OfferAssignment": "user",
   "PlanInspection": "user",
   "PublishDerivedDocuments": "controller",
   "PublishDerivedTags": "admin",
@@ -1915,8 +1917,10 @@
   "RaiseRequisition": "user",
   "RaiseTechnical": "user",
   "RecordManualProgress": "user",
+  "RecordStep": "user",
   "RequestPermit": "user",
   "ReserveStock": "user",
+  "SetTravelerLocation": "user",
   "StartExtraction": "user",
   "SubmitForm": "user"
  }

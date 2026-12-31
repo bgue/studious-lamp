@@ -522,7 +522,7 @@ CLASSES: dict[tuple[str, str], str] = {
         techreg: list reconfiguration show export
         thread: show preview
         transmittal: ls show
-        traveler: ls show
+        traveler: ls show preview due
         types: ls show validate
         types quarantine: ls
         webhook: ls
@@ -624,7 +624,7 @@ CLASSES: dict[tuple[str, str], str] = {
         tag: create reclassify rename split merge import
         techreg: import create set-class revise-register supersede void
         techreg: apply-register-import create-travelers
-        traveler: confirm refuse void
+        traveler: confirm refuse void reconfigure location
         thread: post edit retract dispatch
         transmittal: create issue answer close void
         types: sync lock deprecate watch
