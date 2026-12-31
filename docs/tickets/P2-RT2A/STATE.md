@@ -12,8 +12,8 @@ S9 p mrg f 996dd7015 7-day window with own photo
 S5 p mrg f fed23692e way, site, missed
 T2 p mrg f 722a861a8 web crew offer
 S10 p mrg f ecdec7603 acts by reader, offer again
-T3a t disp f - web decline, counter, answer
-T3b t todo f - web on way, on site, missed
+T3a t mrg f f77525099 web decline, counter, answer
+T3b t disp f - web on the way, on site, missed
 T5 t todo f - demo 4-6
 T6 t todo l - runbook, module pages, DEFERRED
 S6a p disp f - reconfigure; limit raised to 750

@@ -64,11 +64,30 @@ def _line(line: Any, project: str) -> dict[str, Any]:
 
 
 def _acts(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> list[dict[str, Any]]:
-    """What this page offers of the view's ``acts`` (accept, done, offer again), and the confirm
-    link once done."""
+    """What this page offers of the view's ``acts``: accept, decline and counter together; answer
+    a counter (with the proposed days, shift and reason); else mark done, offer again, and the
+    confirm link once done."""
     base = f"/web/p/{project}/assignments/{detail.row.key}"
+    shown: list[dict[str, Any]] = []
     if "accept" in acts:
-        return [{"form": True, "action": f"{base}/accept", "label": "Accept"}]
+        shown.append({"form": True, "action": f"{base}/accept", "label": "Accept"})
+    if "decline" in acts:
+        shown.append({"kind": "decline", "action": f"{base}/decline"})
+    if "counter" in acts:
+        shown.append({"kind": "counter", "action": f"{base}/counter"})
+    if "answer" in acts:
+        shown.append(
+            {
+                "kind": "answer",
+                "action": f"{base}/answer",
+                "start": detail.counter_start or "",
+                "end": detail.counter_end or "",
+                "shift": detail.counter_shift or detail.row.shift or "unchanged",
+                "reason": detail.counter_reason or "",
+            }
+        )
+    if shown:
+        return shown
     if "done" in acts:
         return [{"form": True, "action": f"{base}/done", "label": "Mark done"}]
     if "offer_again" in acts:
