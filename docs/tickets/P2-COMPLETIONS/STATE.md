@@ -6,8 +6,8 @@ S1-S7 p mrg - - slice 1 and wave fixes
 T1-T4 t mrg - - slice 1
 T5 t mrg f a1859437a report; ready
 T6 t mrg l bdd6f1057 own check sheets runbook; ready
-S10 p disp f - withdraw; Q44 default, owner answer pending
-S11 p todo f - redo and sheet hold; after S10
+S10 p gr f 2227d063f withdraw; in security review; Q44 pending
+S11 p disp f - redo and sheet hold; on the S10 branch
 S8 p mrg f 15a607a9a confirm hook; G6 and Q43 owner answer pending
 S9 p todo f - frozen record; after S8
 T7 t todo f - demo 9-13; after S9 S10 S11
