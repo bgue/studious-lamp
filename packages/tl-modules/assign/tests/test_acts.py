@@ -31,6 +31,7 @@ AFTER = "2026-03-15"
 WHO = ("rob", "ria", "uma", "con", "ian")
 HEARS = ("accept", "decline", "counter")
 REPORTS = ("on_the_way", "on_site", "done")
+CANCEL = ("cancel",)
 
 
 def _acts(world: RtWorld, assignment: str, who: str) -> tuple[str, ...]:
@@ -70,10 +71,11 @@ def _assigned(world: RtWorld, kind: str) -> str:
 def test_each_state_shows_each_reader_their_own_acts(world: RtWorld, at: Clock, kind: str) -> None:
     member = {} if kind == "person" else {"ria": REPORTS}
     assignment = _assigned(world, kind)
-    _is(world, assignment, rob=HEARS)  # a member who is not the foreman hears nothing
+    # a member who is not the foreman hears nothing
+    _is(world, assignment, rob=HEARS, uma=CANCEL, con=CANCEL)
 
     _counter(world, assignment)
-    _is(world, assignment, rob=("decline",), uma=("answer",), con=("answer",))
+    _is(world, assignment, rob=("decline",), uma=("answer", *CANCEL), con=("answer", *CANCEL))
     world.call("uma", "AnswerCounter", assignment_id=assignment, accept=False)
     _on(world, "rob", "AcceptAssignment", assignment)
 
@@ -82,10 +84,11 @@ def test_each_state_shows_each_reader_their_own_acts(world: RtWorld, at: Clock, 
         if command is not None:
             _on(world, "rob", command, assignment)
         theirs = {who: left for who in ("rob", *member)}
+        ends = () if command == "MarkOnSite" else CANCEL  # work on site is not cancelled
         at(END)  # the window's last day: not missed yet
-        _is(world, assignment, **theirs)
+        _is(world, assignment, **theirs, uma=ends, con=ends)
         at(AFTER)
-        _is(world, assignment, **theirs, uma=("missed",), con=("missed",))
+        _is(world, assignment, **theirs, uma=("missed", *ends), con=("missed", *ends))
         at("2026-03-10")
 
 
@@ -109,7 +112,7 @@ def test_offer_again_follows_a_declined_missed_or_cancelled_assignment(
         assert _acts(world, assignment, "vera") == ()
 
 
-def test_work_without_a_traveler_is_not_offered_again_and_done_work_has_no_act(
+def test_work_without_a_traveler_is_not_offered_again_and_done_work_is_only_cancelled(
     world: RtWorld, at: Clock
 ) -> None:
     def work() -> str:
@@ -122,7 +125,7 @@ def test_work_without_a_traveler_is_not_offered_again_and_done_work_has_no_act(
     _on(world, "rob", "AcceptAssignment", done)
     _on(world, "rob", "MarkAssignmentDone", done)
     at(AFTER)
-    _is(world, done)
+    _is(world, done, uma=CANCEL, con=CANCEL)
     world.call("con", "ConfirmAssignment", assignment_id=done, seen=[])
     _is(world, done)
 
@@ -136,10 +139,10 @@ def test_a_controller_of_the_crew_is_shown_no_answer_and_no_missed(
     accepted = _offer(world, crew, world.traveler())
     _on(world, "rob", "AcceptAssignment", accepted)
     at(AFTER)
-    assert _acts(world, countered, "con2") == ()
-    assert _acts(world, accepted, "con2") == REPORTS
-    assert _acts(world, countered, "con") == ("answer",)
-    assert _acts(world, accepted, "con") == ("missed",)
+    assert _acts(world, countered, "con2") == CANCEL
+    assert _acts(world, accepted, "con2") == (*REPORTS, *CANCEL)
+    assert _acts(world, countered, "con") == ("answer", *CANCEL)
+    assert _acts(world, accepted, "con") == ("missed", *CANCEL)
 
 
 def _plain(world: RtWorld, assignee: str, kind: str = "person") -> str:
@@ -223,5 +226,7 @@ def test_a_page_of_fifty_reads_offered_by_once_and_folds_only_what_it_needs(
     assert ledger(third) == 2  # the two crews, once each
     # and for the decider the events of each of the 20 rows that await them, nothing else
     assert ledger(decider) == 22
-    quiet = statements("con", ("Done", "Confirmed", "Declined", "Cancelled", "Missed"))
+    done = statements("con", ("Done",))  # it may be cancelled: who offered it, and no ledger read
+    assert ledger(done) == 0 and offered_by(done) == 1
+    quiet = statements("con", ("Confirmed", "Declined", "Cancelled", "Missed"))
     assert ledger(quiet) == 0 and offered_by(quiet) == 0

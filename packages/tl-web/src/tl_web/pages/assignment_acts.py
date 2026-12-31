@@ -5,7 +5,7 @@ T3a and T3b).
 ``MarkAssignmentDone``; ``.../decline``, ``.../counter`` and ``.../answer`` run
 ``DeclineAssignment``, ``CounterAssignment`` and ``AnswerCounter``; ``.../on-the-way``,
 ``.../on-site`` and ``.../missed`` run ``MarkOnTheWay``, ``MarkOnSite`` and ``MarkMissed``;
-``GET`` and
+``.../cancel`` runs ``CancelAssignment``; ``GET`` and
 ``POST /web/p/{project}/travelers/{key}/offer`` show the offer form and run ``OfferAssignment``.
 Every write goes through ``run_command`` (the commands' own checks decide); a refusal is raised
 and ``WebRoute`` answers it as the status line. No access word is added: the routes are guarded
@@ -41,6 +41,7 @@ DECLINED = "Declined"
 ON_THE_WAY = "On the way"
 ON_SITE = "On site"
 MISSED = "Marked missed"
+CANCELLED = "Cancelled"
 COUNTER_SENT = "Counter sent"
 COUNTER_ACCEPTED = "Counter accepted"
 COUNTER_REJECTED = "Counter rejected"
@@ -130,6 +131,14 @@ async def missed(request: Request, project: str, key: str, _actor: Reader) -> Re
     form = await request.form()
     return await run_in_threadpool(
         _act, request, project, key, "MarkMissed", MISSED, reason=form.get("reason", "")
+    )
+
+
+@router.post("/p/{project}/assignments/{key}/cancel", dependencies=[Depends(csrf.verify)])
+async def cancel(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    form = await request.form()
+    return await run_in_threadpool(
+        _act, request, project, key, "CancelAssignment", CANCELLED, reason=form.get("reason", "")
     )
 
 

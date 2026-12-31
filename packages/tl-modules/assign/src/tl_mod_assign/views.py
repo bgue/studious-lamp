@@ -156,6 +156,8 @@ _REPORT_ACTS: Final = {
     ON_THE_WAY: ("on_site", "done"),
     ON_SITE: ("done",),
 }
+#: The states ``CancelAssignment`` takes: work on site is not cancelled.
+_CANCELLABLE: Final = (OFFERED, COUNTERED, ACCEPTED, ON_THE_WAY, DONE)
 #: The module role word that decides like the offerer (``handlers.life.CONTROLLER_WORD``).
 _CONTROLLER: Final = "controller"
 _OFFERED_BY_SQL = text(
@@ -431,7 +433,7 @@ def acts_of(
     def awaits_decider(row: AssignmentRow) -> bool:
         return row.state == COUNTERED or (row.state in WORKING_STATES and day > row.window_end)
 
-    asked = [row.id for row in rows if awaits_decider(row)]
+    asked = [row.id for row in rows if row.state in _CANCELLABLE or awaits_decider(row)]
     offerer: dict[str, str] = {}
     if asked:
         offerer = {str(i): str(who) for i, who in conn.execute(_OFFERED_BY_SQL, {"ids": asked})}
@@ -449,12 +451,12 @@ def acts_of(
                 hears = row.state in _ASSIGNEE_ACTS  # the foreman's; reporting is any member's
                 mine = actor in (spans.foreman_on(day) if hears else spans.members_on(day))
             acts = theirs if mine else ()
-        if (
-            row.id in offerer
-            and (offerer[row.id] == actor or holds(_CONTROLLER))
-            and actor not in crew_set.refused_set(conn, row.id, crews=crews)
-        ):
-            acts += ("answer",) if row.state == COUNTERED else ("missed",)
+        if row.id in offerer and (offerer[row.id] == actor or holds(_CONTROLLER)):
+            # who the work bars may cancel it, not answer it or mark it missed
+            if awaits_decider(row) and actor not in crew_set.refused_set(conn, row.id, crews=crews):
+                acts += ("answer",) if row.state == COUNTERED else ("missed",)
+            if row.state in _CANCELLABLE:
+                acts += ("cancel",)
         if row.state in (DECLINED, MISSED, CANCELLED) and row.traveler_key:
             if holds(table_word("assign.offer")):
                 acts = ("offer_again",)
