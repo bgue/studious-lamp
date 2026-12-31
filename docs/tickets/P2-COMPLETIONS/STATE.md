@@ -10,8 +10,8 @@ S10 p mrg f caa33fa76 withdraw; G8 pending
 S11 p mrg f 9dda47ae0 redo and sheet hold; G9 pending
 S8 p mrg f 15a607a9a confirm hook; G6 pending
 S9 p gr f 0399f6573 frozen record; review fixes
-T7 t todo f - demo 9-13; after S9 S10 S11
-T8 t todo l - docs 1b; after S9 S10 S11
+T7 t disp f - demo 9-13; on the S9 branch
+T8 t disp l - docs 1b; on the S9 branch
 ## DEC
 D1-D30 slice 1, in the history of this file (commit 01367ed51); still in force.
 D31 2026-12-31 hook = `TravelerSubject.attest` beside `blockers`, not an entry point group (S8; Q43)
