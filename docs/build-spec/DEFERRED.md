@@ -458,6 +458,7 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | An assignment marked Done whose step was then refused and waived stays Done for good: it can be neither cancelled nor confirmed (wave review, N3; older than completions) | The traveler goes on without it; only the assignment list shows it | With the next assignment piece |
 | A redo asks the other subsystems of a tag for a standing signature (`signed_at`, `_refuse_signed_for`) and passes when such a subsystem is hidden from the actor or has no turnover traveler (S11 re-check, G1) | Not reachable: a system has no class and no void | Refuse instead, before a system can be voided or restricted |
 | Photos and material lots recorded on voided ITR work may be named again after a redo; only the check sheet may not (S11 re-check, G2) | The sample ITRs ask for no photo, and the rule (Q45) speaks of sheets | When a company ITR route asks for photos |
+| On a turnover route with a second signature: it reads `ready` before the first is signed, a record made then is refused as "recorded before ... was done again", and a confirmed step without a signature stays confirmed when an earlier signature is withdrawn (S9 re-check, G2) | The sample route has one signed step | Before a route with a second signature is used |
 
 ## P2-REGISTER S7 follow-ups (2026-12-30)
 | Item | Why deferred | Phase |
