@@ -22,8 +22,8 @@
 #  12  RedoItrs, generate, record, verify, walkdown, sign with the code; redo refused while signed;
 #  13  co.acme.completions@1.1.0 with one changed pump question; a new pump ITR asks it (API, web).
 #
-# Drivers: dev/demos/p2_completions_demo.py <mode> (1 to 8), p2_completions_demo_b.py (9 to 13). `CLAUSES="1 2"` (a space list, default all) runs only
-# those clauses; a later clause needs the earlier ones. Backends: `TL_DEMO_BACKENDS` (space list,
+# Drivers: dev/demos/p2_completions_demo.py <mode> (1 to 8), p2_completions_demo_b.py (9 to 13).
+# `CLAUSES="1 2"` (a space list, default all) runs only those clauses; a later clause needs the earlier ones. Backends: `TL_DEMO_BACKENDS` (space list,
 # default "sqlite postgres"); postgres is a throw-away database on TL_PG_URL (`just dev up`),
 # dropped afterwards; an unreachable server is a failure, not a skip. The server runs in its own
 # process group and is stopped on exit. Seeded: sections `core,engineering`. Nothing is left behind.
