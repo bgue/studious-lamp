@@ -25,6 +25,7 @@ from tl_mod_route.names import (
     CONFIRMED,
     DONE,
     SHEET_STANDS,
+    STEP_RECORDED,
     SUBMISSION_TABLE,
     TEMPLATE_TABLE,
     WAIVED,
@@ -52,6 +53,19 @@ _SHEET = text(
     "JOIN cur_core_record r ON r.id = s.id WHERE s.id = :id AND r.voided = :no"
 )
 _FIELDS = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id")
+# the check sheets of the ITR steps, for any number of travelers in a fixed number of statements
+_RECORDS = text(
+    "SELECT stream_id, seq, payload FROM events WHERE stream_id IN :ids AND event_type = :kind "
+    "ORDER BY stream_id, stream_version"
+).bindparams(bindparam("ids", expanding=True))
+_STANDING = text(
+    f"SELECT s.id, r.status FROM {SUBMISSION_TABLE} s JOIN cur_core_record r ON r.id = s.id "
+    "WHERE s.id IN :ids AND r.voided = :no"
+).bindparams(bindparam("ids", expanding=True))
+_LAST_CHANGE = text(
+    "SELECT stream_id, MAX(seq) AS seq FROM events WHERE stream_id IN :ids AND event_type IN "
+    "('Submission.Submitted', 'Submission.Returned', 'Submission.Voided') GROUP BY stream_id"
+).bindparams(bindparam("ids", expanding=True))
 
 
 class Check(NamedTuple):
@@ -68,10 +82,16 @@ LABELS: Final = {
     "tags": "Tags in the subsystem",
     "current": "Tags replaced or deleted",
     "itrs": "ITRs complete",
+    "sheets": "Check sheets still stand",
     "category_a": "Category A items open",
     "walkdown": "Walkdown has no failed answer",
 }
 _Found = tuple[tuple[Check, ...], set[str]]  # the checks, and the step keys they hold
+
+
+class _Sheets(NamedTuple):
+    ended: set[str]  # travelers with a confirmed step whose check sheet no longer stands
+    unread: set[str]  # travelers with a confirmed step whose check sheet the viewer does not read
 
 
 def checks_of(conn: Connection, system_ids: Sequence[str]) -> dict[str, tuple[Check, ...]]:
@@ -113,6 +133,11 @@ def _assess(conn: Connection, system_ids: Sequence[str]) -> tuple[dict[str, _Fou
         own = tagged.travelers_of(conn, subsystems)
         items = open_category_a(conn, subsystems, link_source="module", viewer=_LOWEST)
         found: dict[str, _Found] = {}
+        plans = {
+            system: tagged.planned(joined[system], tags, routes[read[system][0]] or {})
+            for system in subsystems
+        }
+        sheets = _sheets(conn, [p for plan in plans.values() for p in _counted(plan)])
         for system in subsystems:
             in_force, members = routes[read[system][0]], joined[system]
             readable = (
@@ -120,8 +145,9 @@ def _assess(conn: Connection, system_ids: Sequence[str]) -> tuple[dict[str, _Fou
                 and items[system].complete
                 and in_force is not None
             )
-            plan = tagged.planned(members, tags, in_force or {})
-            found[system] = _subsystem(conn, plan, own.get(system), items[system], readable)
+            found[system] = _subsystem(
+                conn, plans[system], own.get(system), items[system], sheets, readable
+            )
         return found, [i for i in asked if i not in read]
 
 
@@ -151,10 +177,11 @@ def _subsystem(
     plan: Sequence[tagged.Planned],
     traveler: SubjectTraveler | None,
     items: OpenItems,
+    sheets: _Sheets,
     readable: bool,
 ) -> _Found:
     ended = tuple(p.member.number for p in plan if p.state == "ended")
-    counted = [p for p in plan if p.state in _COUNTED]
+    counted = _counted(plan)
     waiting = tuple(
         p.member.number for p in counted if p.state != "itrs" or not finished(p.traveler)
     )
@@ -166,6 +193,9 @@ def _subsystem(
     if traveler and unsigned:
         facts = facts_of(conn, traveler.traveler_id)
         failed = any(_failed(conn, attempt_facts(facts, s.key, s.attempt)) for s in unsigned)
+    mine = {p.traveler.traveler_id: p.member.number for p in counted if p.traveler is not None}
+    readable = readable and not (mine.keys() & sheets.unread)
+    ended_sheets = tuple(dict.fromkeys(n for t, n in mine.items() if t in sheets.ended))
     keys = tuple(i.key for i in items.items)
     itrs_ok = not waiting and any(p.state == "itrs" for p in plan)
     values: dict[str, tuple[bool, int | None, int | None, tuple[str, ...]]] = {
@@ -173,6 +203,7 @@ def _subsystem(
         "tags": (bool(plan), len(plan), None, ()),
         "current": (not ended, len(ended), None, ended),
         "itrs": (itrs_ok, len(counted) - len(waiting), len(counted), waiting),
+        "sheets": (not ended_sheets, len(ended_sheets), None, ended_sheets),
         "category_a": (not keys, len(keys), None, keys),
         "walkdown": (not failed, None, None, ()),
     }
@@ -181,6 +212,56 @@ def _subsystem(
     if not readable:
         checks = tuple(Check(c.name, c.label, c.ok) for c in checks)
     return checks, held
+
+
+def _counted(plan: Sequence[tagged.Planned]) -> list[tagged.Planned]:
+    return [p for p in plan if p.state in _COUNTED]
+
+
+def _sheets(conn: Connection, counted: Sequence[tagged.Planned]) -> _Sheets:
+    """Where the check sheets of the confirmed steps stand, for the members of every subsystem at
+    once: the newest fact of the attempt names the sheet. A waived step and a step with no sheet are
+    skipped (Q41)."""
+    steps = [
+        (p.traveler.traveler_id, s.key, s.attempt)
+        for p in counted
+        if p.traveler is not None
+        for s in p.traveler.steps
+        if s.state == CONFIRMED
+    ]
+    newest: dict[tuple[str, str, int], tuple[str | None, int]] = {}
+    for batch in _batches(sorted({traveler for traveler, _, _ in steps})):
+        for row in conn.execute(_RECORDS, {"ids": batch, "kind": STEP_RECORDED}):
+            body = row.payload
+            body = json.loads(body) if isinstance(body, str | bytes) else body
+            sheet = (body.get("evidence") or {}).get("submission_id")
+            at = (str(row.stream_id), str(body["step_key"]), int(body["attempt"]))
+            newest[at] = (sheet, int(row.seq))
+    named = [
+        (step[0], found[0], found[1])
+        for step in steps
+        if (found := newest.get(step)) is not None and found[0] is not None
+    ]
+    hidden = confidentiality.hidden_among(conn, [sheet for _, sheet, _ in named], _LOWEST)
+    unread = {traveler for traveler, sheet, _ in named if sheet in hidden}
+    named = [n for n in named if n[1] not in hidden]
+    status: dict[str, str | None] = {}
+    changed: dict[str, int] = {}
+    for batch in _batches(sorted({sheet for _, sheet, _ in named})):
+        for row in conn.execute(_STANDING, {"ids": batch, "no": False}):
+            status[str(row.id)] = row.status
+        for row in conn.execute(_LAST_CHANGE, {"ids": batch}):
+            changed[str(row.stream_id)] = int(row.seq)
+    ended = {
+        traveler
+        for traveler, sheet, seq in named
+        if status.get(sheet) not in SHEET_STANDS or changed.get(sheet, 0) > seq
+    }
+    return _Sheets(ended, unread)
+
+
+def _batches(ids: list[str]) -> list[list[str]]:
+    return [ids[start : start + tagged.BATCH] for start in range(0, len(ids), tagged.BATCH)]
 
 
 def finished(traveler: SubjectTraveler | None) -> bool:

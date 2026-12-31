@@ -66,6 +66,7 @@ from tl_mod_route.handlers.confirm import (
 )
 from tl_mod_route.handlers.step import evidence_audience, live_traveler, view_of, views_for
 from tl_mod_route.names import (
+    COMPLETE,
     CONFIRMED,
     HELD,
     IN_PROGRESS,
@@ -277,10 +278,14 @@ def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
     )
 
 
-def void_traveler(uow: UnitOfWork, cmd: Command, traveler: TravelerRow, reason: str) -> list[Event]:
-    """Void a traveler that is Open or In progress, as ``cmd``'s actor. The caller has decided who
-    may: ``VoidTraveler``, and the quality module for an issue's traveler (ADR-0051 d10)."""
-    if traveler.status not in (OPEN, IN_PROGRESS):
+def void_traveler(
+    uow: UnitOfWork, cmd: Command, traveler: TravelerRow, reason: str, *, finished: bool = False
+) -> list[Event]:
+    """Void a traveler that is Open or In progress, as ``cmd``'s actor; with ``finished``, a
+    Complete one too (``completions.RedoItrs``). The caller has decided who may: ``VoidTraveler``,
+    and the quality module for an issue's traveler (ADR-0051 d10)."""
+    takes = (OPEN, IN_PROGRESS, COMPLETE) if finished else (OPEN, IN_PROGRESS)
+    if traveler.status not in takes:
         raise RouteStateError(MSG_TRAVELER_STATE)
     voided = append(
         uow,

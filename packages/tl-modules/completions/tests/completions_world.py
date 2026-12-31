@@ -170,8 +170,18 @@ class CompletionsWorld(RtWorld):
         )
         return str(made.stream_id)
 
-    def itr_step(self, traveler: str, key: str, *, confirm: bool = True) -> None:
-        """One ITR step of a tag's traveler: its check sheet, recorded and by default confirmed."""
+    def itr_step(
+        self,
+        traveler: str,
+        key: str,
+        *,
+        confirm: bool = True,
+        about: str | None = None,
+        sheet: str | None = None,
+        by: str = "rob",
+    ) -> str:
+        """One ITR step of a tag's traveler: its check sheet, recorded and by default confirmed. The
+        sheet is about the traveler or about ``about``; ``sheet`` is one sent before."""
         row = self.traveler_row(traveler)
         doc = parse_content(PACKAGE_FILE.read_text(encoding="utf-8"))
         [route] = [r for r in doc.routes if r.id == row["route_id"]]
@@ -181,14 +191,16 @@ class CompletionsWorld(RtWorld):
         template = self.scalar(
             "SELECT id FROM cur_forms_template WHERE form_code = :c", c=form.form_code
         )
-        sheet = Forms(self.db).call(
-            "rob",
-            "SubmitForm",
-            template_id=str(template),
-            subject_id=traveler,
-            answers=[answer(q["id"], "yes") for q in form.fields],
-        )
-        self.step("rob", traveler, key, evidence={"submission_id": str(sheet.stream_id)})
+        if sheet is None:
+            sent = Forms(self.db).call(
+                by,
+                "SubmitForm",
+                template_id=str(template),
+                subject_id=about or traveler,
+                answers=[answer(q["id"], "yes") for q in form.fields],
+            )
+            sheet = str(sent.stream_id)
+        self.step(by, traveler, key, evidence={"submission_id": sheet})
         if confirm:
             self.call(
                 "con",
@@ -198,6 +210,7 @@ class CompletionsWorld(RtWorld):
                 attempt=1,
                 seen_fact_event_ids=self.fact_ids(traveler, key),
             )
+        return sheet
 
     def itr_keys(self, traveler: str) -> list[str]:
         raw = self.traveler_row(traveler)["steps_json"]

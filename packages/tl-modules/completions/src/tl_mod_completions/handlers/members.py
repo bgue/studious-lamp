@@ -1,8 +1,9 @@
-"""AssignMembers, RemoveMembers and GenerateItrs (ADR-0090 d4, d11).
+"""AssignMembers, RemoveMembers, GenerateItrs and RedoItrs (ADR-0090 d4, d11).
 
 No command writes to the system's stream: the events are the links or the travelers, and the answer
 carries the system's own version. ``AssignMembers`` and ``RemoveMembers`` ask the completions word
 only: they write the link as the module (ADR-0090 d4), so no engineering word is asked.
+``GenerateItrs`` and ``RedoItrs`` ask the route module's word too (Q46).
 """
 
 from __future__ import annotations
@@ -22,15 +23,27 @@ from tl_core.services.links import AddLink, RetractLink, handle_add_link, handle
 from tl_core.uow import UnitOfWork
 from tl_mod_engineering.actions import ENDED
 from tl_mod_engineering.registry import TagRow, find_tag
-from tl_mod_route.commands import CreateTraveler
+from tl_mod_route.commands import CreateTraveler, VoidTraveler
+from tl_mod_route.handlers.acts import void_traveler
+from tl_mod_route.handlers.common import load_traveler
 from tl_mod_route.handlers.create import handle_create_traveler
 
 from tl_mod_completions import errors as e
-from tl_mod_completions._kit import AssignMembers, GenerateItrs, RemoveMembers
+from tl_mod_completions._kit import AssignMembers, GenerateItrs, RedoItrs, RemoveMembers
 from tl_mod_completions.handlers.common import read_system
-from tl_mod_completions.members import Member, members, plan_itrs
+from tl_mod_completions.handlers.withdraw import signed_at, standing
+from tl_mod_completions.holds import MSG_UNREAD
+from tl_mod_completions.members import Member, members, plan_itrs, travelers_of
 from tl_mod_completions.names import KIND_SUBSYSTEM, SYSTEM_TABLE
 
+#: Every link a tag ever had to another subsystem, with the place of its ``Link.Added``.
+_OTHERS = (
+    f"FROM cur_links l JOIN {SYSTEM_TABLE} y ON y.id = l.to_id "
+    "JOIN cur_core_record s ON s.id = l.to_id AND s.scope = l.scope "
+    "JOIN events e ON e.stream_id = l.link_id AND e.stream_version = 1 "
+    "WHERE l.from_id = :tag AND l.scope = :scope AND l.to_id <> :system "
+    "AND l.relation = 'belongs_to' AND l.source = 'module'"
+)
 MAX_TAGS = 100
 #: The most travelers one act makes: it holds the ledger's write lock while it runs.
 MAX_TRAVELERS = 30
@@ -57,13 +70,13 @@ def _subsystem(conn: Connection, cmd: Any) -> Row[Any]:
     return row
 
 
-def _numbers(tags: str) -> list[str]:
+def _numbers(tags: str, most: int = MAX_TAGS) -> list[str]:
     """One per line or comma separated; trimmed, blanks dropped, repeats once, order kept."""
     found = list(dict.fromkeys(n for part in re.split(r"[\n,]", tags) if (n := part.strip())))
     if not found:
         raise KitRuleError(e.MSG_NO_TAG)
-    if len(found) > MAX_TAGS:
-        raise KitRuleError(e.MSG_TOO_MANY_TAGS.format(most=MAX_TAGS))
+    if len(found) > most:
+        raise KitRuleError(e.MSG_TOO_MANY_TAGS.format(most=most))
     return found
 
 
@@ -169,4 +182,65 @@ def handle_generate_itrs(uow: UnitOfWork, cmd: GenerateItrs) -> CommandResult:
         except ServiceError as exc:
             exc.args = (f"{member.number}: {exc}",)
             raise
+    return _answer(cmd, row, events)
+
+
+def _refuse_signed_for(conn: Connection, scope: str, system: str, tag: Member) -> None:
+    """Refuse when a signature of another subsystem covers the tag: a member then, whether or not it
+    was taken out since. Else a move out, a redo and a move back would leave that certificate
+    standing on voided ITRs. The subsystems are the viewer's."""
+    params = {"tag": tag.tag_id, "scope": scope, "system": system}
+    clause, bound = confidentiality.not_hidden_for(conn, "l.to_id", _OTHERS, params)
+    links = conn.execute(
+        text(f"SELECT l.to_id, l.status, l.last_seq, e.seq AS added, s.key {_OTHERS} AND {clause}"),
+        {**params, **bound},
+    ).all()
+    for link in links:
+        signed = signed_at(conn, str(link.to_id))
+        if signed is None:
+            raise KitRuleError(MSG_UNREAD)
+        if any(
+            link.added < at and (link.status != "retracted" or at < link.last_seq) for at in signed
+        ):
+            raise KitRuleError(e.MSG_SIGNED_FOR.format(number=tag.number, key=link.key))
+
+
+def handle_redo_itrs(uow: UnitOfWork, cmd: RedoItrs) -> CommandResult:
+    """Void the live travelers of member tags, finished ones too (Q45: the whole tag), also one that
+    is on another route: it holds the certificate and nothing else ends a finished one. Every tag is
+    judged before any traveler is voided. Never while a signature covers the tag (Q46)."""
+    cmd = correlated(cmd)
+    conn = uow.conn()
+    # before anything is read: the right to void a traveler, by the route module's own word
+    require_command_access(
+        conn,
+        VoidTraveler.model_construct(actor=cmd.actor, source=cmd.source, scope=cmd.scope),
+    )
+    row = _subsystem(conn, cmd)
+    turnover = travelers_of(conn, [cmd.system]).get(cmd.system)
+    if turnover is None or not turnover.complete:  # a signature that cannot be read may stand
+        raise KitRuleError(MSG_UNREAD)
+    if standing(conn, cmd.system) is not None:
+        raise KitRuleError(e.MSG_SIGNED)
+    joined: dict[str, list[Member]] = {}
+    for member in members(conn, cmd.system):
+        joined.setdefault(member.number, []).append(member)
+    numbers = _numbers(cmd.tags, MAX_TRAVELERS)
+    for number in numbers:
+        if number not in joined:
+            _tag(conn, cmd.scope, number)
+            raise KitRuleError(e.MSG_NOT_MEMBER.format(number=number))
+    live = travelers_of(conn, [m.tag_id for number in numbers for m in joined[number]])
+    due: list[str] = []
+    for number in numbers:
+        found = [live[m.tag_id].traveler_id for m in joined[number] if m.tag_id in live]
+        if not found:
+            raise KitRuleError(e.MSG_NO_ITRS.format(number=number))
+        for member in joined[number]:
+            _refuse_signed_for(conn, cmd.scope, cmd.system, member)
+        due.extend(found)
+    events: list[Event] = []
+    for traveler_id in due:
+        traveler = load_traveler(uow, cmd.scope, traveler_id)
+        events.extend(void_traveler(uow, cmd, traveler, cmd.reason, finished=True))
     return _answer(cmd, row, events)

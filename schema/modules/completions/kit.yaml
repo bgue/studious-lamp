@@ -77,6 +77,16 @@ commands:
     label: Generate ITRs
     doc: |-
       Make the ITR travelers of the member tags that have none.
+  RedoItrs:
+    custom: System
+    target: system
+    word: completions.system.edit
+    label: Redo ITRs
+    doc: |-
+      Void the ITR travelers of member tags, finished ones too.
+    inputs:
+      tags: {label: Tag numbers, max: 4000, kind: text, required: true, help: "one per line or comma separated"}
+      reason: {label: Reason, max: 300, required: true}
   WithdrawCertificate:
     custom: System
     target: system

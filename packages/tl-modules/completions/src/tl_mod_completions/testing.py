@@ -114,7 +114,12 @@ def _signed(world: KitWorld, record_id: str) -> None:
         move(uow, cmd, traveler, T_START)
 
 
-_ACTS = ("AssignMembers", "RemoveMembers", "GenerateItrs")
+def _with_itrs(world: KitWorld, record_id: str) -> None:
+    _member(world, record_id)
+    world.call("GenerateItrs", system=record_id)
+
+
+_ACTS = ("AssignMembers", "RemoveMembers", "GenerateItrs", "RedoItrs")
 _ELSEWHERE = "the command writes links or travelers, never the system's stream"
 
 
@@ -131,6 +136,7 @@ CASE = KitCase(
         "AssignMembers": {"tags": _tags},
         "RemoveMembers": {"tags": _tags, "reason": "moved"},
         "GenerateItrs": {},
+        "RedoItrs": {"tags": _tags, "reason": "the class was wrong"},
         "WithdrawCertificate": {"reason": "signed against the wrong sheet"},
     },
     paths={},
@@ -138,6 +144,7 @@ CASE = KitCase(
         "AssignMembers": _pump,
         "RemoveMembers": _member,
         "GenerateItrs": _member,
+        "RedoItrs": _with_itrs,
         "WithdrawCertificate": _signed,
     },
     exempt={

@@ -151,6 +151,7 @@ def test_the_checks_their_states_counts_and_items(plant: Plant) -> None:
         "Tags in the subsystem": ("ok", "1", ""),
         "Tags replaced or deleted": ("ok", "0", ""),
         "ITRs complete": ("ok", "1 of 1", ""),
+        "Check sheets still stand": ("ok", "0", ""),
         "Category A items open": ("ok", "0", ""),
         "Walkdown has no failed answer": ("ok", "n/a", ""),
     }

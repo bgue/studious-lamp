@@ -1025,6 +1025,11 @@
    "module": "awp",
    "word": "awp.week.commit"
   },
+  "RedoItrs": {
+   "delegation": "excluded:reserved",
+   "module": "completions",
+   "word": "completions.system.edit"
+  },
   "ReferCommercialToLegal": {
    "delegation": "excluded:reserved",
    "module": "correspondence",
