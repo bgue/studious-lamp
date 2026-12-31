@@ -104,8 +104,9 @@ classes:
         annotations:
           tl:json: true
         description: >-
-          JSON list of `{key, included, reason, quantity_planned?}`, one per step of the route, at most 20000
-          characters; the reason says why an excluded step is excluded. Column `steps_json`.
+          JSON list of `{key, included, reason, quantity_planned?, from?}`, one per step of the route and per step
+          kept from an earlier one, at most 20000 characters; the reason says why an excluded step is excluded.
+          `from: [package, route_version]` names where a kept step's definition comes from. Column `steps_json`.
       gate_inspections:
         range: Any
         required: true

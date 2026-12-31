@@ -703,3 +703,180 @@ def test_dropping_the_last_open_step_completes_and_a_rebuild_agrees(
     before = live()
     rebuild_projections(world.db)
     assert live() == before
+
+
+# --- the sign word (ADR-0051 d3) -----------------------------------------------------------------
+
+SIGN = "awp.iwp.signoff"
+OTHER_SIGN = "awp.iwp.issue"
+
+
+def edit_version_one(schema_dir: Path, change: Callable[[dict[str, Any]], None]) -> None:
+    """Change the route of version 1, before a traveler is made from it."""
+    path = schema_dir / f"{PACKAGE}.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    change(data["routes"][0])
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+def signed(key: str, word: str | None) -> Callable[[Steps], None]:
+    def change(steps: Steps) -> None:
+        if word is None:
+            del step(steps, key)["sign"]
+        else:
+            step(steps, key)["sign"] = word
+
+    return change
+
+
+@pytest.mark.parametrize("case", ["drop", "unsign", "other", "gain", "add"])
+def test_a_reconfigure_asks_the_sign_word_of_the_steps_it_moves(
+    world: RtWorld, schema_dir: Path, case: str
+) -> None:
+    if case in ("drop", "unsign", "other"):
+        edit_version_one(schema_dir, lambda route: signed("embeds", SIGN)(route["steps"]))
+    traveler = world.traveler()
+    changes: dict[str, Callable[[Steps], None]] = {
+        "drop": drop("embeds"),
+        "unsign": signed("embeds", None),
+        "other": signed("embeds", OTHER_SIGN),
+        "gain": signed("embeds", SIGN),
+        "add": lambda steps: steps.append(new_step("release", sign=SIGN)),
+    }
+    publish(schema_dir, 2, changes[case])
+    found = preview(world, traveler)
+    refused(world, ForbiddenError, e.MSG_SIGN, lambda: act(world, traveler, found, who="con"))
+    world.grant("con2", "awp", "superuser")
+    act(world, traveler, found, who="con2")
+    assert world.traveler_row(traveler)["route_version"] == 2
+
+
+def test_a_signed_step_that_is_only_reworded_needs_no_sign_word(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    edit_version_one(schema_dir, lambda route: signed("embeds", SIGN)(route["steps"]))
+    traveler = world.traveler()
+    publish(schema_dir, 2, reword("embeds"))
+    act(world, traveler)
+
+
+# --- an Open traveler with nothing left ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+def test_an_open_traveler_with_nothing_left_starts_and_completes(
+    world: RtWorld, schema_dir: Path, blocked: bool
+) -> None:
+    traveler = world.traveler()
+    world.verify_gate(traveler)  # a gate does not start a traveler with work left
+    assert world.state_of(traveler, "Open") == "Open"
+    publish(
+        schema_dir,
+        2,
+        drop("formwork", "rebar", "embeds", "pour", "cure", "cold-weather-protection"),
+    )
+    found = preview(world, traveler)
+    assert found.completes is True
+    if blocked:
+        world.block(traveler)
+        refused(world, e.RouteStateError, e.MSG_BLOCKED, lambda: act(world, traveler, found))
+        assert world.state_of(traveler, "Open") == "Open"
+    else:
+        act(world, traveler, found)
+        assert world.state_of(traveler, "Open") == "Complete"
+
+
+# --- the dial ------------------------------------------------------------------------------------
+
+
+def dial(schema_dir: Path, value: str) -> None:
+    path = schema_dir / "co.acme.routes@1.1.0.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["routes"][0]["dial"] = value
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+@pytest.mark.parametrize("held", ["work", "assignment", None])
+def test_a_strict_route_is_not_loosened_over_touched_or_open_steps(
+    world: RtWorld, schema_dir: Path, held: str | None
+) -> None:
+    edit_version_one(schema_dir, lambda route: route.update(dial="strict"))
+    traveler = world.traveler()
+    if held == "work":
+        world.step("rob", traveler, "formwork", quantity="12")
+    elif held == "assignment":
+        offer(world, traveler, "formwork")
+    publish(schema_dir, 2)
+    dial(schema_dir, "controlled")
+    if held is None:
+        act(world, traveler)
+    else:
+        refused(world, e.RouteRuleError, COMBINE, lambda: preview(world, traveler))
+
+
+def test_a_route_may_become_strict_over_worked_steps(world: RtWorld, schema_dir: Path) -> None:
+    traveler = world.traveler()
+    world.step("rob", traveler, "formwork", quantity="12")
+    publish(schema_dir, 2)
+    dial(schema_dir, "strict")
+    act(world, traveler)
+
+
+# --- what the hash covers ------------------------------------------------------------------------
+
+
+def test_the_hash_covers_the_traveler_the_completion_and_the_inspections_to_cancel(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    traveler = world.traveler()
+    publish(schema_dir, 2, drop("client-hold"))
+    found = preview(world, traveler)
+    assert found.completes is False and found.cancel_seen == (("Planned", None),)
+    with open_uow(world.db, readonly=True) as uow:
+        row = load_row(uow.conn(), traveler)
+    assert row is not None
+    others = [
+        rc._delta_hash(replace(row, id="another"), found),  # pyright: ignore[reportPrivateUsage]
+        rc._delta_hash(row, replace(found, completes=True)),  # pyright: ignore[reportPrivateUsage]
+        rc._delta_hash(row, replace(found, cancel_seen=(("Scheduled", None),))),  # pyright: ignore[reportPrivateUsage]
+        rc._delta_hash(row, replace(found, cancel_seen=(("Planned", "accept"),))),  # pyright: ignore[reportPrivateUsage]
+    ]
+    assert found.delta_hash not in others and len(set(others)) == len(others)
+    assert rc._delta_hash(row, found) == found.delta_hash  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_scheduled_inspection_is_cancelled_and_scheduling_makes_a_preview_stale(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    traveler = world.traveler()
+    old = world.gate_inspection(traveler)
+    publish(schema_dir, 2, drop("client-hold"))
+    before = preview(world, traveler)
+    checklist = coded_checklist(world, "pre-pour-hold", title="Pre-pour hold")
+    world.call(
+        "uma",
+        "ScheduleInspection",
+        inspection=old,
+        checklist=checklist,
+        scheduled_for="2026-12-01",
+        inspector="M. Okafor",
+    )
+    refused(world, e.RouteStateError, AGAIN, lambda: act(world, traveler, before))
+    assert inspection_state(world, old) == "Scheduled"
+    act(world, traveler)
+    assert inspection_state(world, old) == "Cancelled"
+
+
+def test_a_target_for_another_commodity_refuses(world: RtWorld, schema_dir: Path) -> None:
+    traveler = world.traveler()
+    publish(schema_dir, 2)
+    path = schema_dir / "co.acme.routes@1.1.0.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["routes"][0]["applies_to"]["commodity"] = "steel"
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    refused(
+        world,
+        e.RouteRuleError,
+        e.MSG_COMMODITY,
+        lambda: act(world, traveler, digest="0" * 64),
+    )

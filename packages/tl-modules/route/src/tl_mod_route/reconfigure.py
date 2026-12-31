@@ -46,6 +46,8 @@ from tl_mod_route.names import (
     OPEN,
     PASSING_RESULT,
     READY,
+    STRICT,
+    WAIVED,
 )
 from tl_mod_route.readiness import (
     InspectionFact,
@@ -55,6 +57,7 @@ from tl_mod_route.readiness import (
     effective_states,
     linked_of,
     read_chains,
+    views_of,
 )
 from tl_mod_route.route_source import (
     pinned_route,
@@ -100,12 +103,14 @@ class Plan:
     gate_inspections: dict[str, str]  # the stored ones that stay
     plan_inspections: tuple[str, ...]  # step keys
     cancel_inspections: tuple[str, ...]  # inspection ids
+    cancel_seen: tuple[tuple[str, str | None], ...]  # the state and result of each of them
     added: tuple[str, ...]
     dropped: tuple[str, ...]
     changed: tuple[str, ...]
     kept: tuple[Kept, ...]
     earned_before: str | None
     earned_after: str | None
+    completes: bool  # applying it completes the traveler
     delta_hash: str
 
 
@@ -164,6 +169,13 @@ def _target_package(traveler: TravelerRow) -> str:
 def _earned(conn: Connection, traveler: TravelerRow) -> str | None:
     figure = traveler_fraction(conn, traveler)
     return None if figure is None else str(figure.fraction)
+
+
+def _completes(conn: Connection, traveler: TravelerRow) -> bool:
+    """Whether every included step of ``traveler`` is confirmed or waived."""
+    included = {str(s["key"]) for s in traveler.steps if s["included"]}
+    views = views_of(conn, traveler, specs_for(route_of(traveler), included))
+    return bool(views) and all(v.state in (CONFIRMED, WAIVED) for v in views)
 
 
 def _require_no_lock(route: RouteDef, lines: list[dict[str, Any]], *, ordered: bool) -> None:
@@ -278,6 +290,10 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
         earlier.append(key)
 
     route = pinned_route(package, traveler.route_id, target_version, lines)
+    # a looser dial would let work done under a strict one be waived
+    if old.dial == STRICT and route.dial != STRICT:
+        if any(holds.of(key, key in holds.open) for key in was):
+            raise RouteRuleError(MSG_CANNOT_COMBINE)
     _require_no_lock(route, lines, ordered=entry.ordered)
     included = {line["key"] for line in lines if line["included"]}
     inspected = [s.key for s in route.steps if s.key in included and s.inspection is not None]
@@ -285,12 +301,15 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
         k: v for k, v in traveler.gate_inspections.items() if k in inspected and k not in replaced
     }
     chains = read_chains(conn, traveler.gate_inspections.values())
-    cancel = tuple(
-        link.id
-        for stored, link in current_of(chains).items()
-        if stored not in gates.values()
-        and link.result is None
-        and link.state != INSPECTION_CANCELLED
+    cancel = sorted(
+        (
+            link
+            for stored, link in current_of(chains).items()
+            if stored not in gates.values()
+            and link.result is None
+            and link.state != INSPECTION_CANCELLED
+        ),
+        key=lambda link: link.id,
     )
     digest = route_hash(route)
     moved = replace(
@@ -310,13 +329,15 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
         steps=lines,
         gate_inspections=gates,
         plan_inspections=tuple(k for k in inspected if k not in gates),
-        cancel_inspections=tuple(sorted(cancel)),
+        cancel_inspections=tuple(link.id for link in cancel),
+        cancel_seen=tuple((link.state, link.result) for link in cancel),
         added=tuple(added),
         dropped=tuple(dropped),
         changed=tuple(changed),
         kept=tuple(kept),
         earned_before=_earned(conn, traveler),
         earned_after=_earned(conn, moved),
+        completes=_completes(conn, moved),
         delta_hash="",
     )
     return replace(found, delta_hash=_delta_hash(traveler, found))
@@ -324,6 +345,7 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
 
 def _delta_hash(traveler: TravelerRow, found: Plan) -> str:
     seen: Mapping[str, Any] = {
+        "traveler": traveler.id,
         "from": [traveler.route_package, traveler.route_version, traveler.route_hash],
         "to": [found.package, found.route.version, found.route_hash],
         "inputs": traveler.inputs,
@@ -333,7 +355,8 @@ def _delta_hash(traveler: TravelerRow, found: Plan) -> str:
         "changed": found.changed,
         "kept": [asdict(k) for k in found.kept],
         "plan": found.plan_inspections,
-        "cancel": found.cancel_inspections,
+        "cancel": list(zip(found.cancel_inspections, found.cancel_seen, strict=False)),
+        "completes": found.completes,
         "earned": [found.earned_before, found.earned_after],
     }
     canonical = json.dumps(seen, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

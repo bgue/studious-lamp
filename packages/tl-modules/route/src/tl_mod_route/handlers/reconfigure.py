@@ -28,12 +28,12 @@ from tl_mod_route.handlers.common import (
     silent,
     version_of,
 )
-from tl_mod_route.handlers.confirm import complete_if_finished
+from tl_mod_route.handlers.confirm import complete_without_an_act, require_sign
 from tl_mod_route.handlers.create import MAX_TITLE, iwp_of
 from tl_mod_route.names import TRAVELER, TRAVELER_RECONFIGURED
 from tl_mod_route.readiness import TravelerRow
 from tl_mod_route.reconfigure import Plan, plan
-from tl_mod_route.route_source import step_def
+from tl_mod_route.route_source import route_of, step_def
 from tl_mod_route.subjects import subjects
 
 _CANCEL = "CancelInspection"
@@ -101,6 +101,24 @@ def _inspections(
     return gates, events
 
 
+def _require_signs(
+    uow: UnitOfWork, cmd: ReconfigureTraveler, traveler: TravelerRow, found: Plan
+) -> None:
+    """The ``sign`` word of each signed step the act takes away, adds or signs differently, as
+    ``WaiveStep`` and ``AddStep`` ask it (ADR-0051 d3)."""
+    old = route_of(traveler)
+    asked = [step_def(old, key) for key in found.dropped]
+    for key in found.changed:
+        before, after = step_def(old, key), step_def(found.route, key)
+        assert before is not None and after is not None
+        if before.sign != after.sign:
+            asked += [before, after]
+    asked += [step_def(found.route, key) for key in found.added]
+    for step in asked:
+        if step is not None:  # a dropped key the old route lacks has no word
+            require_sign(uow.conn(), cmd.actor, traveler, step)
+
+
 def handle_reconfigure_traveler(uow: UnitOfWork, cmd: ReconfigureTraveler) -> CommandResult:
     """Move the traveler to the route version and the subject values the actor previewed."""
     require_project(cmd)
@@ -109,6 +127,7 @@ def handle_reconfigure_traveler(uow: UnitOfWork, cmd: ReconfigureTraveler) -> Co
     found = plan(uow.conn(), traveler, cmd.target_version)
     if found.delta_hash != cmd.delta_hash:
         raise RouteStateError(MSG_PREVIEW_AGAIN)
+    _require_signs(uow, cmd, traveler, found)
     gates, events = _inspections(uow, cmd, traveler, found)
     payload: dict[str, Any] = {
         "record_id": traveler.id,
@@ -139,7 +158,8 @@ def handle_reconfigure_traveler(uow: UnitOfWork, cmd: ReconfigureTraveler) -> Co
     )
     events += written.events
     events += recompute_for_traveler(uow, cmd, traveler.id)
-    events += complete_if_finished(uow, cmd, traveler.id)
+    moved = load_traveler(uow, cmd.scope, traveler.id)
+    events += complete_without_an_act(uow, cmd, moved, found.route)
     return CommandResult(
         stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
     )
