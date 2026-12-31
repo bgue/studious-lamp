@@ -16263,6 +16263,61 @@
      ],
      "type": "object"
     },
+    "DuePage": {
+     "properties": {
+      "next": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "rows": {
+       "items": {
+        "$ref": "#/components/schemas/DueRow"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "rows",
+      "next"
+     ],
+     "type": "object"
+    },
+    "DueRow": {
+     "properties": {
+      "key": {
+       "type": "string"
+      },
+      "route_version": {
+       "type": "integer"
+      },
+      "subject_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "why": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "key",
+      "subject_key",
+      "route_version",
+      "why"
+     ],
+     "type": "object"
+    },
     "DurationChange": {
      "properties": {
       "activity_id": {
@@ -23681,6 +23736,21 @@
       "error_message",
       "result",
       "created_at"
+     ],
+     "type": "object"
+    },
+    "KeptStep": {
+     "properties": {
+      "step_key": {
+       "type": "string"
+      },
+      "why": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "step_key",
+      "why"
      ],
      "type": "object"
     },
@@ -33149,6 +33219,93 @@
       "stream_id",
       "class_code",
       "reason"
+     ],
+     "type": "object"
+    },
+    "ReconfigurationPreview": {
+     "properties": {
+      "added": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "changed": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "completes": {
+       "type": "boolean"
+      },
+      "delta_hash": {
+       "type": "string"
+      },
+      "dropped": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "earned_after": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "earned_before": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "inspections_to_cancel": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "inspections_to_plan": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "kept": {
+       "items": {
+        "$ref": "#/components/schemas/KeptStep"
+       },
+       "type": "array"
+      },
+      "route_package": {
+       "type": "string"
+      },
+      "target_version": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "route_package",
+      "target_version",
+      "added",
+      "dropped",
+      "changed",
+      "kept",
+      "inspections_to_plan",
+      "inspections_to_cancel",
+      "earned_before",
+      "earned_after",
+      "completes",
+      "delta_hash"
      ],
      "type": "object"
     },
@@ -47191,6 +47348,75 @@
       "pset",
       "layer",
       "values"
+     ],
+     "type": "object"
+    },
+    "SetTravelerLocationBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "location_ref": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "traveler_id": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "scope",
+      "traveler_id",
+      "location_ref"
      ],
      "type": "object"
     },
@@ -95462,6 +95688,117 @@
      ]
     }
    },
+   "/commands/SetTravelerLocation": {
+    "post": {
+     "operationId": "command_SetTravelerLocation",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SetTravelerLocationBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
    "/commands/SignIssueStep": {
     "post": {
      "operationId": "command_SignIssueStep",
@@ -115272,6 +115609,112 @@
      ]
     }
    },
+   "/projects/{project}/reconfiguration-due": {
+    "get": {
+     "operationId": "list_reconfiguration_due",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "project",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "after",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "maxLength": 200,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/DuePage"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "route"
+     ]
+    }
+   },
    "/projects/{project}/records/{record_id}/activity-links": {
     "get": {
      "operationId": "list_activity_links",
@@ -118913,6 +119356,109 @@
         "application/json": {
          "schema": {
           "$ref": "#/components/schemas/TravelerDetail"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "route"
+     ]
+    }
+   },
+   "/projects/{project}/travelers/{key}/reconfiguration": {
+    "get": {
+     "operationId": "preview_reconfiguration",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "project",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "key",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "target_version",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "minimum": 1,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ReconfigurationPreview"
          }
         }
        }
