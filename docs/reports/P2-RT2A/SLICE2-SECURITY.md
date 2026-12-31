@@ -16,6 +16,10 @@ parties, all ten assignment forms (hidden equals missing, CSRF, agents, echo), o
 The switch may be turned after F1: a withdrawn offer then frees everybody except those of a day on which one of them did the work.
 The ADR-0070 amendment of decision 2 names all the days now (owner review PENDING).
 
-Limit, unchanged: the day a person says the work was done is their own statement (at most seven days back, with a photo of their own).
+Re-check of 3ac1d1612: pass; no way round `_work` found and no leak in `working_steps`.
+
+Limit, unchanged: the day the work was done is the recorder's own statement (up to 72 hours back without a photo, up to seven days
+with one of their own). The web asks "Done on" only on steps that take photos, so another step recorded the next morning says that
+morning, and the crew of that day is asked. DEFERRED: "Done on" on every step.
 
 T9 (0b9b0d2f9): `just check` 0; `just pins` 254 passed; both databases, `test_web_assignment_acts.py` and the walk: 105 passed, `gate: PASS`.

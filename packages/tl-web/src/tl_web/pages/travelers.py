@@ -35,8 +35,6 @@ router.routes.extend(step_confirm.router.routes)  # check, refuse and void (P2-R
 LIMIT = 200
 TRAVELER_STATES = frozenset({"Open", "In progress", "Complete", "Closed", "Void"})
 OPEN_STATES = frozenset({"Open", "In progress"})
-#: The assignment states the record command accepts (``RecordStep`` checks a worked line).
-WORKING_STATES = frozenset({"Accepted", "On the way", "On site"})
 #: How many submissions of a step's form are read, and how many the picker offers.
 SUBMISSIONS_READ = 500
 MAX_OPTIONS = 50
