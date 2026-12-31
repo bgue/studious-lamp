@@ -28,11 +28,16 @@
 #      the location is set on the web and shown (driver reconfigure);
 #   8  an agent reads the travelers, assignments and crews at the lowest class and is refused the REST work
 #      reads; it proposes a traveler, a step record, a location and an offer; people accept them, mokafor confirms
-#      the step the agent proposed (driver agents, dev/demos/p2_rt2a_demo_d.py).
+#      the step the agent proposed (driver agents, dev/demos/p2_rt2a_demo_d.py);
+#   9  hidden equals missing for a crew's work, on a ledger of its own (section core and the 20 weld
+#      travelers of the P2-REGISTER drivers): a restricted weld's traveler and assignments answer as
+#      never made for every surface, lists lose exactly their rows, the disband says nothing of them
+#      (driver hidden, dev/demos/p2_rt2a_demo_e.py).
 #
 # Drivers: dev/demos/p2_rt2a_demo.py <mode> (clauses 1 to 3), dev/demos/p2_rt2a_demo_b.py <mode>
-# (4 to 6), dev/demos/p2_rt2a_demo_c.py <mode> (7) and dev/demos/p2_rt2a_demo_d.py <mode> (8). Each call prints `ok ...` lines and a last line `RESULT <line>`;
-# a miss exits 1. `CLAUSES="1 3"` (a space list, default all eight) runs only those clauses; a clause that
+# (4 to 6), dev/demos/p2_rt2a_demo_c.py <mode> (7), dev/demos/p2_rt2a_demo_d.py <mode> (8) and
+# dev/demos/p2_rt2a_demo_e.py hidden (9). Each call prints `ok ...` lines and a last line `RESULT <line>`;
+# a miss exits 1. `CLAUSES="1 3"` (a space list, default all nine) runs only those clauses; a clause that
 # is not in the list does not call its driver. Backends: `TL_DEMO_BACKENDS` (space list, default
 # "sqlite postgres"); postgres is a throw-away database on TL_PG_URL (`just dev up`), dropped afterwards;
 # an unreachable server is a failure, not a skip. The server runs in its own process group and is stopped
@@ -49,9 +54,9 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8 9}"
 for c in $CLAUSES; do
-  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 8" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 9" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
@@ -81,6 +86,8 @@ export TL_OBJECT_ROOT="$workdir/objects"
 export TL_SCHEMA_DIR=dev/data/demo-project-schema
 export P2_RT1_WORKDIR="$workdir"
 export P2_RT1_PASSWORD=p200-demo-pass
+export P2_REGISTER_WORKDIR="$workdir"
+export P2_REGISTER_PASSWORD=p200-demo-pass
 unset TL_OBJECT_STORE TL_REMOTE TL_TOKEN TL_PROJECT TL_AGENT_TOKEN TL_SIM_AGENT_TOKEN
 
 # `uv` prints a harmless UV_NATIVE_TLS deprecation warning on every call in the build container.
@@ -117,21 +124,86 @@ driver() { # driver N SCRIPT MODE: the driver's checks are shown; its RESULT lin
   [ -n "$RESULT" ] || fail "clause $n: the driver printed no RESULT line"
 }
 
-run_backend() {
-  local backend="$1" port who out t0 g0 RESULT
-  t0=$SECONDS
-  step "[$backend] a new ledger: the P200 demo project (sections core, engineering, documents, correspondence, awp, schedule, constraints, release, materials, quality, permits, requisitions, scaffold, weekly, progress, route)"
+new_db() { # new_db NAME: TL_DB of a new, empty ledger of this backend and an empty object root
   stop_server
   drop_pg
-  rm -rf "$workdir/objects"
+  rm -rf "$workdir/objects" "$workdir"/session-*.json
   case "$backend" in
-    sqlite) export TL_DB="$workdir/$backend.db" ;;
+    sqlite) export TL_DB="$workdir/$1.db" ;;
     postgres)
       pg_url="$(quiet uv run python dev/demos/p1_i0_demo.py pg-create)" || fail "Postgres is not reachable at TL_PG_URL (try: just dev up)"
       export TL_DB="$pg_url"
       ;;
     *) fail "unknown backend $backend" ;;
   esac
+}
+sign_in() { # sign_in NAME...: a CLI session for each
+  local who
+  for who in "$@"; do
+    password_file "$who" "$P2_RT1_PASSWORD"
+    printf '%s' "$P2_RT1_PASSWORD" | as "$who" tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
+  done
+}
+grant() { # grant NAME MODULE ROLE
+  as mokafor quiet uv run tl admin roles grant "$1" --project "$PROJECT" --module "$2" --role "$3" --reason demo >/dev/null \
+    || fail "the grant of $2 $3 to $1"
+}
+agent_account() { # the agent account and its token, made as P2-QUAL makes its agent
+  as mokafor quiet uv run tl admin user add "$AGENT" --display-name "Scout agent" --kind agent >/dev/null || fail "the agent account"
+  as mokafor quiet uv run tl admin roles grant "$AGENT" --project "$PROJECT" --module '*' --role user --reason demo >/dev/null || fail "the agent grant"
+  P2_RT2A_AGENT_TOKEN="$(as mokafor quiet uv run tl admin token issue "$AGENT" --label demo 2>/dev/null)" || fail "the agent token"
+  export P2_RT2A_AGENT_TOKEN
+}
+serve() { # serve LABEL: the API on a free port
+  local port
+  port="$(free_port)"
+  export TL_DEMO_URL="http://127.0.0.1:$port"
+  export TL_API_URL="$TL_DEMO_URL"
+  start_server "$1"
+}
+
+run_clause_nine() { # a ledger of its own: section core and the weld travelers of P2-REGISTER
+  local out who mode module RESULT
+  step "[$backend] clause 9: a ledger of its own (section core); a restricted weld answers as one never made"
+  new_db "$backend-nine"
+  out="$(quiet uv run python -m dev.seed.demo_project --db "$TL_DB" --objects "$TL_OBJECT_ROOT" --sections core)" \
+    || fail "the generator"
+  echo "$out" | grep -E '^(core|total) ' | sed 's/^/  /'
+  # sign-ins and grants as P2-REGISTER makes them for its clauses 1 to 4
+  sign_in mokafor lhartmann cbrooks hsato treyes pnair ipetrov odoyle
+  for module in techreg route quality; do grant lhartmann "$module" superuser; done
+  grant hsato route superuser
+  agent_account
+  serve nine
+  step "[$backend] setup, not shown: the piping pack, the welds and their 20 travelers (P2-REGISTER drivers)"
+  for mode in publish load travelers; do
+    quiet uv run python dev/demos/p2_register_demo.py "$mode" >"$workdir/setup-$mode.out" \
+      || { sed 's/^/  /' "$workdir/setup-$mode.out" >&2; fail "setup: p2_register_demo.py $mode"; }
+  done
+  # not before: the P2-REGISTER drivers run with the grants their own script makes. treyes, the
+  # reader, gets no controller role; lhartmann gets assign so that the word does not answer for them
+  for who in treyes pnair cbrooks odoyle ipetrov; do
+    for module in route assign; do grant "$who" "$module" user; done
+  done
+  grant lhartmann assign superuser
+  driver 9 p2_rt2a_demo_e.py hidden
+  clause 9 "$RESULT"
+  stop_server
+  drop_pg
+}
+
+run_backend() {
+  local backend="$1" t0
+  t0=$SECONDS
+  case " $CLAUSES " in *" "[1-8]" "*) run_clauses_to_eight ;; esac
+  if want 9; then run_clause_nine; fi
+  echo "[$backend] clauses of $CLAUSES run in $((SECONDS - t0)) s"
+}
+
+run_clauses_to_eight() { # clauses 1 to 8, on one ledger that is gone before clause 9 makes its own
+  local port who out g0 RESULT
+  step "[$backend] a new ledger: the P200 demo project (sections core, engineering, documents, correspondence, awp, schedule, constraints, release, materials, quality, permits, requisitions, scaffold, weekly, progress, route)"
+  new_db "$backend"
   g0=$SECONDS
   out="$(quiet uv run python -m dev.seed.demo_project --db "$TL_DB" --objects "$TL_OBJECT_ROOT" --sections core,engineering,documents,correspondence,awp,schedule,constraints,release,materials,quality,permits,requisitions,scaffold,weekly,progress,route)" \
     || fail "the generator"
@@ -143,12 +215,7 @@ run_backend() {
     password_file "$who" "$P2_RT1_PASSWORD"
     printf '%s' "$P2_RT1_PASSWORD" | as "$who" tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
   done
-  if want 8; then # the agent account and its token, made as P2-QUAL makes its agent
-    as mokafor quiet uv run tl admin user add "$AGENT" --display-name "Scout agent" --kind agent >/dev/null || fail "the agent account"
-    as mokafor quiet uv run tl admin roles grant "$AGENT" --project "$PROJECT" --module '*' --role user --reason demo >/dev/null || fail "the agent grant"
-    P2_RT2A_AGENT_TOKEN="$(as mokafor quiet uv run tl admin token issue "$AGENT" --label demo 2>/dev/null)" || fail "the agent token"
-    export P2_RT2A_AGENT_TOKEN
-  fi
+  if want 8; then agent_account; fi
 
   port="$(free_port)"
   export TL_DEMO_URL="http://127.0.0.1:$port"
@@ -204,8 +271,6 @@ run_backend() {
     clause 8 "$RESULT"
   fi
   stop_server
-
-  echo "[$backend] clauses of $CLAUSES run in $((SECONDS - t0)) s"
   drop_pg
 }
 
