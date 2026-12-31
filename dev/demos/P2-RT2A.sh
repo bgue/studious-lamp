@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Demo for P2-RT2A (clauses 1 to 6 of the increment's demo: a crew does work it cannot sign, the
-# assignee's own answers and the start rules, and a missed mark that waits for the window):
+# Demo for P2-RT2A (clauses 1 to 7 of the increment's demo: a crew does work it cannot sign, the
+# assignee's own answers and the start rules, a missed mark that waits for the window, and a traveler
+# reconfigured to a new route version on the web):
 # `just demo P2-RT2A`. Built on dev/demos/P2-RT1.sh. The drivers dev/demos/p2_rt2a_demo.py and
-# dev/demos/p2_rt2a_demo_b.py import the RT-1 drivers (p2_rt1_demo.py, p2_rt1_demo_b.py,
-# p2_rt1_demo_c.py) and p2_rt1_world.py.
+# dev/demos/p2_rt2a_demo_b.py and dev/demos/p2_rt2a_demo_c.py import the RT-1 drivers (p2_rt1_demo.py,
+# p2_rt1_demo_b.py, p2_rt1_demo_c.py) and p2_rt1_world.py.
 #
 # Clauses, each ending in a `PASS clause N: ...` line that is printed only after its check passed:
 #   1  a crew: mokafor forms it; lhartmann is refused (403); a member `agent:bot` and a from_day of
@@ -20,11 +21,15 @@
 #      higher (driver field);
 #   6  missed waits for the window (a); missed by the assignee, or by someone who is not the offerer,
 #      is refused (b); the offerer marks b missed; offered again from the page to odoyle, who accepts,
-#      records and marks done; the old crew's confirm is refused and mokafor confirms (driver missed).
+#      records and marks done; the old crew's confirm is refused and mokafor confirms (driver missed);
+#   7  a traveler on route version 1 of co.acme.routes@1.0.0: the 1.1.0 edition is published and adopted;
+#      mokafor's preview (Slump test added, Reinforcement changed); a stale delta hash is refused and
+#      so is a fresh one from lhartmann, nothing written; mokafor applies: version 2 with the slump step;
+#      the location is set on the web and shown (driver reconfigure).
 #
-# Drivers: dev/demos/p2_rt2a_demo.py <mode> (clauses 1 to 3) and dev/demos/p2_rt2a_demo_b.py <mode>
-# (4 to 6). Each call prints `ok ...` lines and a last line `RESULT <line>`;
-# a miss exits 1. `CLAUSES="1 3"` (a space list, default all six) runs only those clauses; a clause that
+# Drivers: dev/demos/p2_rt2a_demo.py <mode> (clauses 1 to 3), dev/demos/p2_rt2a_demo_b.py <mode>
+# (4 to 6) and dev/demos/p2_rt2a_demo_c.py <mode> (7). Each call prints `ok ...` lines and a last line `RESULT <line>`;
+# a miss exits 1. `CLAUSES="1 3"` (a space list, default all seven) runs only those clauses; a clause that
 # is not in the list does not call its driver. Backends: `TL_DEMO_BACKENDS` (space list, default
 # "sqlite postgres"); postgres is a throw-away database on TL_PG_URL (`just dev up`), dropped afterwards;
 # an unreachable server is a failure, not a skip. The server runs in its own process group and is stopped
@@ -41,9 +46,9 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4 5 6}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 6 7}"
 for c in $CLAUSES; do
-  case "$c" in 1 | 2 | 3 | 4 | 5 | 6) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 6" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 7) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 7" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
@@ -173,6 +178,11 @@ run_backend() {
     step "[$backend] clause 6: missed waits for the window; refusals; the reassignment; the old crew cannot confirm (driver missed)"
     driver 6 p2_rt2a_demo_b.py missed
     clause 6 "$RESULT"
+  fi
+  if want 7; then
+    step "[$backend] clause 7: a traveler reconfigured to version 2 on the web; a stale and a fresh hash refused; the location shown (driver reconfigure)"
+    driver 7 p2_rt2a_demo_c.py reconfigure
+    clause 7 "$RESULT"
   fi
   stop_server
 
