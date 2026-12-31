@@ -47,3 +47,18 @@ recommended default, and what changes for users. (The web evidence piece, U5, do
 16. **Should an open start blocker also stop "on site"?** The blocker stops "on the way". A crew that skips that step
     can still report "on site" or "done". Default: stop "on the way" only, as the decision record says; the blocker
     still shows on the assignment.
+
+## New (2026-12-31, from building reconfigure and planning agents; the build takes the default unless you say otherwise)
+
+19. **A finished traveler is flagged because its item changed. What then?** It cannot be reconfigured once it is complete.
+    Default: leave the flag on it for now and decide later how to reopen one.
+20. **May a route change remove a step that was offered to someone who declined?** Default: no, so the people barred from
+    signing that step stay barred.
+21. **A route change can lower earned percent, and the preview shows only the traveler's figure, not the work package's.**
+    Default: accept both.
+22. **May a crew report "on the way" or "on site" before the first day of its window?** Default: yes, as built.
+23. **May an AI agent propose a reconfigure?** The decision record lists it as something an agent may propose, but agents
+    are not allowed to see the preview the proposal must be based on, and the rule for this increment says agents never
+    reconfigure. Default (stricter): no. A person previews and applies it.
+24. **A project has stopped using a route package, but a running traveler was made from it. May a controller still
+    reconfigure that traveler?** Default: yes, within the version it was made with.
