@@ -1,0 +1,46 @@
+# P2-COMPLETIONS-S9 — the frozen record of what a certificate signature covered (Q19)
+
+Status: draft until S8 is merged and Q42 is answered | kind: piece | review: full (security) | Branch: `p2/register-comp-s9`
+Stop: 160 production lines. No approval is recorded.
+
+## Goal
+Signing `mc` stores counts and a fingerprint of everything the signature rested on. The certificate table shows the
+counts and says whether those records changed since.
+
+## Facts
+- `holds.py:99` `_assess` already reads members, routes, travelers and items at the lowest viewer; `:149` `_subsystem`
+  builds the checks. `blockers` (`:83`) runs inside `check_step` before S8's `require_attest`, so a code is only
+  computed for a clean, readable subsystem.
+- `sections.py:118` `_certificate` reads the signing event's payload (`_signatures`). It is the reader's view; the
+  fingerprint is not.
+
+## What
+- New `completions/attest.py` `attest(conn, system_id, step_key)` inside `use_viewer(confidentiality.LOWEST)`.
+  `traveler_subject.py` `SYSTEM_SUBJECT` declares it.
+- Hash: sha256 of canonical JSON of, sorted: per member (tag id, class, state); per counted member its traveler id,
+  package, route id and per step (key, attempt, state, newest fact event id, sheet id, sheet status); and the
+  turnover step's newest fact event id and sheet id. Never the turnover step's own state, a clock or the reader.
+- Counts: `tags`, `tags_without_itr`, `itr_travelers`, `itr_steps_confirmed`, `itr_steps_waived`.
+- Certificate table, per standing signature: `Tags covered`, `ITR steps verified`, `ITR steps waived`,
+  `Records covered` = `no change` or `changed since signing` (recomputed hash against the stored one); `n/a` for all
+  four when `open_a` is `n/a` (the lowest viewer cannot check, Q33).
+
+## Rules (`tests/test_attest.py`, both databases)
+| Rule | Fails if |
+|---|---|
+| recomputed right after signing equals the stored hash | the signature changes its own fingerprint |
+| a sheet returned, a step redone, a tag added or removed each say `changed` | part left out of the hash |
+| a category A item raised afterwards leaves `no change` (it shows under `Open now`) | items hashed |
+| two readers of different clearance get the same hash | reader's viewer used |
+| a subsystem the lowest viewer cannot check shows `n/a`, no count | count leaks |
+| an existing test that signs sends the code it read from the traveler | a bare confirm still works |
+Mutants (sentinel plus 4): sheet status dropped; member state dropped; reader's viewer; n/a guard removed.
+
+## Allowed paths
+`completions/src/tl_mod_completions/{attest.py,traveler_subject.py,sections.py,holds.py}`, completions tests, tests and
+`dev/demos/p2_completions_demo.py` that confirm a turnover step (consequential), `docs/reports/P2-COMPLETIONS/S9.md`.
+Not: route, viewers, baselines.
+
+## Gate and demo
+`just check`; `just gate` completions, tl-web; `just gate-pg` completions; `just demo P2-COMPLETIONS` on both.
+Demo clause 9 (T7): a confirm without the code is refused; signing works; the page shows the covered counts.

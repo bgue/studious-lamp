@@ -1,5 +1,39 @@
 # Increment plan — P2-COMPLETIONS Completions: systems, ITRs as traveler steps, certificates, dossiers
 
+## Re-plan r5 (2026-12-31): slice 1b, before first site use
+Base `p2/register` @01367ed51. Specs are the source; this section holds order, gates and slice 2.
+| Id | What | Waits for | Demo clause |
+|---|---|---|---|
+| T5 | `tl report completions` | nothing | 9 |
+| T6 | own check sheets: a runbook section, nothing to build (Q27) | nothing | 13 |
+| S10 | withdraw a signed certificate (Q32) | Q44 | 10 |
+| S11 | redo ITRs and hold on an ended sheet (Q38, Q41) | S10, Q45, Q46 | 11, 12 |
+| S8 | confirm hook: a signature carries what it covers | P2-RT2A S7c merged, Q43 | none |
+| S9 | frozen record on the certificate (Q19) | S8, Q42 | 9, 12 |
+| T7, T8 | demo clauses 9 to 13; docs | S9, S10, S11, T5 | 9 to 13 |
+Shared files: S8 and P2-RT2A S7c both change route `commands.py` and `errors.py` (S7c first). S11 and S8b both change
+completions `handlers/members.py` (one line in S8b; second merger rebases). S8b's route `create.py` is touched by no piece
+here. S8 and S10 change route handlers apart from each other; S9 and S11 both change `holds.py` or `sections.py`: one at
+a time (S10, S11, then S8, S9).
+
+Owner gates, all PENDING (none approved): G6 S8 core `TravelerSubject.attest`, `ConfirmStep`/`WaiveStep` `attest_hash`,
+event field `attest`, traveler detail response field, baselines; G7 S9 certificate rows; G8 S10 command and API route
+`WithdrawCertificate`, event `System.CertificateWithdrawn` (feed, webhook rows), workflow `route.traveler` v2; G9 S11
+command and API route `RedoItrs`, a finished traveler may be voided by it; G10 T5 report (export of tag numbers).
+No new access word, no new schema file, no API removal. ADR-0090 amendment lines for d5 (Complete is final no longer),
+d6 (Q42, Q43) go with G6 and G8.
+
+### Slice 2 outline (not planned yet)
+1. Package section `completions`: phases per ITR step and holds per certificate step; publish checks.
+2. ITRs of phases B and C (content from the company); travelers already made get them by reconfigure.
+3. `mc` holds on phase A only; `rfc` then `rfsu` as further signed steps on the subsystem traveler; client acceptance.
+4. Handover of a system once its subsystems reach RFSU; `EditSystem`, `VoidSystem`.
+5. Dossier and controller export; burn-down; register items as members; punch `open_issues` if still wanted.
+Blocked by: the walkdown check fails a signed step with no check sheet, so `rfc` needs a sheet or that check changed
+(DEFERRED); finished travelers cannot take a new step (needs S10's reopen); B and C check sheets and the phase words come
+from the owner; withdrawal must undo later certificates first (order rule); register members need the restricted-member
+rule (a member the lowest reader cannot read holds, Q33); one blocker statement per check must stay flat at site size.
+
 ## Re-plan r1 (2026-12-29)
 This section wins over everything below it. The text below is the 2026-12-19 plan, kept for its detail on slice 2.
 ADR-0090 is accepted (2026-12-20) and design questions Q1 to Q18 stand on their defaults. Base: `p2/register` @245cdc7f8.
