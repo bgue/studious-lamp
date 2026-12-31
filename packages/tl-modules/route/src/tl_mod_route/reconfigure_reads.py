@@ -95,6 +95,8 @@ def preview(
     """The plan for the traveler ``key``; ``None`` when it is absent, in another project or
     hidden. No ``target_version`` is the highest one of the route in the package the plan takes.
     Raises what the command would raise while planning."""
+    if "\x00" in key:  # no key holds one, and Postgres refuses it as a parameter
+        return None
     visible, extra = confidentiality.not_hidden_each("r.id")
     found = conn.execute(
         text(_ID_SQL.format(visible=visible)), {"scope": scope, "key": key, "no": False, **extra}
@@ -196,6 +198,8 @@ def _configured_differs(
 
 def due(conn: Connection, scope: str, *, after: str | None = None, limit: int = 50) -> DuePage:
     """The travelers behind among the next ``limit`` the viewer reads, by key, after ``after``."""
+    if after is not None and "\x00" in after:  # as above: no ``next`` was ever this
+        return DuePage([], None)
     limit = max(1, min(limit, MAX_DUE))
     params: dict[str, Any] = {
         "scope": scope,

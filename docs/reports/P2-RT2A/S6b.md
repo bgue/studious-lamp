@@ -54,3 +54,7 @@ Event `Traveler.LocationSet` v1 (no `compat-update`); two GET routes closed to a
 - The due read writes nothing (it runs in a read-only unit; only the preview's row counts are checked).
 - A hidden traveler's `Traveler.LocationSet` in events, feed and webhooks: rests on the stream's class filter.
 - Statement counts for a ledger-backed schema provider.
+
+## Security review (stronger tier, 32aff4028): no leak; 1 MD, 2 LO
+- F1 MD a null character in `after` or the key answered 500 on Postgres: fixed (both reads answer as for a missing key), tested on both.
+- F2 LO an id typed as the location, F3 LO a voided scope item: DEFERRED. The permission entry was written by the orchestrator.

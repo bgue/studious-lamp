@@ -393,3 +393,13 @@ def test_the_preview_asks_the_commands_plan(
 
     monkeypatch.setattr(reads, "plan", spy)
     assert preview(world, traveler) is not None and asked == [2]
+
+
+def test_a_null_character_names_no_traveler_and_starts_no_page(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    world.traveler()
+    publish(schema_dir, 2)
+    with reading(world) as conn:
+        assert reads.preview(conn, SCOPE, "a\x00b") is None
+    assert due(world).rows and due(world, after="a\x00b") == reads.DuePage([], None)
