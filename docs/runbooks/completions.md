@@ -93,9 +93,15 @@ A changed question needs four version steps: the form `version` +1, the step's `
    uv run tl schema package publish co.acme.completions@1.1.0
    ```
 3. Publishing retires the old form template for every project at once. Change sheets before ITRs are generated. Else
-   adopt the package (`schema-package-change.md`, "Registry lifecycle"), then run `uv run tl traveler reconfigure KEY`
-   for each unfinished ITR traveler. A step already recorded keeps the old version of the sheet. A different package
+   adopt the package (`schema-package-change.md`, "Registry lifecycle"), then run
+   `uv run tl traveler reconfigure KEY --project P200 --reason "new check sheet"` for each unfinished ITR traveler
+   (`uv run tl traveler due --project P200` lists them). A step already recorded keeps the old version of the sheet. A different package
    name after ITRs exist leaves them "on another route".
+
+Two things to keep:
+- Never have two packages in force that both hold `subsystem-turnover` (a subsystem is then refused) or an ITR route for
+  the same class (generate is refused). That is why the copy keeps the package name of the sample.
+- Keep the walkdown question that fails on "no". A failed answer is what holds the signature.
 
 ## Verify
 - `uv run tl completions show 200-01 --project P200`: the certificate table names who recorded and who signed.
