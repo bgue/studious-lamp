@@ -6,7 +6,8 @@ so with the traveler's scope item (hop two); one with no traveler is its own sub
 assignment is absent from lists, not counted, and ``None`` in a detail. No read of
 rows reads the clock (``my_work_today`` takes ``today``) or asks a question for each row: at most
 five statements a call (the assignments, their lines, and the three reads of the step states).
-``acts_of`` alone reads the site's day of now, and the ledger once for each crew among its rows.
+``acts_of`` alone reads the site's day of now and the ledger: a crew once, and an assignment's own
+events for a row that waits for the offerer or a controller.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from typing import Any, Final
 from sqlalchemy import Connection, bindparam, text
 from sqlalchemy.engine import RowMapping
 from tl_core import confidentiality
+from tl_core.auth.access_words import table_word
+from tl_core.auth.module_roles import effective_roles, holder_for_actor
 from tl_mod_route import views as route_views
 
 from tl_mod_assign import crew_set
@@ -142,6 +145,21 @@ _COLUMNS = (
 _LINES_SQL = text(
     f"SELECT assignment_id, line_no, kind, step_key, text, qty, unit FROM {LINE_TABLE} "
     "WHERE assignment_id IN :ids ORDER BY assignment_id, line_no"
+).bindparams(bindparam("ids", expanding=True))
+
+
+#: The acts of whoever the work is offered to (the foreman of a crew), by state.
+_ASSIGNEE_ACTS: Final = {OFFERED: ("accept", "decline", "counter"), COUNTERED: ("decline",)}
+#: The acts of whoever does the work (any member of a crew), by state.
+_REPORT_ACTS: Final = {
+    ACCEPTED: ("on_the_way", "on_site", "done"),
+    ON_THE_WAY: ("on_site", "done"),
+    ON_SITE: ("done",),
+}
+#: The module role word that decides like the offerer (``handlers.life.CONTROLLER_WORD``).
+_CONTROLLER: Final = "controller"
+_OFFERED_BY_SQL = text(
+    f"SELECT id, offered_by FROM {ASSIGNMENT_TABLE} WHERE id IN :ids"
 ).bindparams(bindparam("ids", expanding=True))
 
 
@@ -395,26 +413,53 @@ def my_work_today(
 
 def acts_of(
     conn: Connection, scope: str, rows: Sequence[AssignmentRow], actor: str
-) -> dict[str, str]:
-    """By key, what ``actor`` may do now with each of ``rows`` (already read as them): ``accept``
-    or ``done``, as the commands decide it (the person; the crew's foreman, a member today)."""
+) -> dict[str, tuple[str, ...]]:
+    """By key, what ``actor`` may do now with each of ``rows`` (already read as them); a row with
+    no act is left out. Advisory: the command decides (an answer to a crew's proposal is also
+    checked against the proposed days)."""
     day = crew_set.today(conn, scope)
-    found: dict[str, str] = {}
     crews: dict[str, crew_set.CrewSpans] = {}  # each crew is folded once
+    words: frozenset[str] | None = None
+
+    def holds(word: str) -> bool:
+        nonlocal words
+        if words is None:  # one look at the roles, and only when a row asks
+            holder = holder_for_actor(conn, actor)
+            words = effective_roles(conn, holder, scope=scope, module="assign").words
+        return word in words
+
+    def awaits_decider(row: AssignmentRow) -> bool:
+        return row.state == COUNTERED or (row.state in WORKING_STATES and day > row.window_end)
+
+    asked = [row.id for row in rows if awaits_decider(row)]
+    offerer: dict[str, str] = {}
+    if asked:
+        offerer = {str(i): str(who) for i, who in conn.execute(_OFFERED_BY_SQL, {"ids": asked})}
+    found: dict[str, tuple[str, ...]] = {}
     for row in rows:
-        act = {OFFERED: "accept", **dict.fromkeys(WORKING_STATES, "done")}.get(row.state)
-        if act is None:
-            continue
-        if row.assignee_kind == PERSON:
-            may = row.assignee_id == actor
-        else:
-            if row.assignee_id not in crews:
-                crews[row.assignee_id] = crew_set.spans_of(conn, row.assignee_id)
-            spans = crews[row.assignee_id]
-            who = spans.foreman_on(day) if act == "accept" else spans.members_on(day)
-            may = actor in who
-        if may:
-            found[row.key] = act
+        acts: tuple[str, ...] = ()
+        theirs = _ASSIGNEE_ACTS.get(row.state) or _REPORT_ACTS.get(row.state)
+        if theirs is not None:
+            if row.assignee_kind == PERSON:
+                mine = row.assignee_id == actor
+            else:
+                if row.assignee_id not in crews:
+                    crews[row.assignee_id] = crew_set.spans_of(conn, row.assignee_id)
+                spans = crews[row.assignee_id]
+                hears = row.state in _ASSIGNEE_ACTS  # the foreman's; reporting is any member's
+                mine = actor in (spans.foreman_on(day) if hears else spans.members_on(day))
+            acts = theirs if mine else ()
+        if (
+            row.id in offerer
+            and (offerer[row.id] == actor or holds(_CONTROLLER))
+            and actor not in crew_set.refused_set(conn, row.id, crews=crews)
+        ):
+            acts += ("answer",) if row.state == COUNTERED else ("missed",)
+        if row.state in (DECLINED, MISSED, CANCELLED) and row.traveler_key:
+            if holds(table_word("assign.offer")):
+                acts = ("offer_again",)
+        if acts:
+            found[row.key] = acts
     return found
 
 

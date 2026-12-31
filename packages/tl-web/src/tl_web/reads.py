@@ -816,8 +816,10 @@ class WebReadClient:
         )
         return found
 
-    def assignment_acts(self, project: str, rows: Sequence[AssignmentRow]) -> dict[str, str]:
-        """By key, ``accept`` or ``done`` when the caller may do it now; ``rows`` came from a
+    def assignment_acts(
+        self, project: str, rows: Sequence[AssignmentRow]
+    ) -> dict[str, tuple[str, ...]]:
+        """By key, the acts the caller may do now; ``rows`` came from a
         read above, so they are the caller's to see."""
         return assign_routes.acts_of(self._ctx, project, list(rows), self._principal.actor)
 

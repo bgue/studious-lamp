@@ -63,20 +63,24 @@ def _line(line: Any, project: str) -> dict[str, Any]:
     }
 
 
-def _acts(detail: AssignmentDetail, project: str, mine: str | None) -> list[dict[str, Any]]:
-    """The acts this reader may use now: ``mine`` is accept or done as the view allows, and the
-    confirm link once done."""
+def _acts(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> list[dict[str, Any]]:
+    """What this page offers of the view's ``acts`` (accept, done, offer again), and the confirm
+    link once done."""
     base = f"/web/p/{project}/assignments/{detail.row.key}"
-    if mine == "accept":
+    if "accept" in acts:
         return [{"form": True, "action": f"{base}/accept", "label": "Accept"}]
-    if mine == "done":
+    if "done" in acts:
         return [{"form": True, "action": f"{base}/done", "label": "Mark done"}]
+    if "offer_again" in acts:
+        traveler = f"/web/p/{project}/travelers/{detail.row.traveler_key}"
+        again = f"{traveler}/offer?from={detail.row.key}"
+        return [{"form": False, "action": again, "label": "Offer again"}]
     if detail.row.state == "Done":
         return [{"form": False, "action": f"{base}/confirm", "label": "Confirm"}]
     return []
 
 
-def _card(detail: AssignmentDetail, project: str, mine: str | None) -> dict[str, Any]:
+def _card(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> dict[str, Any]:
     """The block both pages show for one assignment: key, window, shift, place, state, lines."""
     row = detail.row
     return {
@@ -87,7 +91,7 @@ def _card(detail: AssignmentDetail, project: str, mine: str | None) -> dict[str,
         "place": row.place or "",
         "state": row.state,
         "lines": [_line(line, project) for line in detail.lines],
-        "acts": _acts(detail, project, mine),
+        "acts": _acts(detail, project, acts),
     }
 
 
@@ -103,11 +107,11 @@ def my_work_page(request: Request, project: str, today: str = "") -> Response:
         return not_found_page(request)
     client = _client(request)
     found = client.my_work_today(project, today=_day(today))
-    mine = client.assignment_acts(project, [detail.row for detail in found])
+    acts = client.assignment_acts(project, [detail.row for detail in found])
     return render(
         request,
         "my_work.html",
-        cards=[_card(detail, project, mine.get(detail.row.key)) for detail in found],
+        cards=[_card(detail, project, acts.get(detail.row.key, ())) for detail in found],
     )
 
 
@@ -130,9 +134,25 @@ def assignment_page(request: Request, project: str, key: str) -> Response:
         history.append(("Confirmed", _when(detail.confirmed_at)))
     if detail.cancel_reason:
         history.append(("Cancel reason", detail.cancel_reason))
+    if detail.decline_reason:
+        history.append(("Declined reason", detail.decline_reason))
+    if detail.counter_start:
+        history.append(("Proposed days", f"{detail.counter_start} to {detail.counter_end}"))
+    if detail.counter_shift:
+        history.append(("Proposed shift", detail.counter_shift))
+    if detail.counter_reason:
+        history.append(("Counter reason", detail.counter_reason))
+    if detail.on_the_way_at:
+        history.append(("On the way", _when(detail.on_the_way_at)))
+    if detail.on_site_at:
+        history.append(("On site", _when(detail.on_site_at)))
+    if detail.missed_reason:
+        history.append(("Missed reason", detail.missed_reason))
+    if detail.reassigned_from_key:  # None for a reader who may not read the source
+        history.append(("Replaces", detail.reassigned_from_key))
     return render(
         request,
         "assignment.html",
-        card=_card(detail, project, client.assignment_acts(project, [detail.row]).get(key)),
+        card=_card(detail, project, client.assignment_acts(project, [detail.row]).get(key, ())),
         history=history,
     )
