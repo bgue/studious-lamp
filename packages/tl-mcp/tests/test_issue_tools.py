@@ -24,6 +24,7 @@ from tl_core.services import proposals
 from tl_core.services.errors import ProposalNotFoundError
 from tl_mod_assign.testing import RtWorld
 from tl_mod_quality.testing import provider
+from tl_mod_route import views as route_views
 from tl_testkit.mcp.mcp_harness import McpHarness
 
 PROJECT, SCOPE, AGENT = "P123", "project:P123", "agent:triage"
@@ -180,3 +181,29 @@ def test_an_agent_runs_neither_command_itself(rig: Rig, tmp_path: Path, name: st
     assert answer.status_code == 403, answer.text
     assert answer.json()["error"] == "agent_must_propose"
     assert rig.world.count("events") == events
+
+
+def test_to_an_agent_the_traveler_of_an_issue_is_a_missing_one(rig: Rig) -> None:
+    """Issues are closed to agents, and the traveler carries the issue's key and title (P2-RT2A S7a,
+    review F1). A person still reads it."""
+    ncr = str(
+        rig.world.call(
+            "uma", "RaiseIssue", issue_type="ncr", title="Crack", severity="minor"
+        ).stream_id
+    )
+    traveler = rig.key(
+        str(rig.world.scalar("SELECT id FROM cur_route_traveler WHERE subject_id = :i", i=ncr))
+    )
+    never = f"{traveler[:-4]}9999"
+
+    def said(key: str) -> str:
+        with pytest.raises(ToolError) as refused:
+            asyncio.run(rig.env.server.call_tool("get_traveler", {"project": "P123", "key": key}))
+        return str(refused.value).replace(key, "KEY")
+
+    assert said(traveler) == said(never)
+    scope = "project:P123"
+    with open_uow(rig.world.db, readonly=True) as uow:
+        for actor, reads in (("agent:claude", False), ("user:uma", True)):
+            found = route_views.traveler_detail_for(uow.conn(), scope, traveler, actor)
+            assert (found is not None) is reads, actor

@@ -51,7 +51,8 @@ for the readers not in `MAY_READ_SECRET`; for those in it assert the surface doe
 marker scan (`hidden_things`): no word of the restricted line in anything a reader outside `MAY_READ_SECRET` is given.
 
 ## Surfaces
-- API: the read routes are shared with `route` (`tl_api/routes/assign.py`); closed to agents (`assign.view`).
+- API: the read routes are shared with `route` (`tl_api/routes/assign.py`); an agent reads the list and
+  the detail (also MCP `list_assignments`, `get_assignment`), not `my-work`.
 - Web (`tl_web/pages/`): `assignments` (my work today, the assignment page and its history lines), `assignment_acts` (the offer page
   for a traveler, accept, decline, counter, answer, on the way, on site, missed, done; the offer takes a crew and `?from=` offers again),
   `assignment_confirm`. The web acts are P2-RT2A T2, T3a, T3b and S10.
@@ -63,7 +64,7 @@ marker scan (`hidden_things`): no word of the restricted line in anything a read
   `hooks.py`, texts in `crew_errors.py`. `tl assign list`, `show`, `form`, `add-member`, `end-member`, `set-foreman`,
   `disband`; the crew list, page and forms on the web and terminal and the API routes come from the kit. Members and
   foreman are spans of days (`to_day` is the last day); nothing changes a past day. Word `assign.crew.manage`
-  (controller). The register and the commands are closed to agents; the generic record, history and event reads are not.
+  (controller). The commands are closed to agents; the register and the generic record, history and event reads are not.
   An assignment can name a crew (`crew_set.py`): the foreman accepts, a member records and reports it done, and
   everyone of the crew on a day of the work is barred from signing it.
 

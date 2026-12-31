@@ -72,7 +72,8 @@ def list_travelers_impl(
 
 
 def get_traveler_impl(ctx: McpContext, *, project: str, key: str) -> route_views.TravelerDetail:
-    """One traveler. Missing, hidden and other-project answer the same error."""
+    """One traveler. Missing, hidden, other-project and (to an agent) the traveler of an issue
+    answer the same error."""
     missing = f"no traveler {key}"
     if "\0" in project:
         raise RecordNotFoundError(missing)
@@ -81,8 +82,8 @@ def get_traveler_impl(ctx: McpContext, *, project: str, key: str) -> route_views
         _require_view(uow.conn(), ctx.actor, scope)
         found = None
         if "\0" not in key:
-            found = route_views.traveler_detail(
-                uow.conn(), scope, key, viewer=confidentiality.current_viewer()
+            found = route_views.traveler_detail_for(
+                uow.conn(), scope, key, ctx.actor, viewer=confidentiality.current_viewer()
             )
     if found is None:
         raise RecordNotFoundError(missing)

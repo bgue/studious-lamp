@@ -23,7 +23,8 @@
 ## Person data an agent sees
 - Crew: name, trade, state; members and foremen as account actor ids (`user:rob`) with from and to days. No display names.
 - Assignment: `assignee_id` and `assignee_name` (account actor id; for a crew the record id, and its key and name), `offered_by`,
-  `confirmed_by`, instants, window, place, free-text reasons and line texts.
+  `confirmed_by`, window, place, free-text reasons and line texts, and the instants: with `on_the_way_at` and `on_site_at` an agent
+  sees when a named account set out and arrived. A username may hold `@`, so an account id can be an email address.
 - Traveler: how many accounts recorded a step, never who; held and refused reasons.
 - Record ids are in traveler and assignment replies, as over REST. No history or event read was added.
 - An agent can list by `assignee` and `on`, so it can put together one person's work of a day, though `my-work` is closed (ADR-0070 d7
@@ -51,3 +52,8 @@ a tool without `require_word` (2), `agent_read` false (1).
   keys and filters are refused cleanly. `kit_tools.py` is outside this piece. The four new tools refuse it as a missing key.
 - The hidden-assignment step test forces the step statement's filter: an assignment takes its traveler's class, so no data builds one.
 - The CLI crew register read by an agent is covered by the kit group's generic test, not with `crews`.
+
+## Security review (stronger tier, 9ecc3e16f): no restricted record leaks; 2 MD, 4 LO
+F1 MD the traveler of a quality issue was open to agents: now a missing one (REST, MCP). F2 MD `p2_qual_demo.py` expected 403: rows updated
+(outside the allowed paths). F3 LO null characters in keys and filters refused, the project text DEFERRED. F4 LO said above. F5 LO the
+command line reads: DEFERRED. F6 LO READMEs corrected.

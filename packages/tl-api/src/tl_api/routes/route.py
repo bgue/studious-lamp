@@ -144,8 +144,8 @@ def get_traveler(ctx: Ctx, actor: Reader, project: str, key: str) -> TravelerDet
     """One traveler with its steps. 404 `record_not_found` when it is missing or hidden (one
     answer for both)."""
     with ctx.backend(True) as uow:
-        detail = route_views.traveler_detail(
-            uow.conn(), f"project:{project}", key, viewer=current_viewer()
+        detail = route_views.traveler_detail_for(
+            uow.conn(), f"project:{project}", key, actor, viewer=current_viewer()
         )
         if detail is None:
             raise RecordNotFoundError(MSG_NOT_FOUND)

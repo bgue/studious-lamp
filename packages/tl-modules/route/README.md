@@ -44,7 +44,8 @@ Crews (P2-RT2A): an assignment may name a crew; the foreman accepts, a member re
 - A traveler is hidden with its scope item (its subject link `route.Traveler` in `ModuleSpec.subjects`): absent from lists, uncounted, `None` in a detail.
 
 ## Surfaces
-- API: five GET read routes of travelers and assignments (`tl_api/routes/route.py`, `assign.py`); closed to agents (`route.view`).
+- API: five GET read routes of travelers and assignments (`tl_api/routes/route.py`, `assign.py`) and the reconfiguration preview and due list. An agent reads
+  the list and the detail of both at the lowest class (REST and MCP; not the traveler of an issue); preview, due and my-work are closed to it.
 - Web (`tl_web/pages/`): `travelers`, `steps`, `assignments`, `assignment_acts`, `assignment_confirm`, `step_confirm` (check, refuse, void); reads through `WebReadClient`.
 - CLI: `tl traveler ls`, `show`, `confirm`, `refuse` and `void`. QR: the traveler card shows the next ready step. Demo: `dev/demos/P2-RT1.sh`, 8 clauses.
 
