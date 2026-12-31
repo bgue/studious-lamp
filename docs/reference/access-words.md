@@ -82,6 +82,7 @@ A module role does not filter reads: a `superuser` grant gives no restricted rea
 | `requisitions.complete` | `user` | requisitions |
 | `requisitions.close` | `controller` | requisitions |
 | `requisitions.fulfil` | `user` | requisitions |
+| `assign.crew.manage` | `controller` | assign |
 
 ## How a module author uses a fine word
 
