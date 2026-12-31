@@ -1,4 +1,7 @@
-"""`tl traveler ls|show|confirm|refuse|void`: the traveler reads and a person's three acts.
+"""`tl traveler ls|show|preview|due|confirm|refuse|void|reconfigure|location`: the traveler reads,
+a person's three acts, and the reconfiguration verbs (P2-RT2A W6d). The reads of a reconfiguration
+run as the actor, and so do its act and the place (the due list itself lives in
+``tl_mod_route.reconfigure_reads``, which the API route calls too).
 
 The hook ref `tl_mod_route.cli:traveler_app` names the group `traveler`. Each verb first checks the
 access word `route.view` on the project for the actor (`--actor`, default the dev actor); a refusal
@@ -11,7 +14,7 @@ rule. No output carries an id or a hash, but for the fact event ids `confirm` pr
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, NoReturn
 
 import typer
 from tl_adapters.db import DbTarget, open_uow
@@ -31,13 +34,21 @@ from tl_core.confidentiality import Viewer, use_viewer, viewer_for_actor
 from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
-from tl_mod_route import views
-from tl_mod_route.commands import ConfirmStep, RefuseStep, VoidTraveler
+from tl_mod_route import reconfigure_reads, views
+from tl_mod_route.commands import (
+    ConfirmStep,
+    ReconfigureTraveler,
+    RefuseStep,
+    SetTravelerLocation,
+    VoidTraveler,
+)
 from tl_mod_route.errors import MSG_NO_STEP
-from tl_mod_route.handlers.acts import handle_void_traveler
+from tl_mod_route.handlers.acts import handle_set_traveler_location, handle_void_traveler
 from tl_mod_route.handlers.common import attempt_facts, facts_of
 from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_step
+from tl_mod_route.handlers.reconfigure import handle_reconfigure_traveler
 from tl_mod_route.names import DONE, VIEW
+from tl_mod_route.reconfigure_reads import ReconfigurationPreview
 
 traveler_app = typer.Typer(no_args_is_help=True)
 
@@ -280,3 +291,153 @@ def traveler_void(
         reason=reason,
     )  # fmt: skip
     typer.echo(f"voided {found.row.key}  version {version}")
+
+
+# --- the reconfiguration (P2-RT2A W6d; ADR-0070 d5) ----------------------------------------------
+
+Place = Annotated[str, typer.Argument(help="Where the carried thing is, up to 40 characters.")]
+To = Annotated[
+    int | None, typer.Option("--to", min=1, help="The route version; the highest when absent.")
+]
+After = Annotated[str | None, typer.Option("--after", help="The next of the page before.")]
+Limit = Annotated[
+    int,
+    typer.Option(
+        "--limit", min=1, max=reconfigure_reads.MAX_DUE, help="Travelers examined (1 to 100)."
+    ),
+]
+
+
+def _no_traveler(key: str) -> NoReturn:
+    """The answer to a key that names no traveler the viewer may read; a null character is one."""
+    fail(f"no traveler {key.replace(chr(0), chr(92) + '0')}")
+
+
+def _preview(
+    db: DbTarget, scope: str, key: str, who: str, target: int | None
+) -> tuple[views.TravelerDetail, ReconfigurationPreview]:
+    """The traveler as ``who`` reads it, and the preview of the reconfiguration to ``target``
+    (the highest version when absent), read as ``who``'s viewer. Writes nothing."""
+    if "\x00" in key:
+        _no_traveler(key)
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        with use_viewer(viewer_for_actor(uow.conn(), who)):
+            found = _read(uow, scope, key, who)
+            delta = reconfigure_reads.preview(uow.conn(), scope, key, target)
+    if delta is None:
+        _no_traveler(key)
+    return found, delta
+
+
+def _shown(key: str, delta: ReconfigurationPreview) -> None:
+    """Print the preview, one labelled line each; ``none`` for an empty list."""
+
+    def names(items: list[str]) -> str:
+        return ", ".join(cell(item, 64) for item in items) or "none"
+
+    kept = ", ".join(f"{cell(k.step_key, 64)} ({k.why})" for k in delta.kept) or "none"
+    lines = [
+        f"traveler {key}",
+        f"target  {cell(delta.route_package, 64)} v{delta.target_version}",
+        f"added  {names(delta.added)}",
+        f"dropped  {names(delta.dropped)}",
+        f"changed  {names(delta.changed)}",
+        f"kept  {kept}",
+        f"inspections to plan  {names(delta.inspections_to_plan)}",
+        f"inspections to cancel  {names(delta.inspections_to_cancel)}",
+        f"earned before  {cell(delta.earned_before, 200)}",
+        f"earned after  {cell(delta.earned_after, 200)}",
+        f"completes the traveler  {'yes' if delta.completes else 'no'}",
+    ]
+    for line in lines:
+        typer.echo(line)
+
+
+@traveler_app.command("preview")
+def traveler_preview(
+    ctx: typer.Context,
+    key: Key,
+    project: Project,
+    to: To = None,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Show what reconfiguring the traveler to a route version would do. Writes nothing."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    found, delta = _preview(db, scope, key, who, to)
+    _shown(found.row.key, delta)
+
+
+@traveler_app.command("reconfigure")
+def traveler_reconfigure(
+    ctx: typer.Context,
+    key: Key,
+    project: Project,
+    reason: Reason,
+    to: To = None,
+    yes: Yes = False,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Move an Open or In progress traveler to a route version and to its subject's values now.
+
+    Shows the preview, asks, then sends the hash of what it showed; a change in between is refused.
+    """
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    found, delta = _preview(db, scope, key, who, to)
+    _shown(found.row.key, delta)
+    if not yes:
+        typer.confirm("reconfigure this traveler?", abort=True)
+    version = _run(
+        db, handle_reconfigure_traveler, ReconfigureTraveler, actor=who, scope=scope,
+        traveler_id=found.row.id, target_version=delta.target_version,
+        delta_hash=delta.delta_hash, reason=reason,
+    )  # fmt: skip
+    typer.echo(f"reconfigured {found.row.key}  version {version}")
+
+
+@traveler_app.command("due")
+def traveler_due(
+    ctx: typer.Context,
+    project: Project,
+    after: After = None,
+    limit: Limit = 50,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """List the Open or In progress travelers that are behind, by key, a page at a time."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        with use_viewer(viewer_for_actor(uow.conn(), who)):
+            page = reconfigure_reads.due(uow.conn(), scope, after=after, limit=limit)
+    for row in page.rows:
+        typer.echo(f"{row.key}  {cell(row.subject_key)}  v{row.route_version}  {row.why}")
+    if page.next is not None:
+        typer.echo(f"next: {page.next}")
+
+
+@traveler_app.command("location")
+def traveler_location(
+    ctx: typer.Context,
+    key: Key,
+    place: Place,
+    project: Project,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Say where the carried thing of the traveler is, while it is Open or In progress."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    who, _ = enter(db, scope, actor)
+    if "\x00" in key:
+        _no_traveler(key)
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        with use_viewer(viewer_for_actor(uow.conn(), who)):
+            found = _read(uow, scope, key, who)
+    version = _run(
+        db, handle_set_traveler_location, SetTravelerLocation, actor=who, scope=scope,
+        traveler_id=found.row.id, location_ref=place,
+    )  # fmt: skip
+    typer.echo(f"located {found.row.key}  place {cell(place, 200)}  version {version}")
