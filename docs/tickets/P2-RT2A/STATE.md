@@ -18,14 +18,14 @@ T5 t mrg f 08b817717 demo clauses 4-6
 T6 t mrg l 5f530ae4 runbook, module pages, DEFERRED
 T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
-S6b p disp f - preview, due list, location
-S7a p todo f - agent reads; after S6b
+S6b p mrg f 2160ccadf preview, due list, location
+S7a p disp f - agent reads
 S7b p todo f - four propose tools; after S7a
-W6a t todo f - web preview, apply; after S6b
-W6c t todo f - web due list; after W6a
-W6b t todo f - web location, links; after W6c
-W6d t todo f - tl traveler four verbs; after S6b
-T8a p disp f - route package 1.1.0; any time
+W6a t mrg f 094af114c web preview, apply
+W6c t mrg f 1c37bbdbd web due list
+W6b t mrg f d91cc4e9b web location, links
+W6d t mrg f fe31cff1f tl traveler four verbs
+T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
 T8b t todo f - demo clause 7; after T8a, W6b
 S8a p todo f - seed, demos adopt; after T8b, S7b
 S8b p todo f - adoption flip; parked at G6
@@ -63,6 +63,7 @@ S3, S4, S9 reviewed and answered (APPROVALS 2026-12-30, 2026-12-31)
 S5 F1 HI fixed (S5.md; hidden source id in Offered); core SCANNED_STREAM_TYPES entry: owner review pending
 S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
+Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
 
 ## OPEN
 Q13 cancel a done assignment; needs owner raised r2 (default built)

@@ -28,6 +28,9 @@ Rules of thumb the code applies, so a reviewer can predict a result:
   not change and only a person can tell.
 * A package form is compared by its code, whether a permit kind names it or not: a changed
   question or setting is ``constraining``, a new version number or title is ``additive``.
+* A route is compared version by version: a new route is ``additive``, a changed version
+  ``constraining``, a dropped one ``deprecation``. A new version of a known route is ``additive``
+  for scope items (the version is named) and ``constraining`` for the rest (work follows it).
 * The report is deterministic: changes are sorted by path and code, and ``digest`` is the SHA-256
   of the canonical JSON of the base, the target and the changes. A review that approved a digest
   has approved exactly those changes.
@@ -38,7 +41,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from typing import Literal, cast
+from typing import Final, Literal, cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -225,6 +228,7 @@ def classify_packages(old: PackageDoc | None, new: PackageDoc) -> Classification
         _ITEM_TYPE_FREE,
         sink,
     )
+    _routes(old, new, sink)
     return build_report(old.key(), new.key(), sink.items)
 
 
@@ -266,6 +270,33 @@ def _keyed_section(
                     path,
                     f"{name} of {words} {key} changed",
                 )
+
+
+#: The record type whose travelers are created on a route version somebody names.
+_NAMES_ITS_VERSION: Final = "awp.ScopeItem"
+
+
+def _routes(old: PackageDoc, new: PackageDoc, sink: _Sink) -> None:
+    """The versions of the routes. A new route is additive, and so is a new version of one for
+    scope items: who creates a traveler names the version. Every other new version is
+    constraining, because work on those records follows the highest one unasked. A version once
+    published stands, so any change to one, the order of its steps included, is constraining, and
+    one left out is a deprecation."""
+    known = {r.id for r in old.routes}
+    follows = {r.id for r in new.routes if r.applies_to.record_type != _NAMES_ITS_VERSION}
+    was = {(r.id, r.version): r.model_dump(mode="json") for r in old.routes}
+    now = {(r.id, r.version): r.model_dump(mode="json") for r in new.routes}
+    for name, version in sorted(set(was) | set(now)):
+        path, words = f"routes.{name}.v{version}", f"route {name} version {version}"
+        before, after = was.get((name, version)), now.get((name, version))
+        if before is None and name in known & follows:
+            sink.add("constraining", "route_version_added", path, f"{words} added")
+        elif before is None:
+            sink.add("additive", "route_added", path, f"{words} added")
+        elif after is None:
+            sink.add("deprecation", "route_removed", path, f"{words} removed")
+        elif before != after:
+            sink.add("constraining", "route_changed", path, f"{words} changed")
 
 
 def _unordered(value: object) -> object:

@@ -540,6 +540,32 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
             ("POST", "/web/p/{project}/travelers/{key}/void"),
         )
     },
+    # --- P2-RT2A W6a rows (reconfigure page): the preview GET and the apply POST
+    **{
+        (method, path): (
+            "the reconfigure page shows the preview of one traveler (version, package, step names "
+            "from the traveler or the key, why in words, earned percents, no record id); the POST "
+            "answers the command's refusal or the status line 'Reconfigured'; the one 404 for a "
+            "hidden traveler and the closed agent answer are walked in test_web_reconfigure.py"
+        )
+        for method, path in (
+            ("GET", "/web/p/{project}/travelers/{key}/reconfiguration"),
+            ("POST", "/web/p/{project}/travelers/{key}/reconfiguration"),
+        )
+    },
+    # --- P2-RT2A W6c row (the due list): the travelers of one project, keys and words only
+    ("GET", "/web/p/{project}/reconfiguration-due"): (
+        "the due list shows one row per traveler the reader may read (key, item key, version, why "
+        "in words) and a More link with the key of the last one examined; no count; the hidden "
+        "traveler and the agent are walked in test_web_reconfiguration_due.py"
+    ),
+    # --- P2-RT2A W6b row (set the location): the place is record text and is never echoed
+    ("POST", "/web/p/{project}/travelers/{key}/location"): (
+        "the set-location POST answers the command's refusal, the fixed text for a place that is "
+        "not one line of at most 40 characters, or the status line 'Location set'; the place is "
+        "never echoed; the hidden traveler, the agent and the readers are walked in "
+        "test_web_location.py"
+    ),
     # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
     **{
         (method, path): (

@@ -5,6 +5,18 @@
 <p>Subject {{ subject_key }}{% if subject_title %} {{ subject_title }}{% endif %}</p>
 <p>Route {{ route }}, version {{ version }}, state {{ state }}.</p>
 {% if offer %}<p><a href="{{ offer }}">Offer work</a></p>{% endif %}
+{% if place %}<p>Location: {{ place }}</p>{% endif %}
+{% if location %}<details><summary>Set location</summary>
+<form class="tl-form" method="post" action="{{ location }}" hx-post="{{ location }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label for="place-location">Location</label><input type="text" id="place-location" name="location" maxlength="40" required></p>
+<p><button type="submit">Set location</button></p>
+</form>
+</details>
+{% endif %}
+{% if reconfigure %}<p><a href="{{ reconfigure }}">Reconfigure</a></p>
+<p><a href="{{ due }}">Due for reconfiguring</a></p>
+{% endif %}
 <p id="log-status"></p>
 {% if void %}<details><summary>Void traveler</summary>
 <p>The steps confirmed on it stop counting.</p>

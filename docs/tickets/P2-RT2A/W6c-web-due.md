@@ -1,6 +1,6 @@
 # W6c web: travelers whose route or values moved
 
-kind: ticket | tier: haiku | review: full | Status: draft (after W6a; paste the S6b signature) | Branch `p2/register-rt2a-w6c`
+kind: ticket | tier: haiku | review: full | Status: ready (base: the W6a branch) | Branch `p2/register-rt2a-w6c`
 Size about 80 lines plus 100 of tests
 
 ## Goal
@@ -23,7 +23,11 @@ No total. A page may hold fewer rows than the limit, even none, with `next` set.
 ```python
 # pages/step_confirm.py: router, Reader, _client; PROJECT_ID, not_found_page, render
 # reads.py: WebReadClient._call_view(route_fn, route_routes.view_reader, route_routes.VIEW_WORD, **params)
-# tl_api/routes/route.py: <paste: the S6b due function, parameters, response model>
+# tl_api/routes/route.py (as route_routes):
+#   list_reconfiguration_due(ctx, actor, project, after: str | None = None, limit: int = 50) -> DuePage
+# DuePage (tl_mod_route.reconfigure_reads, exported by route_routes): rows: list[DueRow]; next: str | None
+# DueRow: key: str; subject_key: str | None; route_version: int; why: str ("version" | "values" | "unavailable")
+# pages/step_confirm.py after W6a: RECONFIGURE path, _reconfigure_page; its GET is /p/{project}/travelers/{key}/reconfiguration
 ```
 ## Context
 `pages/step_confirm.py`, `reads.py`, `templates/travelers.html`, `tests/walk.py`, `tests/test_web_reconfigure.py`.

@@ -97,7 +97,8 @@ def _acts(detail: AssignmentDetail, project: str, acts: tuple[str, ...]) -> list
     if detail.row.state == "Done":
         shown.append({"form": False, "action": f"{base}/confirm", "label": "Confirm"})
     if "cancel" in acts:
-        shown.append({"kind": "cancel", "action": f"{base}/cancel"})
+        state = detail.row.state  # the work may have moved on since the page was shown
+        shown.append({"kind": "cancel", "action": f"{base}/cancel", "state": state})
     if "offer_again" in acts:
         traveler = f"/web/p/{project}/travelers/{detail.row.traveler_key}"
         again = f"{traveler}/offer?from={detail.row.key}"

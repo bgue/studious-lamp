@@ -25,7 +25,7 @@ SCOPE = "project:P123"
 #: Public attributes of ``WebReadClient`` that are not reads (none today).
 #: ``assignment_acts`` reads nothing new: it says which act the caller may do on rows that
 #: ``list_assignments`` and its like have already answered.
-NOT_READS: frozenset[str] = frozenset({"assignment_acts", "open_step_keys"})
+NOT_READS: frozenset[str] = frozenset({"assignment_acts", "open_step_keys", "working_steps"})
 #: Reads of one awp record: this world holds none, so the route and the mirror both refuse (404).
 ABSENT = frozenset(
     {
@@ -46,6 +46,7 @@ ABSENT = frozenset(
         "get_materials_receipt",
         "get_materials_mto_line",
         "get_traveler",
+        "preview_reconfiguration",
         "get_assignment",
         "get_register_record",
     }
@@ -83,7 +84,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 75, (
+    assert len(MIRRORS) == 77, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -224,6 +225,12 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "locations": ((w.ids["open"],), {}, {"record_id": w.ids["open"]}),
         "list_travelers": ((P,), {}, {"project": P}),
         "get_traveler": ((P, "P123-TRV-9999"), {}, {"project": P, "key": "P123-TRV-9999"}),
+        "preview_reconfiguration": (
+            (P, "P123-TRV-9999"),
+            {"target_version": 2},
+            {"project": P, "key": "P123-TRV-9999", "target_version": 2},
+        ),
+        "list_reconfiguration_due": ((P,), {}, {"project": P}),
         "list_assignments": ((P,), {}, {"project": P}),
         "get_assignment": ((P, "P123-ASG-9999"), {}, {"project": P, "key": "P123-ASG-9999"}),
         "my_work_today": ((P,), {}, {"project": P}),

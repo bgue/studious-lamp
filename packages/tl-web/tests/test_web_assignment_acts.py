@@ -618,6 +618,7 @@ def test_each_new_history_line_shows_only_when_it_is_set(web: Web, world: WalkWo
 
 BAD = "! fill in every marked field"
 LOOK = "! look at the page again, then answer"
+MOVED = "! the work has moved on: look at the page again"
 PROPOSAL = {"window_start": "2026-12-07", "window_end": "2026-12-08", "shift": "night"}
 
 
@@ -973,13 +974,18 @@ def test_the_offerer_cancels_with_a_reason_and_without_one_nothing_is_written(
     assert f'action="{page}/cancel"' in web.get("uma", page).text
     assert f'action="{page}/cancel"' not in web.get("rob", page).text  # the assignee declines
     before = count(world, "Assignment.Cancelled")
-    refused = web.post("uma", f"{page}/cancel", {"reason": ""})
+    refused = web.post("uma", f"{page}/cancel", {"state": "Offered", "reason": ""})
     assert refused.status_code == 422 and BAD in refused.text
-    refused = web.post("rob", f"{page}/cancel", {"reason": "no"})
+    refused = web.post("rob", f"{page}/cancel", {"state": "Offered", "reason": "no"})
     assert f"! {MSG_NOT_OFFERER}" in refused.text
     assert count(world, "Assignment.Cancelled") == before
 
-    sent = web.post("uma", f"{page}/cancel", {"reason": "rained off"})
+    for state in ({}, {"state": "Accepted"}):  # not what the page showed: look again
+        moved = web.post("uma", f"{page}/cancel", {**state, "reason": "rained off"})
+        assert moved.status_code == 409 and MOVED in moved.text
+    assert count(world, "Assignment.Cancelled") == before
+
+    sent = web.post("uma", f"{page}/cancel", {"state": "Offered", "reason": "rained off"})
     assert sent.status_code == 200 and sent.text.strip().endswith("Cancelled</div>")
     assert count(world, "Assignment.Cancelled") == before + 1
     assert history(web, world, "uma", world.open_assignment)["Cancel reason"] == "rained off"
@@ -1010,7 +1016,7 @@ def test_cancel_is_shown_beside_confirm_on_done_work_and_not_on_site(
 def test_cancel_is_closed_to_the_agent_without_csrf_and_hidden_is_missing(
     web: Web, world: WalkWorld
 ) -> None:
-    base, why = f"/web/p/{PROJECT}/assignments", {"reason": "no"}
+    base, why = f"/web/p/{PROJECT}/assignments", {"state": "Offered", "reason": "no"}
     path = f"{base}/{world.key(world.open_assignment)}/cancel"
     assert web.post("bot", path, why).status_code == 401
     assert web.post("uma", path, why, token=None).status_code == 403

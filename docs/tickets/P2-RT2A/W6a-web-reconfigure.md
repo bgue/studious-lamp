@@ -1,7 +1,6 @@
 # W6a web: preview a reconfigure, then apply it
 
-kind: ticket | tier: haiku | review: full | Status: draft (dispatch after S6b merges; the supervisor pastes the S6b route
-signature under Interfaces) | Branch `p2/register-rt2a-w6a` | Size about 140 lines plus 150 of tests
+kind: ticket | tier: haiku | review: full | Status: ready (base: the S6b branch) | Branch `p2/register-rt2a-w6a` | Size about 140 lines plus 150 of tests
 
 ## Goal
 `GET /web/p/{project}/travelers/{key}/reconfiguration?target_version=` shows what a reconfigure would do; its form
@@ -28,7 +27,12 @@ Command `ReconfigureTraveler {traveler_id, target_version, delta_hash, reason (1
 # pages/step_confirm.py: router, Reader = guard("route.view"), _client(request) -> (client, principal), _form(request),
 #   _send(request, project, key, name, fields, done, invalid) -> Response  (adds traveler_id, actor, source, scope)
 # reads.py: WebReadClient._call_view(route_fn, route_routes.view_reader, route_routes.VIEW_WORD, **params)
-# tl_api/routes/route.py: <paste: the S6b preview function, its parameters and response model>
+# tl_api/routes/route.py (as route_routes):
+#   preview_reconfiguration(ctx, actor, project, key, target_version: int | None = None) -> ReconfigurationPreview
+#     raises RecordNotFoundError (404) for a hidden or missing traveler; the command's own errors otherwise (409, 422)
+# ReconfigurationPreview (tl_mod_route.reconfigure_reads, exported by route_routes): route_package: str; target_version: int;
+#   added, dropped, changed: list[str]; kept: list[KeptStep(step_key, why)]; inspections_to_plan: list[str] (step keys);
+#   inspections_to_cancel: list[str] (inspection keys); earned_before, earned_after: str | None; completes: bool; delta_hash: str
 ```
 Walk: add the two routes to `NO_RECORD_TEXT` in `tests/walk.py` under the traveler rows, each with one line of reason.
 
