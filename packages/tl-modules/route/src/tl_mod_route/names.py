@@ -117,9 +117,16 @@ INSPECTION_VERIFIED: Final = "Verified"
 INSPECTION_CANCELLED: Final = "Cancelled"
 PASSING_RESULT: Final = "accept"
 #: States of an assignment (`tl_mod_assign.names`): those that still wait for someone.
-ASSIGNMENT_OPEN_STATES: Final = ("Offered", "Countered", "Accepted", "Done")
+ASSIGNMENT_OPEN_STATES: Final = (
+    "Offered",
+    "Countered",
+    "Accepted",
+    "On the way",
+    "On site",
+    "Done",
+)
 #: The states of an assignment whose lines are being worked (their forms may be submitted).
-ASSIGNMENT_WORKING_STATES: Final = ("Accepted",)
+ASSIGNMENT_WORKING_STATES: Final = ("Accepted", "On the way", "On site")
 
 #: The phase of the constraint guard that holds the first step (ADR-0024).
 START_PHASE: Final = "start"

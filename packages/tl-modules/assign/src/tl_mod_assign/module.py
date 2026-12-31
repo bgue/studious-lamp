@@ -3,7 +3,7 @@
 The entry point ``throughline.modules`` / ``assign`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Assignment`` is offline class ``none``: every
 act is online only, so there are no offline drafts. The ``commands`` hook names ``ASSIGN_COMMANDS``:
-eight assignment commands and the five of a crew, none proposable (ADR-0040 decision 17). The crew
+eleven assignment commands and the five of a crew, none proposable (ADR-0040 decision 17). The crew
 is a kit record (``schema/modules/assign/kit.yaml``, rules in ``hooks.py``; ADR-0070 decision 1);
 the assignment is hand-written. ``ConfirmAssignment`` signs off the work of another person
 (``delegation: excluded:reserved``); the others carry the same mark because no agent path exists.
@@ -31,6 +31,9 @@ from tl_mod_assign.commands import (
     CounterAssignment,
     DeclineAssignment,
     MarkAssignmentDone,
+    MarkMissed,
+    MarkOnSite,
+    MarkOnTheWay,
     OfferAssignment,
 )
 from tl_mod_assign.handlers.confirm import handle_confirm_assignment
@@ -41,6 +44,9 @@ from tl_mod_assign.handlers.life import (
     handle_counter_assignment,
     handle_decline_assignment,
     handle_mark_assignment_done,
+    handle_mark_missed,
+    handle_mark_on_site,
+    handle_mark_on_the_way,
 )
 from tl_mod_assign.handlers.offer import handle_offer_assignment
 from tl_mod_assign.hooks import HOOKS
@@ -76,6 +82,9 @@ ASSIGNMENT_COMMANDS: tuple[AssignCommand, ...] = (
         CounterAssignment, handle_counter_assignment, ACCEPT, {"delegation": EXCLUDED_RESERVED}
     ),
     AssignCommand(AnswerCounter, handle_answer_counter, OFFER, {"delegation": EXCLUDED_RESERVED}),
+    AssignCommand(MarkOnTheWay, handle_mark_on_the_way, ACCEPT, {"delegation": EXCLUDED_RESERVED}),
+    AssignCommand(MarkOnSite, handle_mark_on_site, ACCEPT, {"delegation": EXCLUDED_RESERVED}),
+    AssignCommand(MarkMissed, handle_mark_missed, OFFER, {"delegation": EXCLUDED_RESERVED}),
     AssignCommand(
         MarkAssignmentDone, handle_mark_assignment_done, ACCEPT, {"delegation": EXCLUDED_RESERVED}
     ),

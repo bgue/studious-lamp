@@ -262,12 +262,39 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Assignment.Missed.v1",
+      "event_type": "Assignment.Missed",
+      "payload_class": "AssignmentMissedPayload",
+      "sample": "samples/Assignment.Missed.v1.json",
+      "schema": "schemas/Assignment.Missed.v1.json",
+      "title": "The offerer, or a controller, marked the work missed after its window.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Assignment.Offered.v1",
       "event_type": "Assignment.Offered",
       "payload_class": "AssignmentOfferedPayload",
       "sample": "samples/Assignment.Offered.v1.json",
       "schema": "schemas/Assignment.Offered.v1.json",
       "title": "An assignment was offered.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.OnSite.v1",
+      "event_type": "Assignment.OnSite",
+      "payload_class": "AssignmentOnSitePayload",
+      "sample": "samples/Assignment.OnSite.v1.json",
+      "schema": "schemas/Assignment.OnSite.v1.json",
+      "title": "The assignee, or a member of the crew, said they are on site.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.OnTheWay.v1",
+      "event_type": "Assignment.OnTheWay",
+      "payload_class": "AssignmentOnTheWayPayload",
+      "sample": "samples/Assignment.OnTheWay.v1.json",
+      "schema": "schemas/Assignment.OnTheWay.v1.json",
+      "title": "The assignee, or a member of the crew, said the work is on the way.",
       "version": 1
     },
     {

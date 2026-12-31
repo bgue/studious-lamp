@@ -84,7 +84,8 @@ class Line(_Body):
 class OfferAssignment(_Strict):
     """Offer lines of work to a person or a crew for a window of days. ``assignee_id`` is the
     person's actor (``user:<name>``), or the crew's record id when ``assignee_kind`` is ``crew``;
-    the step lines of one offer belong to one traveler."""
+    the step lines of one offer belong to one traveler. ``reassigned_from`` names a declined,
+    missed or cancelled assignment this one replaces; whom that one bars is barred here too."""
 
     assignee_kind: Literal["person", "crew"] = "person"
     assignee_id: str = Field(min_length=1, max_length=MAX_ID)
@@ -94,6 +95,7 @@ class OfferAssignment(_Strict):
     place: str | None = Field(default=None, min_length=1, max_length=MAX_TEXT)
     location_ref: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
     lines: list[Line] = Field(min_length=1, max_length=MAX_LINES)
+    reassigned_from: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
 
     @field_validator("window_start", "window_end")
     @classmethod
@@ -119,9 +121,30 @@ class MarkAssignmentDone(_OnAssignment):
     fact of its current attempt recorded under it."""
 
 
+class MarkOnTheWay(_OnAssignment):
+    """The assignee, or a member of an assigned crew, says the accepted work is on its way; an open
+    blocking constraint of the start phase refuses it."""
+
+
+class MarkOnSite(_OnAssignment):
+    """The assignee, or a member of an assigned crew, says they are on site."""
+
+
+class MarkMissed(_OnAssignment):
+    """The person who offered it, or a controller, marks work missed after the last day of its
+    window; nobody the work was offered to may."""
+
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _one_line(value)
+
+
 class CancelAssignment(_OnAssignment):
-    """The person who offered it, or a controller, cancels an offered, countered, accepted or done
-    one."""
+    """The person who offered it, or a controller, cancels an offered, countered, accepted, on the
+    way or done one; not one that is on site."""
 
     reason: str = Field(min_length=1, max_length=MAX_REASON)
 

@@ -1,8 +1,10 @@
 # Workflow of an assignment (ADR-0040 decision 22): Offered, Accepted by the assignee, Done, Confirmed by a
 # controller. Version 2 (ADR-0070 decision 3): an offer can be declined, or countered with another window that
-# is then accepted or rejected. An offered, countered, accepted or done assignment can be cancelled (done: refused
-# work is offered again). Declined, Confirmed and Cancelled are final; Offered to Done and any move out of a final state are not moves. Every move is a command of the assign
-# module (by_module), so the file states the moves and names no role. No guard in RT-1 (the On the way guard is RT-2a).
+# is then accepted or rejected; accepted work is reported on the way and on site, and marked missed after its
+# window. An offered, countered, accepted, on the way or done assignment can be cancelled (done: refused work is
+# offered again); one on site cannot. Declined, Missed, Confirmed and Cancelled are final; Offered to Done and any
+# move out of a final state are not moves. Every move is a command of the assign module (by_module), so the file
+# states the moves and names no role. The one guard: an open blocking constraint of phase `start` holds `on_the_way`.
 id: assign.assignment
 version: 2
 record_type: assign.Assignment
@@ -13,6 +15,9 @@ states:
   - name: Countered
   - name: Declined
   - name: Accepted
+  - name: On the way
+  - name: On site
+  - name: Missed
   - name: Done
   - name: Confirmed
   - name: Cancelled
@@ -37,9 +42,23 @@ transitions:
     label: Reject the proposed window
     from: [Countered]
     to: Offered
+  - name: on_the_way
+    label: On the way
+    from: [Accepted]
+    to: On the way
+    guards:
+      - {kind: no_open_blocking_constraints, phase: start}
+  - name: on_site
+    label: On site
+    from: [Accepted, On the way]
+    to: On site
+  - name: missed
+    label: Mark the assignment missed
+    from: [Accepted, On the way, On site]
+    to: Missed
   - name: done
     label: Mark the assignment done
-    from: [Accepted]
+    from: [Accepted, On the way, On site]
     to: Done
   - name: confirm
     label: Confirm the assignment
@@ -47,5 +66,5 @@ transitions:
     to: Confirmed
   - name: cancel
     label: Cancel the assignment
-    from: [Offered, Countered, Accepted, Done]
+    from: [Offered, Countered, Accepted, On the way, Done]
     to: Cancelled

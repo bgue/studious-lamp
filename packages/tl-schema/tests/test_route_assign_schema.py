@@ -81,6 +81,10 @@ ASSIGNMENT_COLUMNS = [
     "counter_end",
     "counter_shift",
     "counter_reason",
+    "on_the_way_at",
+    "on_site_at",
+    "missed_reason",
+    "reassigned_from",
     "last_seq",
 ]
 LINE_COLUMNS = [
@@ -156,6 +160,9 @@ ASSIGN_EVENTS = {
     "Assignment.Declined": "AssignmentDeclinedPayload",
     "Assignment.Countered": "AssignmentCounteredPayload",
     "Assignment.CounterAnswered": "AssignmentCounterAnsweredPayload",
+    "Assignment.OnTheWay": "AssignmentOnTheWayPayload",
+    "Assignment.OnSite": "AssignmentOnSitePayload",
+    "Assignment.Missed": "AssignmentMissedPayload",
     # P2-RT2A S2
     "Crew.Formed": "CrewFormedPayload",
     "Crew.MemberAdded": "CrewMemberAddedPayload",
@@ -188,6 +195,15 @@ ASSIGNMENT_MOVES = {
     ("Countered", "Cancelled"),
     ("Accepted", "Done"),
     ("Accepted", "Cancelled"),
+    ("Accepted", "On the way"),
+    ("Accepted", "On site"),
+    ("Accepted", "Missed"),
+    ("On the way", "On site"),
+    ("On the way", "Done"),
+    ("On the way", "Missed"),
+    ("On the way", "Cancelled"),
+    ("On site", "Done"),
+    ("On site", "Missed"),
     ("Done", "Confirmed"),
     ("Done", "Cancelled"),
 }
@@ -277,7 +293,8 @@ def test_indexes_of_the_four_tables() -> None:
 def test_no_parent_reassignment_crew_or_party_columns_in_rt1() -> None:
     for table in ("cur_assign_assignment", "cur_assign_assignment_line"):
         for column in _columns(table):
-            assert not re.search(r"parent|reassign|crew|party", column), column
+            if column != "reassigned_from":  # P2-RT2A S5 adds it, and only it
+                assert not re.search(r"parent|reassign|crew|party", column), column
 
 
 def test_step_state_enum_keeps_all_eight_words() -> None:
@@ -345,7 +362,7 @@ def test_traveler_workflow_moves_terminal_states_and_the_start_guard() -> None:
     assert (move.from_states, move.to) == (["Open"], "In progress")
 
 
-def test_assignment_workflow_moves_and_terminal_states_and_no_guard() -> None:
+def test_assignment_workflow_moves_and_terminal_states_and_one_guard() -> None:
     path = FIXTURES / "workflows" / "assign-assignment.yaml"
     definition = load_workflow(path)
     assert definition.record_type == "assign.Assignment"
@@ -355,6 +372,9 @@ def test_assignment_workflow_moves_and_terminal_states_and_no_guard() -> None:
         "Countered",
         "Declined",
         "Accepted",
+        "On the way",
+        "On site",
+        "Missed",
         "Done",
         "Confirmed",
         "Cancelled",
@@ -363,9 +383,9 @@ def test_assignment_workflow_moves_and_terminal_states_and_no_guard() -> None:
     for refused in (("Offered", "Done"), ("Confirmed", "Cancelled")):
         assert refused not in ASSIGNMENT_MOVES
     sources = {s for t in definition.transitions for s in t.from_states}
-    final = ["Declined", "Confirmed", "Cancelled"]
+    final = ["Declined", "Missed", "Confirmed", "Cancelled"]
     assert [n for n in definition.state_names() if n not in sources] == final
-    assert all(t.guards == [] for t in definition.transitions)
+    assert [t.name for t in definition.transitions if t.guards] == ["on_the_way"]
 
 
 @pytest.mark.parametrize(
