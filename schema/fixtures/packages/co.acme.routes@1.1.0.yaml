@@ -1,0 +1,98 @@
+# Acme routes, second edition, as a schema package (P2-RT2A T8a): an edition a traveler can be reconfigured to. What changed
+# from 1.0.0: `concrete-pour` version 2 is added beside version 1, whose content is the same as in 1.0.0 so its hash and the
+# travelers pinned to it stand. In version 2 the `rebar` weight is 15 (was 20) and the step `slump` (weight 5, after
+# `client-hold`) follows `cure`; the weights still sum to exactly 100. Published through the schema registry
+# (`PublishSchemaPackage`); kept out of the directory the registry reads at start so no scope adopts it unasked.
+package: co.acme.routes
+version: 1.1.0
+kind: company
+title: Acme routes
+description: "Routes of work, second edition: the concrete pour."
+routes:
+  - id: concrete-pour
+    version: 1
+    title: Concrete pour
+    applies_to: {record_type: awp.ScopeItem, commodity: concrete}
+    dial: controlled
+    steps:
+      - key: formwork
+        name: Formwork
+        instruction: Erect the formwork to the drawings, brace it and check line and level.
+        credit: {weight: 15}
+      - key: rebar
+        name: Reinforcement
+        instruction: Place, tie and chair the rebar as detailed, with the specified cover.
+        credit: {weight: 20}
+      - key: embeds
+        name: Embeds
+        instruction: Fix the embeds, sleeves and anchor bolts at the marked positions.
+        credit: {weight: 5}
+      - key: client-hold
+        name: Pre-pour hold
+        instruction: Ask the client to inspect the formwork, rebar and embeds. Do not pour before the hold is released.
+        gate: true
+        inspection: {point: hold, checklist: pre-pour-hold, party: client}
+        credit: {weight: 10}
+      - key: pour
+        name: Pour
+        instruction: Place and consolidate the concrete. Record the truck ticket, the slump, the air content and the cylinders.
+        after: [client-hold]
+        quantity: {unit: m3}
+        evidence: {form: concrete-pour-record, version: 1, min_photos: 1}
+        credit: {weight: 40, by_quantity: true}
+      - key: cure
+        name: Cure
+        instruction: Cure the concrete for the specified period and strip the formwork when released.
+        after: [pour]
+        credit: {weight: 10}
+      - key: cold-weather-protection
+        name: Cold weather protection
+        instruction: Cover and protect the fresh concrete against frost for the specified period.
+        when: {q: psets.site.cold_weather, is: true}
+        after: [pour]
+  - id: concrete-pour
+    version: 2
+    title: Concrete pour
+    applies_to: {record_type: awp.ScopeItem, commodity: concrete}
+    dial: controlled
+    steps:
+      - key: formwork
+        name: Formwork
+        instruction: Erect the formwork to the drawings, brace it and check line and level.
+        credit: {weight: 15}
+      - key: rebar
+        name: Reinforcement
+        instruction: Place, tie and chair the rebar as detailed, with the specified cover.
+        credit: {weight: 15}
+      - key: embeds
+        name: Embeds
+        instruction: Fix the embeds, sleeves and anchor bolts at the marked positions.
+        credit: {weight: 5}
+      - key: client-hold
+        name: Pre-pour hold
+        instruction: Ask the client to inspect the formwork, rebar and embeds. Do not pour before the hold is released.
+        gate: true
+        inspection: {point: hold, checklist: pre-pour-hold, party: client}
+        credit: {weight: 10}
+      - key: pour
+        name: Pour
+        instruction: Place and consolidate the concrete. Record the truck ticket, the slump, the air content and the cylinders.
+        after: [client-hold]
+        quantity: {unit: m3}
+        evidence: {form: concrete-pour-record, version: 1, min_photos: 1}
+        credit: {weight: 40, by_quantity: true}
+      - key: cure
+        name: Cure
+        instruction: Cure the concrete for the specified period and strip the formwork when released.
+        after: [pour]
+        credit: {weight: 10}
+      - key: slump
+        name: Slump test
+        instruction: Test the slump of the delivered concrete and record the result.
+        after: [client-hold]
+        credit: {weight: 5}
+      - key: cold-weather-protection
+        name: Cold weather protection
+        instruction: Cover and protect the fresh concrete against frost for the specified period.
+        when: {q: psets.site.cold_weather, is: true}
+        after: [pour]
