@@ -1,4 +1,4 @@
-# P2-RT2A STATE  r=4 base=c1ad3a0a9 C=C0 ck=- gate=n/a wt=/home/user/wt/rt2a-plan4
+# P2-RT2A STATE  r=5 base=affb3a434 C=C0 ck=- gate=n/a wt=/home/user/wt/rt2a-plan5
 
 ## BOARD
 U5 p mrg f 8398d728a web records with form and photo
@@ -19,10 +19,16 @@ T6 t mrg l 5f530ae4 runbook, module pages, DEFERRED
 T9 t mrg f 0b9b0d2f9 web cancel form; second read in the slice review
 S6a p mrg f a50b30bc3 reconfigure command and composed route
 S6b p disp f - preview, due list, location
-T8 t todo f - route v2 fixture, demo 7; spec after S6b
-W6 t todo f - web and CLI reconfigure, location
-S7 p todo f - agents; slice 4
-S8 p todo f - adoption break; last
+S7a p todo f - agent reads; after S6b
+S7b p todo f - four propose tools; after S7a
+W6a t todo f - web preview, apply; after S6b
+W6c t todo f - web due list; after W6a
+W6b t todo f - web location, links; after W6c
+W6d t todo f - tl traveler four verbs; after S6b
+T8a p disp f - route package 1.1.0; any time
+T8b t todo f - demo clause 7; after T8a, W6b
+S8a p todo f - seed, demos adopt; after T8b, S7b
+S8b p todo f - adoption flip; parked at G6
 
 ## DEC
 D1 2026-12-25 U5 independent of QUAL U2a and ADR-0070; its late window was cut (now S9).
@@ -46,8 +52,17 @@ D18 2026-12-31 S6 split: S6a command, S6b reads and location; web and CLI later 
 D19 2026-12-31 target package = the version in force of the pinned name, else the pinned one (S6a).
 D20 2026-12-31 Q19 to Q22: the build takes the stated defaults until the owner answers (orchestrator).
 
+D21 2026-12-31 agents get four propose tools; no propose_reconfigure (Q23; S7b).
+D22 2026-12-31 preview, due list, my-work get own guard actions so route.view, assign.view can open (S7a).
+D23 2026-12-31 S8 = S8a adopt (additive) then S8b flip; no two-form body (ADR-0034).
+D25 2026-12-31 Q23, Q24: the build takes the stated defaults until the owner answers (orchestrator).
+D24 2026-12-31 demo v2 adds slump with no condition and lowers rebar weight (T8a, T8b).
+
 ## SEC
 S3, S4, S9 reviewed and answered (APPROVALS 2026-12-30, 2026-12-31)
+S5 F1 HI fixed (S5.md; hidden source id in Offered); core SCANNED_STREAM_TYPES entry: owner review pending
+S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
+S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
 
 ## OPEN
 Q13 cancel a done assignment; needs owner raised r2 (default built)
@@ -56,24 +71,26 @@ Q15 declined or withdrawn offer bars; needs owner raised r3 (default: bars)
 Q16 start blocker on "on site"; needs owner raised r3 (default: no)
 Q17 event baseline update (list in REFS); needs owner raised r3 (builders never run compat-update)
 Q18 S4, S5 permission snapshot entries; needs orch raised r3 (write from pins-update delta)
-Q19 A finished (Complete) traveler whose item is revised stays flagged and cannot be reconfigured. Default: leave it so for now and decide later how to reopen one.
-Q20 May a route change remove a step that was offered to someone who declined? Default: no, so the people barred from signing it stay barred.
-Q21 A route change can lower earned percent, and the preview shows the traveler's figure only, not the package's. Default: accept both.
-Q22 May a crew report on the way or on site before the first day of its window? Default: yes, as built.
-Q19-Q22 need owner, raised r4.
+Q19 complete traveler flagged; needs owner raised r4 (default: leave)
+Q20 declined step on route change; needs owner raised r4 (default: keep)
+Q21 earned may drop, package figure not shown; needs owner raised r4 (default: accept)
+Q22 on the way before the window; needs owner raised r4 (default: yes)
+Q23 agent proposes reconfigure; needs owner raised r5 (default: no)
+Q24 reconfigure on an unadopted package; needs owner raised r5 (default: yes)
 
 ## NEXT
-1. S5: report commit, security review, merge; then T2.
-2. Then in parallel: S10 and S6a (disjoint files; openapi.json only from S6a).
-3. Then T3a, T3b, T5, T6, one after another (same files); S6b beside them.
-4. Then T8 and W6 specs, S7, S8 (S8 must cover ReconfigureTraveler's package choice).
-5. Security review at the end of slice 2 (base of S1 to merge of T6).
-6. COMPLETIONS slice 1b wants route handlers/confirm.py: no piece here edits it.
+1. S6b (tell the builder: preview response carries `completes`); merge. T8a may run beside it.
+2. Then in parallel: S7a, W6a, W6d (no shared file). r6 pastes S6b signatures into W6a, W6c, W6d first.
+3. W6c, W6b (share step_confirm.py, walk.py, reads.py with W6a: one after another); S7b after S7a.
+4. T8b, then S8a; S8b built and parked for G6. S7a, S7b, S8b share route_tools.py or module.py: serial.
+5. r6 writes T10 (demo clauses 8 agents and 9 hidden; runbook rows for reconfigure and agents).
+6. DONE: full gate, demo, security reviews (slice 2 if not run; increment), report per CLOSE.md.
+No piece edits viewers, tl_core/viewer, tl-modules/models or route handlers/confirm.py (COMPLETIONS 1b).
 
 ## REFS
-Specs: S4, S5, S6a, S6b, S9, S10, T1, T2, T3a, T3b, T5, T6, T7 in this folder.
+Specs: S4 to S10, T1 to T8b, W6a to W6d, CLOSE.md in this folder. S8-adoption-break.md lists the senders.
 Gates for the owner (one APPROVALS line each, commit range): S6a schema event, word `route.traveler.reconfigure`; S6b schema event,
-two GET routes closed to agents, twin walk counts; T6 access-words page and proposed AGENTS.md row.
+two GET routes closed to agents, twin walk counts; G3 S7a, S7b; G5 T8a; G6 S8b; T6 access-words page and proposed AGENTS.md row.
 Workflow v2 is additive: existing states and moves unchanged, no migration.
 Event baseline `packages/tl-schema/compat/event-schemas.json`, entries for the owner (additive; `just compat-update`):
 - changed `Assignment.Offered` v1: `assignee_kind` gains `crew` (S3); optional `reassigned_from` (S5).

@@ -18,7 +18,7 @@ A person sees what a reconfigure would do and which travelers are behind, and se
 ## Reads (`route.view`; agents closed: `AGENT_MAY_NOT` rows)
 `GET /projects/{project}/travelers/{key}/reconfiguration?target_version=` ->
 `{route_package, target_version, added, dropped, changed, kept: [{step_key, why}], inspections_to_plan, inspections_to_cancel,
-earned_before, earned_after, delta_hash}`; step keys only; `target_version` absent = the highest version of the route id in the
+earned_before, earned_after, completes, delta_hash}` (`completes`: `Plan.completes`, the web page shows it); step keys only; `target_version` absent = the highest version of the route id in the
 target package. Errors are the command's (409 or 422); hidden, missing, other project: 404 `no traveler`.
 `GET /projects/{project}/reconfiguration-due?after=<key>&limit=1..100` (default 50) ->
 `{rows: [{key, subject_key, route_version, why}], next}`. It examines the next `limit` Open or In progress travelers by key
