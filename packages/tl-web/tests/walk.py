@@ -553,6 +553,12 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
             ("POST", "/web/p/{project}/travelers/{key}/reconfiguration"),
         )
     },
+    # --- P2-RT2A W6c row (the due list): the travelers of one project, keys and words only
+    ("GET", "/web/p/{project}/reconfiguration-due"): (
+        "the due list shows one row per traveler the reader may read (key, item key, version, why "
+        "in words) and a More link with the key of the last one examined; no count; the hidden "
+        "traveler and the agent are walked in test_web_reconfiguration_due.py"
+    ),
     # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
     **{
         (method, path): (

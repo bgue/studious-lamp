@@ -84,7 +84,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 76, (
+    assert len(MIRRORS) == 77, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -230,6 +230,7 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
             {"target_version": 2},
             {"project": P, "key": "P123-TRV-9999", "target_version": 2},
         ),
+        "list_reconfiguration_due": ((P,), {}, {"project": P}),
         "list_assignments": ((P,), {}, {"project": P}),
         "get_assignment": ((P, "P123-ASG-9999"), {}, {"project": P, "key": "P123-ASG-9999"}),
         "my_work_today": ((P,), {}, {"project": P}),

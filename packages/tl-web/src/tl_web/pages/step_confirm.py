@@ -6,6 +6,8 @@ else: who may act and the stale view are the command's. A hidden or unknown trav
 
 The reconfigure page (P2-RT2A W6a) is the same shape: the GET shows ``preview_reconfiguration``, the
 POST sends the ``target_version`` and ``delta_hash`` the page showed to ``ReconfigureTraveler``.
+The due list (P2-RT2A W6c) lists the travelers behind their route, each linking to its preview; the
+page reads ``list_reconfiguration_due`` and shows no count.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 from typing import Annotated, Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -52,6 +54,15 @@ RECONFIGURE_REFUSED = (
     "look at the preview again and give a reason of one line, at most 300 characters"
 )
 BAD_VERSION = "the version is a whole number of one or more"
+#: The due list (P2-RT2A W6c): a page of travelers, its key, and the words of each ``why``.
+DUE = "/p/{project}/reconfiguration-due"
+DUE_LIMIT = 50
+AFTER_LONG = "the page key is longer than 200 characters; start the list again"
+DUE_WHY = {
+    "version": "a newer route version",
+    "values": "the item changed",
+    "unavailable": "cannot be read now",
+}
 
 
 def _page(request: Request, project: str, key: str, step_key: str) -> Response:
@@ -201,6 +212,36 @@ async def void_traveler(request: Request, project: str, key: str, _actor: Reader
     return await run_in_threadpool(
         _send, request, project, key, "VoidTraveler", fields, "Voided", BAD_REASON
     )
+
+
+def _due_page(request: Request, project: str, after: str) -> Response:
+    if PROJECT_ID.fullmatch(project) is None:
+        return not_found_page(request)
+    if len(after) > 200:
+        return status_fragment(request, AFTER_LONG, 422)
+    client, _principal = _client(request)
+    page = client.list_reconfiguration_due(project, after=after or None, limit=DUE_LIMIT)
+    rows = [
+        {
+            "href": f"/web/p/{project}/travelers/{quote(row.key, safe='')}/reconfiguration",
+            "key": row.key,
+            "subject_key": row.subject_key or "",
+            "version": row.route_version,
+            "why": DUE_WHY.get(row.why, row.why),
+        }
+        for row in page.rows
+    ]
+    more = None
+    if page.next is not None:
+        more = f"/web/p/{project}/reconfiguration-due?{urlencode({'after': page.next})}"
+    return render(request, "reconfiguration_due.html", rows=rows, more=more)
+
+
+@router.get(DUE)
+async def reconfiguration_due(
+    request: Request, project: str, _actor: Reader, after: str = ""
+) -> Response:
+    return await run_in_threadpool(_due_page, request, project, after)
 
 
 @router.get(RECONFIGURE)

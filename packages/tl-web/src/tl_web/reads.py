@@ -69,7 +69,12 @@ if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as
         WorkOrderDetailBody,
         WorkOrderList,
     )
-    from tl_api.routes.route import ReconfigurationPreview, TravelerDetail, TravelerPage
+    from tl_api.routes.route import (
+        DuePage,
+        ReconfigurationPreview,
+        TravelerDetail,
+        TravelerPage,
+    )
     from tl_core.services.link_trace import TraceNode
     from tl_mod_correspondence import reports_technical
     from tl_mod_correspondence import views as correspondence_views
@@ -149,6 +154,7 @@ MIRRORS: dict[str, str] = {
     "list_travelers": "list_travelers",
     "get_traveler": "get_traveler",
     "preview_reconfiguration": "preview_reconfiguration",
+    "list_reconfiguration_due": "list_reconfiguration_due",
     "list_assignments": "list_assignments",
     "get_assignment": "get_assignment",
     "my_work_today": "my_work_today",
@@ -796,6 +802,21 @@ class WebReadClient:
             project=project,
             key=key,
             target_version=target_version,
+        )
+        return found
+
+    def list_reconfiguration_due(
+        self, project: str, *, after: str | None = None, limit: int = 50
+    ) -> DuePage:
+        """The travelers behind their route, by key (``route.view``), a page of at most ``limit``
+        the viewer may read; ``next`` is the last key examined, ``None`` at the end."""
+        found: DuePage = self._call_view(
+            route_routes.list_reconfiguration_due,
+            route_routes.view_reader,
+            route_routes.VIEW_WORD,
+            project=project,
+            after=after,
+            limit=limit,
         )
         return found
 

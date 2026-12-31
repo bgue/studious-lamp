@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Reconfiguration due - Throughline{% endblock %}
+{% block content %}
+<h1>Reconfiguration due</h1>
+{% if rows %}
+<table>
+<thead>
+<tr><th>Traveler</th><th>Item</th><th>Version</th><th>Why</th></tr>
+</thead>
+<tbody>
+{% for row in rows %}
+<tr><td><a href="{{ row.href }}">{{ row.key }}</a></td><td>{{ row.subject_key }}</td><td>{{ row.version }}</td><td>{{ row.why }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% elif not more %}
+<p class="tl-note">No traveler is due.</p>
+{% endif %}
+{% if more %}<p><a href="{{ more }}">More</a></p>{% endif %}
+{% endblock %}
