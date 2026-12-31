@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Demo for P2-COMPLETIONS, completions (docs/tickets/P2-COMPLETIONS/T2-demo-clauses-1-4.md and
-# T4-demo-clauses-5-8.md): `just demo P2-COMPLETIONS`. Five people signed in, one of them a user, and
-# one agent. Eight clauses, each ending in a `PASS clause N: ...` line that is printed only after its
+# T4-demo-clauses-5-8.md, T7-demo-clauses-9-13.md): `just demo P2-COMPLETIONS`. Seven people signed
+# in (one a commissioning signer the demo adds, one a viewer), one account disabled in clause 9 and one
+# agent. Thirteen clauses, each ending in a `PASS clause N: ...` line that is printed only after its
 # check passed:
 #   1  publish co.acme.completions@1.0.0 and adopt it (API);
 #   2  system 200 with 200-01 (CLI) and 200-02 (API); 13 tags join 200-01, one pump 200-02, refused for 200-01;
@@ -13,9 +14,15 @@
 #      recorded again, the confirm refusals by doer and sign word, the turnover complete (API, page);
 #   7  the certificate page: who recorded and signed, changes after signing (page, API);
 #   8  the agent's two proposals (MCP): a subsystem and its members, accepted by a person; the agent's
-#      step command is refused (MCP, API).
+#      step command is refused (MCP, API);
+#   9  the certificate of clause 6: covered counts and `no change`; `tl report completions` as a
+#      viewer; refused without completions.view (page, CLI);
+#  10  withdrawal refused without the sign word; rpatel withdraws with a reason (API, page);
+#  11  a verified ITR sheet voided: the walkdown is refused and the page names the tag (API, page);
+#  12  RedoItrs, generate, record, verify, walkdown, sign with the code; redo refused while signed;
+#  13  co.acme.completions@1.1.0 with one changed pump question; a new pump ITR asks it (API, web).
 #
-# Driver: dev/demos/p2_completions_demo.py <mode>. `CLAUSES="1 2"` (a space list, default all) runs only
+# Drivers: dev/demos/p2_completions_demo.py <mode> (1 to 8), p2_completions_demo_b.py (9 to 13). `CLAUSES="1 2"` (a space list, default all) runs only
 # those clauses; a later clause needs the earlier ones. Backends: `TL_DEMO_BACKENDS` (space list,
 # default "sqlite postgres"); postgres is a throw-away database on TL_PG_URL (`just dev up`),
 # dropped afterwards; an unreachable server is a failure, not a skip. The server runs in its own
@@ -27,9 +34,9 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8 9 10 11 12 13}"
 for c in $CLAUSES; do
-  case "$c" in [1-8]) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 8" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in [1-9]|1[0-3]) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 13" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
@@ -94,7 +101,7 @@ driver() { # driver N SCRIPT MODE: the driver's checks are shown; the RESULT lin
 }
 
 run_backend() {
-  local backend="$1" port who grant out t0 RESULT n=0 mode
+  local backend="$1" port who grant out t0 RESULT n=0 mode script
   t0=$SECONDS
   step "[$backend] a new ledger: the P200 demo project (sections core, engineering)"
   stop_server
@@ -113,13 +120,20 @@ run_backend() {
   echo "$out" | grep -E '^(core|engineering|total) ' | sed 's/^/  /'
 
   step "[$backend] people: the demo accounts sign in; module roles"
-  for who in mokafor lhartmann hsato cbrooks pnair; do
+  printf '%s' "$P2_QUAL_PASSWORD" >"$workdir/seed.pw"
+  for who in mokafor lhartmann hsato cbrooks pnair rpatel gwhitfield; do
+    # rpatel is not in the demo project: the administrator, signed in first, adds the account
+    if [ "$who" = rpatel ]; then
+      as mokafor quiet uv run tl admin user add rpatel --display-name "Riya Patel" --password-stdin \
+        <"$workdir/seed.pw" >/dev/null || fail "the account rpatel"
+    fi
     password_file "$who" "$P2_QUAL_PASSWORD"
     printf '%s' "$P2_QUAL_PASSWORD" | as "$who" quiet uv run tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
   done
   # lhartmann, hsato, cbrooks and pnair: the route word; pnair: the completions word too;
   # hsato: the completions word (the signer of the certificate; it holds the sign-off word).
-  for grant in lhartmann:route hsato:route cbrooks:route pnair:route pnair:completions hsato:completions; do
+  # rpatel: the completions word only (withdraws the certificate in clause 10).
+  for grant in lhartmann:route hsato:route cbrooks:route pnair:route pnair:completions hsato:completions rpatel:completions; do
     as mokafor quiet uv run tl admin roles grant "${grant%:*}" --project "$PROJECT" --module "${grant#*:}" --role superuser --reason demo \
       | sed 's/^/  /' || fail "the grant $grant"
   done
@@ -133,11 +147,13 @@ run_backend() {
   export TL_API_URL="$TL_DEMO_URL"
   start_server all
 
-  for mode in publish systems generate itr holds sign certificate agent; do
+  for mode in publish systems generate itr holds sign certificate agent covered withdraw voided redo version; do
     n=$((n + 1))
     want "$n" || continue
+    script=p2_completions_demo.py
+    [ "$n" -le 8 ] || script=p2_completions_demo_b.py
     step "[$backend] clause $n (driver $mode)"
-    driver "$n" p2_completions_demo.py "$mode"
+    driver "$n" "$script" "$mode"
     clause "$n" "$RESULT"
   done
   unset P2_QUAL_AGENT_TOKEN
