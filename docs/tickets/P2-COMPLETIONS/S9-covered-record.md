@@ -32,6 +32,14 @@ counts and says whether those records changed since.
 - The hash covers the five counts (contract in `modules.py`): same hash, same counts. Counts already stored stay in history when a covered record is
   restricted later; say so in the module README.
 
+- From the S10 review: (d) F2: an old assignment in state Done must not sign a new attempt (rob's assignment Done, `mc` waived, withdrawn, uma
+  records attempt 2 outside an assignment, con confirms through the old assignment). With `attest` declared the confirm through an assignment is
+  refused: prove it with this path. (e) F1: `SYSTEM_SUBJECT` declares `ordered`, so later work of a turnover route does not outlive a withdrawal; test with
+  a route `mc` (sign), `client`, `rfc` (sign): after `mc` is withdrawn and signed again, the old `rfc` fact signs nothing. If more than `ordered=True`
+  is needed, stop and report. (f) Two withdrawals at once, and withdrawal against confirm: one wins, one event, one new attempt (Postgres).
+- The code is not bound to an attempt: the same subsystem unchanged gives the same code after a withdrawal. That is right (`seen` ids bind the attempt); say so
+  in the module text of `attest.py`.
+
 ## Rules (`tests/test_attest.py`, both databases)
 | Rule | Fails if |
 |---|---|

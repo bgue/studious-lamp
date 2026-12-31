@@ -9,7 +9,7 @@ disagree. A table with no row is left out.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any, Final
 
@@ -25,7 +25,7 @@ from tl_mod_route.subject_reads import live_step_states
 
 from tl_mod_completions import holds
 from tl_mod_completions.members import Planned, plan_itrs
-from tl_mod_completions.names import KIND_SUBSYSTEM
+from tl_mod_completions.names import CERTIFICATE_WITHDRAWN, KIND_SUBSYSTEM
 
 MAX_TAGS: Final = 200
 MAX_ITEMS: Final = 20
@@ -40,6 +40,10 @@ _STATUS: Final = {
     "ended": "replaced or deleted",
 }
 
+_WITHDRAWALS = text(
+    "SELECT seq, actor, payload, recorded_at FROM events "
+    "WHERE stream_id = :id AND event_type = :withdrawn ORDER BY seq"
+)
 _SIGNATURES = text(
     "SELECT seq, event_type, payload, recorded_at FROM events "
     "WHERE stream_id = :id AND event_type IN (:confirmed, :waived) ORDER BY seq"
@@ -126,7 +130,8 @@ def _certificate(
     conn: Connection, scope: str, system: str, open_a: holds.Check | None
 ) -> KitSection:
     """Per signed step of the live traveler the reader reads. A signature counts only while the step
-    stands on it: an earlier attempt's is superseded (ADR-0090 d5) and is not shown."""
+    stands on it: an earlier attempt's is superseded (ADR-0090 d5) and is not shown. A withdrawal
+    with no standing signature after it is said, with who, when and why."""
     traveler = live_step_states(conn, [system]).get(system)
     rows: list[tuple[str, str, str]] = []
     if traveler is not None:
@@ -134,11 +139,14 @@ def _certificate(
         stands = {s.key: s.attempt for s in traveler.steps if s.state in (CONFIRMED, WAIVED)}
         recorded = facts_of(conn, traveler.traveler_id)
         open_now = NO_NUMBER if open_a is None else _count(open_a)
+        withdrawn = _withdrawals(conn, system)
         for key in holds.signed_steps(traveler):
             step = None if traveler.route is None else step_def(traveler.route, key)
             by, label, signer, on, changed = "", "Signed by", "", "", ""
             event, body = newest.get(key, (None, {}))
+            since = 0  # the place of a standing signature in the ledger
             if event is not None and stands.get(key) == int(body["attempt"]):
+                since = int(event.seq)
                 facts = attempt_facts(recorded, key, int(body["attempt"]))
                 by = ", ".join(
                     plain(name_of(conn, a)) for a in dict.fromkeys(f.recorded_by for f in facts)
@@ -146,25 +154,45 @@ def _certificate(
                 waived = event.event_type == STEP_WAIVED
                 label = "Waived by" if waived else label
                 signer = plain(name_of(conn, str(body["waived_by" if waived else "confirmed_by"])))
-                at = datetime.fromisoformat(str(event.recorded_at))
-                on = sitetime.site_day(conn, scope, at).isoformat()
+                on = _day(conn, scope, event.recorded_at)
                 changed = _changed(conn, system, int(event.seq))
             said = [("Recorded by", by), (label, signer), ("Signed on", on)]
             said += [("Changed since signing", changed), ("Open now", open_now)]
+            gone = withdrawn.get(key)
+            if gone is not None and int(gone[0].seq) > since:
+                said += [
+                    ("Withdrawn by", plain(name_of(conn, str(gone[0].actor)))),
+                    ("Withdrawn on", _day(conn, scope, gone[0].recorded_at)),
+                    ("Reason", plain(str(gone[1]["reason"]))),
+                ]
             name = key if step is None else step.name
             rows.extend((name, fact, value) for fact, value in said)
     return KitSection("certificate", "Certificate", "", ("Step", "Fact", "Value"), tuple(rows))
 
 
-def _signatures(conn: Connection, traveler_id: str) -> dict[str, tuple[Any, Mapping[str, Any]]]:
-    """Step key to its newest confirm or waiver event and that event's payload."""
-    params = {"id": traveler_id, "confirmed": STEP_CONFIRMED, "waived": STEP_WAIVED}
+def _day(conn: Connection, scope: str, recorded_at: object) -> str:
+    return sitetime.site_day(conn, scope, datetime.fromisoformat(str(recorded_at))).isoformat()
+
+
+def _withdrawals(conn: Connection, system: str) -> dict[str, tuple[Any, Mapping[str, Any]]]:
+    """Step key to its newest withdrawal and that event's payload."""
+    params = {"id": system, "withdrawn": CERTIFICATE_WITHDRAWN}
+    return _by_step(conn.execute(_WITHDRAWALS, params))
+
+
+def _by_step(events: Iterable[Any]) -> dict[str, tuple[Any, Mapping[str, Any]]]:
     newest: dict[str, tuple[Any, Mapping[str, Any]]] = {}
-    for event in conn.execute(_SIGNATURES, params):
+    for event in events:
         payload = event.payload
         body = json.loads(payload) if isinstance(payload, str | bytes) else payload
         newest[str(body["step_key"])] = (event, body)
     return newest
+
+
+def _signatures(conn: Connection, traveler_id: str) -> dict[str, tuple[Any, Mapping[str, Any]]]:
+    """Step key to its newest confirm or waiver event and that event's payload."""
+    params = {"id": traveler_id, "confirmed": STEP_CONFIRMED, "waived": STEP_WAIVED}
+    return _by_step(conn.execute(_SIGNATURES, params))
 
 
 def _changed(conn: Connection, system: str, signed: int) -> str:

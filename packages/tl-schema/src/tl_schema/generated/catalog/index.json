@@ -3113,6 +3113,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.System.CertificateWithdrawn.v1",
+      "event_type": "System.CertificateWithdrawn",
+      "payload_class": "SystemCertificateWithdrawnPayload",
+      "sample": "samples/System.CertificateWithdrawn.v1.json",
+      "schema": "schemas/System.CertificateWithdrawn.v1.json",
+      "title": "A signature of a subsystem was withdrawn; the step has a new attempt.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.System.Created.v1",
       "event_type": "System.Created",
       "payload_class": "SystemCreatedPayload",

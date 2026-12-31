@@ -8,6 +8,7 @@ SYSTEM: Final = "completions.System"
 RECORD_TYPES: Final = frozenset({SYSTEM})
 SYSTEM_TABLE: Final = "cur_completions_system"
 SYSTEM_CREATED: Final = "System.Created"
+CERTIFICATE_WITHDRAWN: Final = "System.CertificateWithdrawn"
 KIND_SYSTEM: Final = "system"
 KIND_SUBSYSTEM: Final = "subsystem"
 TURNOVER_ROUTE: Final = "subsystem-turnover"

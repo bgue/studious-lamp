@@ -610,6 +610,8 @@ AGENT_MAY_NOT = {
     "control.command.SupersedeItem",
     "control.command.VoidItem",
     "control.command.ApplyRegisterImport",  # P2-REGISTER S6b
+    # P2-COMPLETIONS S10: withdrawing a signed certificate is a person's act (excluded:reserved)
+    "control.command.WithdrawCertificate",
 }
 FEED_COMMANDS = {
     "PostToFeed",

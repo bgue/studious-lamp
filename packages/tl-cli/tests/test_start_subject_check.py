@@ -608,6 +608,7 @@ CLASSES: dict[tuple[str, str], str] = {
         quality: raise edit-issue void record-step sign-step refuse-step reopen-step waive-step
         quality: register edit-instrument record-calibration fail-calibration retire
         completions: create assign-members remove-members generate-itrs
+        completions: withdraw-certificate
         record: create void
         req: raise-labor raise-material raise-general raise-scaffold edit approve reject cancel
         req: fulfil

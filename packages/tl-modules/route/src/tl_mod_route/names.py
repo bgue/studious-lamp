@@ -80,6 +80,7 @@ STEP_STATES: Final = (NOT_READY, READY, DONE, CONFIRMED, HELD, FAILED, WAIVED, S
 #: Workflow transitions (`schema/fixtures/workflows/route-traveler.yaml`).
 T_START: Final = "start"
 T_COMPLETE: Final = "complete"
+T_REOPEN: Final = "reopen"
 T_CLOSE: Final = "close"
 T_VOID: Final = "void"
 

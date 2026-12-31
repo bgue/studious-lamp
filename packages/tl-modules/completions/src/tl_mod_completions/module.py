@@ -20,6 +20,7 @@ from tl_core.modules import ModuleSpec
 
 from tl_mod_completions._kit import KIT, MODELS
 from tl_mod_completions.handlers import members as acts
+from tl_mod_completions.handlers import withdraw
 from tl_mod_completions.handlers.create import handle_create_system
 from tl_mod_completions.names import KIND_SYSTEM, SYSTEM, SYSTEM_TABLE
 
@@ -29,6 +30,7 @@ HOOKS = KitHooks(
         "AssignMembers": acts.handle_assign_members,
         "RemoveMembers": acts.handle_remove_members,
         "GenerateItrs": acts.handle_generate_itrs,
+        "WithdrawCertificate": withdraw.handle_withdraw_certificate,
     }
 )
 COMMANDS = command_rows(KIT, MODELS, HOOKS)
@@ -38,10 +40,14 @@ _KIND = text(f"SELECT kind FROM {SYSTEM_TABLE} WHERE id = :id")
 
 
 def system_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
-    """The kit's offers. The acts are on the tags of a subsystem, so a system is offered none."""
+    """The kit's offers. The acts are on a subsystem, so a system is offered none; a withdrawal
+    is offered only while a signature stands."""
     if conn.execute(_KIND, {"id": record_id}).scalar() == KIND_SYSTEM:
         return []
-    return _ACTS(conn, record_id, holds)
+    offers = _ACTS(conn, record_id, holds)
+    if withdraw.standing(conn, record_id) is None:
+        return [o for o in offers if o.command != "WithdrawCertificate"]
+    return offers
 
 
 def spec() -> ModuleSpec:

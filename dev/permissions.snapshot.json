@@ -1880,6 +1880,11 @@
    "module": "route",
    "word": "route.step.waive"
   },
+  "WithdrawCertificate": {
+   "delegation": "excluded:reserved",
+   "module": "completions",
+   "word": "completions.cert.sign"
+  },
   "WithdrawClearance": {
    "delegation": "excluded:access",
    "module": "correspondence",

@@ -528,8 +528,9 @@ MODULE_STREAMS = (
             "Instrument.Retired",
         ),
     ),
-    # completions (P2-COMPLETIONS S2): a system. Last, so no earlier stream id moves
-    ("completions.System", "System.Created", ()),
+    # completions (P2-COMPLETIONS S2, S10): a system and a withdrawn certificate. Last, so no
+    # earlier stream id moves
+    ("completions.System", "System.Created", ("System.CertificateWithdrawn",)),
     # crews (P2-RT2A S2): formed, its members and foreman, disbanded. Last, so no earlier stream
     # id moves
     (

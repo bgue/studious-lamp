@@ -50,3 +50,36 @@ classes:
           tl:valid_time: at
     examples:
       - value: "{\"key\": \"200\", \"kind\": \"system\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"title\": \"Cooling water\"}"
+  SystemCertificateWithdrawnPayload:
+    is_a: EventPayload
+    description: >-
+      A signature of a subsystem was withdrawn; the step has a new attempt. Stream type
+      `completions.System`.
+    annotations:
+      tl:event_type: System.CertificateWithdrawn
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The record."
+        required: true
+      traveler_id:
+        range: Ulid
+        description: "The turnover traveler."
+        required: true
+      step_key:
+        description: "The signed step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt whose signature is withdrawn."
+        required: true
+      reason:
+        description: "Why."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"attempt\": 1, \"reason\": \"signed against the wrong sheet\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"step_key\": \"mc\", \"traveler_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P3\"}"

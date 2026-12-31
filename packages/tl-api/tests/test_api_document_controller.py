@@ -173,6 +173,7 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
             | {"ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"}  # P2-RT1 S3
             | {"WaiveStep", "AddStep", "VoidTraveler"}  # P2-QUAL-U0b
             | {"ReconfigureTraveler"}  # P2-RT2A S6a
+            | {"WithdrawCertificate"}  # P2-COMPLETIONS S10: completions.cert.sign
             | {
                 "FormCrew",
                 "AddCrewMember",
