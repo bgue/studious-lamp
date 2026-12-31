@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -48,6 +49,9 @@ PROJECT = "P123"
 MISSING = "P123-NOPE-0001"
 READERS = ("uma", "rob", "vera", "ada", "dora")
 HIDDEN_FROM = ("uma", "rob", "vera", "ada")  # dora reads restricted records
+#: The permit window: open today, whenever that is (a permit is not issued after its window).
+WINDOW_FROM = (date.today() - timedelta(days=30)).isoformat()
+WINDOW_UNTIL = (date.today() + timedelta(days=30)).isoformat()
 QUESTIONS: list[dict[str, Any]] = [
     {
         "id": "q1",
@@ -240,8 +244,8 @@ def _rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
             location_text="Pump room",
             work_description=f"Work {name}",
             holder="Rob",
-            needed_from="2026-11-01",
-            needed_until="2026-12-31",
+            needed_from=WINDOW_FROM,
+            needed_until=WINDOW_UNTIL,
             **more,
         )
         r.call(approver, "ApprovePermit", permit=str(made.stream_id))
@@ -259,8 +263,8 @@ def _rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
             location_text="Pump room",
             work_description="Not approved",
             holder="Rob",
-            needed_from="2026-11-01",
-            needed_until="2026-12-31",
+            needed_from=WINDOW_FROM,
+            needed_until=WINDOW_UNTIL,
         ).stream_id
     )
     for k, v in list(r.ids.items()):
