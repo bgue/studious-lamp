@@ -60,6 +60,66 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 - Cancel: the offerer or a controller cancels an Offered, Countered, Accepted, On the way or Done assignment, not On site
   from its web page, with a reason (`CancelAssignment`). End a member or disband the crew; neither changes a past day.
 
+## Move a traveler to a new route version (P2-RT2A W6; ADR-0070 d5)
+- Access: `route.traveler.reconfigure` (controller). The gate inspections the new version plans or cancels are made by
+  quality's own commands, as you: a word you lack refuses the whole act, and nothing is written.
+- Only an Open or In progress traveler. Not one of an issue or a subsystem (their traveler is made and voided with them),
+  and not a long one (its subject names a further subject). The act is refused otherwise.
+- Web: `/web/p/<project>/travelers/<key>/reconfiguration`; the traveler page links it. The page shows the preview: steps
+  added, dropped and changed, kept steps with why, inspections to plan and to cancel, earned before and after, and whether
+  the traveler completes. Post it with a reason of one line; the page sends the hash of the preview it showed.
+- CLI: preview first, then apply. `--to N` names the route version (the highest in force when absent).
+   ```
+   tl traveler preview P200-TRV-0001 --project P200 --actor user:mokafor
+   tl traveler reconfigure P200-TRV-0001 --project P200 --reason "second edition: slump test added" --yes --actor user:mokafor
+   ```
+   Expected: the preview lines (`target  co.acme.routes@1.1.0 v2`, `added  slump`, `kept  rebar (assignment)`, ...), then
+   `reconfigured P200-TRV-0001  version 3`. Without `--yes` it asks first.
+- A kept step is not removed or redefined: `work` (a fact recorded), `inspection` (a gate has a result), `linked` (another
+  record is linked to it), `assignment` (it has an open line, or any line if it is removed). Its line names the route
+  version it came from. Facts and assignments are never written by the act.
+- If the traveler changed between the preview and the act, the act is refused with `the traveler changed; preview again`.
+  Preview again and send the new hash.
+
+## Travelers that are behind
+- Web: `/web/p/<project>/reconfiguration-due`, a page of 50 at a time, each row linking its preview. Words: `a newer route
+  version`, `the item changed`, `cannot be read now`.
+- CLI: `tl traveler due --project P200` (`--after KEY` for the next page, `--limit N` from 1 to 100, default 50).
+   ```
+   tl traveler due --project P200 --actor user:mokafor
+   ```
+   Expected: one line each, `P200-TRV-0002  P200-SCI-000107  v1  version`; a line `next: KEY` when there is a next page.
+- The three words of why: `version` (a newer version of the route is in force for the project), `values` (the subject's
+  values now configure other steps than the traveler has), `unavailable` (the pinned route or the subject cannot be read now).
+- Only Open or In progress travelers, and not of an issue, a subsystem or a long one. A hidden traveler is absent, not counted.
+
+## Where a traveler is
+- Web: the form "Set location" on the traveler page (field `location`, at most 40 characters; the traveler page shows it while
+  the traveler is Open or In progress).
+- CLI: `tl traveler location KEY "PLACE" --project P200`. The place is one line of at most 40 characters; a control or
+  line-break character is refused. It needs `route.step.record` and an Open or In progress traveler. It changes no readiness,
+  credit or flag.
+   ```
+   tl traveler location P200-TRV-0002 "Grid C4, level 2" --project P200 --actor user:lhartmann
+   ```
+   Expected: `located P200-TRV-0002  place Grid C4, level 2  version 6`.
+
+## What an agent reads and proposes
+- Reads (MCP and REST, the lowest class): travelers `list_travelers`, `get_traveler`; assignments `list_assignments`,
+  `get_assignment`; crews through the register tools `list_register` and `get_register_record` (a crew is open to every
+  reader). Closed to an agent: the reconfiguration preview and due list, `my-work`, and the traveler of an issue.
+  An agent can list assignments by assignee and by day, so it can see one person's work for a day; that person's crews
+  need the crew register.
+- Proposals: an agent files these with `propose_traveler` (`CreateTraveler`), `propose_step_record` (`RecordStep`),
+  `propose_traveler_location` (`SetTravelerLocation`) and `propose_assignment_offer` (`OfferAssignment`). Nothing else.
+  A person with the command's word accepts it (`route.traveler.create`, `route.step.record`, `route.step.record`,
+  `assign.offer`); the command then runs as that person.
+- A step record keeps the time and the attempt the agent saw: with no `done_at` the time counts from when it was filed. If
+  the step has moved to another attempt when the proposal is accepted, the proposal fails with `that step is on another
+  attempt now; look again`; the agent proposes again from the current traveler.
+- The accepted step fact names the proposal and the agent. The person who accepted and the agent are both doers of that
+  attempt, so neither may confirm it.
+
 ## When you are refused (each text is fixed; find it, then do the last column)
 
 | Text (from `errors.py`) | Kind | What to do |
@@ -85,6 +145,13 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 | `someone the work was offered to may not decide that` | who | A crew member of the work's days cannot answer; ask someone else |
 | `that confirmation needs both words` | who | Get both `assign.confirm` and `route.step.confirm` |
 | `the person who did the work may not confirm it` | who | Ask someone outside the crew |
+| `this traveler cannot be reconfigured` | state | Only an Open or In progress traveler that is not of an issue, a subsystem or a long one |
+| `the traveler changed; preview again` | state | Run the preview again and send the hash it shows |
+| `these route versions cannot be combined` | rule | The target version has steps that cannot all be confirmed in order; ask the route's owner, or pick another `--to` |
+| `that traveler takes no more steps` | state | The traveler is not Open or In progress; read it with `tl traveler show` |
+| `that route is not published` | rule | The route package is not registered, or does not carry that route; check the package is adopted (`docs/runbooks/schema-package-change.md`) |
+| `that step is on another attempt now; look again` | state | A proposed step record failed; the agent proposes again from the current traveler |
+| `an argument may not hold a record id; name a record by its key` | rule | An agent's proposal is refused when filed, so nothing reaches the queue; the agent gives the key |
 
 ## Related
 `packages/tl-modules/assign/README.md`, `packages/tl-modules/route/README.md`, demo `dev/demos/P2-RT2A.sh`, known limits in `docs/build-spec/DEFERRED.md`.

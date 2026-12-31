@@ -11,6 +11,11 @@ moves the IWP's earned percent. Online only, a person assignee only.
 | `RecordStep` | `route.step.record` | record a step as a fact (quantity, evidence by form code and photo) |
 | `HoldStep` | `route.step.hold` | hold a step |
 | `ConfirmStep`, `RefuseStep`, `LiftHold` | `route.step.confirm` | sign off, refuse, lift a hold; never the doer or the assignee |
+| `AddStep` | `route.step.confirm` | another attempt of a finished step, or a step of the pinned route that was left out |
+| `WaiveStep` | `route.step.waive` | the open attempt needs no work and earns no credit; not on a strict route |
+| `SetTravelerLocation` | `route.step.record` | say where the carried thing is |
+| `ReconfigureTraveler` | `route.traveler.reconfigure` | move an unfinished traveler to another version of its route |
+| `VoidTraveler` | `route.traveler.void` | void an unfinished traveler |
 
 An agent may **propose** `CreateTraveler`, `RecordStep` and `SetTravelerLocation` (MCP `propose_traveler`, `propose_step_record`,
 `propose_traveler_location`); a person with the command's word accepts and is the one who did it. Nothing else of this module.
@@ -51,8 +56,9 @@ Crews (P2-RT2A): an assignment may name a crew; the foreman accepts, a member re
 ## Surfaces
 - API: five GET read routes of travelers and assignments (`tl_api/routes/route.py`, `assign.py`) and the reconfiguration preview and due list. An agent reads
   the list and the detail of both at the lowest class (REST and MCP; not the traveler of an issue); preview, due and my-work are closed to it.
-- Web (`tl_web/pages/`): `travelers`, `steps`, `assignments`, `assignment_acts`, `assignment_confirm`, `step_confirm` (check, refuse, void); reads through `WebReadClient`.
-- CLI: `tl traveler ls`, `show`, `confirm`, `refuse` and `void`. QR: the traveler card shows the next ready step. Demo: `dev/demos/P2-RT1.sh`, 8 clauses.
+- Web (`tl_web/pages/`): `travelers`, `steps`, `assignments`, `assignment_acts`, `assignment_confirm`, `step_confirm` (check, refuse, void, the reconfiguration page `/travelers/{key}/reconfiguration`, the due list `/reconfiguration-due`, the location form `/travelers/{key}/location`); reads through `WebReadClient`.
+- CLI: `tl traveler ls`, `show`, `confirm`, `refuse`, `void`, `preview`, `reconfigure`, `due` and `location`. QR: the traveler card shows the next ready step. Demo: `dev/demos/P2-RT1.sh`, 8 clauses.
+- MCP (`tl_mod_route/tools.py`): reads `list_travelers`, `get_traveler`; proposals `propose_traveler`, `propose_step_record`, `propose_traveler_location`. Closed to agents: the reconfiguration preview and due list. Runbook: `docs/runbooks/route-and-assign.md`.
 
 ## Depends on / used by
 Depends on: `tl-core`, `tl-schema`, `tl-adapters`, `tl-mod-awp` (credit source). It reads the quality inspection and forms tables for gates

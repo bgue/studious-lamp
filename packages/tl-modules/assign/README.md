@@ -59,6 +59,7 @@ marker scan (`hidden_things`): no word of the restricted line in anything a read
 - Web (`tl_web/pages/`): `assignments` (my work today, the assignment page and its history lines), `assignment_acts` (the offer page
   for a traveler, accept, decline, counter, answer, on the way, on site, missed, done; the offer takes a crew and `?from=` offers again),
   `assignment_confirm`. The web acts are P2-RT2A T2, T3a, T3b and S10.
+- MCP (`tl_mod_assign/tools.py`): reads `list_assignments`, `get_assignment` (not `my-work`); proposal `propose_assignment_offer`. Runbook: `docs/runbooks/route-and-assign.md`.
 - CLI: `tl assign ls`, `show-assignment` and `today`. No scan card for an assignment yet (three hops; DEFERRED). Demo: `dev/demos/P2-RT1.sh`.
 - Demo `dev/demos/P2-RT2A.sh`, six clauses: 1 a crew is formed and its refusals hold; 2 an offer to the crew, the foreman accepts,
   members record; 3 the crew's work is signed by an outsider only; 4 decline and counter; 5 on the way to confirm; 6 missed and
