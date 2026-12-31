@@ -1,11 +1,12 @@
 """P2-SITEFORMS-S16: a saved readiness answer does not outlive its day.
 
-The installed checks and real commands; every clock is fixed, nothing depends on when this runs.
-The days are in 2027 so an inspection is never dated before its scaffold was registered.
+The installed checks and real commands. One fixed clock stamps every record from the first one on,
+so nothing depends on when this runs.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from importlib.metadata import entry_points
 from typing import Any
@@ -26,17 +27,14 @@ from tl_mod_awp.worker import build_worker
 from tl_testkit.awp.awp_world import SCOPE, refuses
 from tl_testkit.awp.awp_world import World as AwpWorld
 from tl_testkit.awp.s3_checks import ROLES, hash_of
+from tl_testkit.clock import pinned_clock
 from tl_testkit.scaffold.scaffold_world import World as ScaffoldWorld
 from tl_testkit.subjects import fill_subjects
 
 DUE = date(2027, 1, 15)
 EVALUATED = "IWP.ReadinessEvaluated"
-CLOCKS = (
-    "tl_mod_awp.readiness.engine.utcnow",
-    "tl_mod_awp.readiness.follow.utcnow",
-    "tl_mod_scaffold.readiness.utcnow",
-    "tl_core.kit.engine.utcnow",
-)
+#: The day the standing scaffold is registered and tagged, a week before ``DUE``.
+TAGGED = "2027-01-08T12:00"
 
 
 def utc(text: str) -> datetime:
@@ -44,10 +42,8 @@ def utc(text: str) -> datetime:
 
 
 class Clock:
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.now = utc("2027-01-15T12:00")
-        for name in CLOCKS:
-            monkeypatch.setattr(name, self)
+    def __init__(self) -> None:
+        self.now = utc(TAGGED)
 
     def __call__(self) -> datetime:
         return self.now
@@ -69,6 +65,7 @@ class Site:
         self.scaffolds.person("sam", ("user",), {"awp": "superuser"})
         self.awp.editions()
         self.setting(ROLES, ["superuser"])
+        clock.at("2027-01-15T12:00")
 
     def setting(self, key: str, value: Any) -> None:
         with open_uow(self.db) as uow:
@@ -105,8 +102,11 @@ class Site:
 
     def standing_scaffold(self, iwp: str) -> str:
         """A scaffold the IWP requires, tagged green on 2027-01-08: next due 2027-01-15."""
+        now = self.clock.now
+        self.clock.at(TAGGED)
         sid = self.scaffolds.advance(self.scaffolds.register(), "Erecting")
-        self.scaffolds.call("sue", "TagScaffoldGreen", scaffold=sid, at=utc("2027-01-08T12:00"))
+        self.scaffolds.call("sue", "TagScaffoldGreen", scaffold=sid, at=utc(TAGGED))
+        self.clock.now = now
         self.scaffolds.require(iwp, sid)
         assert str(self.scaffolds.row(sid)["next_due_on"]) == DUE.isoformat()
         return sid
@@ -145,8 +145,10 @@ def installed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    return Clock(monkeypatch)
+def clock() -> Iterator[Clock]:
+    made = Clock()
+    with pinned_clock(made):
+        yield made
 
 
 @pytest.fixture
@@ -272,8 +274,8 @@ def test_a_fresh_answer_follows_the_unknown_setting(
 def test_the_list_stops_showing_ready_at_the_sites_midnight(
     site: Site, clock: Clock, zone: str, before: str, after: str
 ) -> None:
-    site.setting("project.time_zone", zone)
     clock.at("2027-01-15T12:00" if zone == "America/Toronto" else "2027-01-15T02:00")
+    site.setting("project.time_zone", zone)
     i = site.iwp()
     site.standing_scaffold(i)
     site.work()
