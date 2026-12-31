@@ -8,8 +8,10 @@ fixed text.
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from tl_core.routes import RouteDef, StepDef, route_hash
 from tl_core.schema_provider import get_provider
@@ -62,9 +64,55 @@ def require_in_force(scope: str, package: str) -> None:
         raise RouteRuleError(MSG_ROUTE_NOT_IN_FORCE)
 
 
+def pinned_route(
+    package: str, route_id: str, version: int, steps: Sequence[Mapping[str, Any]]
+) -> RouteDef:
+    """The route of a traveler with the step lines ``steps``. With no ``from`` on any line it is
+    the published route. Else it has one step for each line, in line order, and a line with
+    ``from: [package, route version]`` takes its definition from there (a kept step,
+    ADR-0070 d5)."""
+    route = resolve_route(package, route_id, version)
+    if not any(line.get("from") for line in steps):
+        return route
+    found: list[StepDef] = []
+    for line in steps:
+        origin = line.get("from")
+        source = resolve_route(str(origin[0]), route_id, int(origin[1])) if origin else route
+        step = step_def(source, str(line["key"]))
+        if step is None:
+            raise RouteRuleError(MSG_ROUTE_UNKNOWN)
+        found.append(step)
+    return route.model_copy(update={"steps": found})
+
+
+def read_pinned(
+    package: str, route_id: str, version: int, digest: str, steps: Sequence[Mapping[str, Any]]
+) -> RouteDef | None:
+    """``pinned_route`` for a read: ``None`` when it cannot be made or its hash is not
+    ``digest``. Damaged step lines give ``None`` too."""
+    try:
+        route = pinned_route(package, route_id, version, steps)
+    except (RouteRuleError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return None
+    return route if route_hash(route) == digest else None
+
+
+def composition(steps: Sequence[Mapping[str, Any]]) -> str:
+    """What ``pinned_route`` takes from the step lines, as text, to cache a route by: empty when
+    no line has ``from``."""
+    try:
+        if not any(line.get("from") for line in steps):
+            return ""
+        return json.dumps([[line.get("key"), line.get("from")] for line in steps])
+    except (TypeError, AttributeError):
+        return "damaged"
+
+
 def route_of(traveler: TravelerRow) -> RouteDef:
     """The route a traveler was made with; ``MSG_ROUTE_CHANGED`` when its hash moved."""
-    route = resolve_route(traveler.route_package, traveler.route_id, traveler.route_version)
+    route = pinned_route(
+        traveler.route_package, traveler.route_id, traveler.route_version, traveler.steps
+    )
     if route_hash(route) != traveler.route_hash:
         raise RouteRuleError(MSG_ROUTE_CHANGED)
     return route

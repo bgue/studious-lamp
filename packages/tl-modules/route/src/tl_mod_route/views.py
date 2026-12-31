@@ -25,10 +25,9 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.sql.elements import TextClause
 from tl_core import confidentiality
 from tl_core.constraints.guard import OPEN_STATES, SEVERITY_BLOCKING
-from tl_core.routes import RouteDef, route_hash
+from tl_core.routes import RouteDef
 
 from tl_mod_route import readiness
-from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
     CONFIRMED,
     ISSUE,
@@ -40,7 +39,7 @@ from tl_mod_route.names import (
     TRAVELER_TABLE,
     VOID,
 )
-from tl_mod_route.route_source import resolve_route, specs_for
+from tl_mod_route.route_source import read_pinned, specs_for
 
 #: The most rows one list returns.
 MAX_LIMIT: Final = 500
@@ -166,11 +165,13 @@ def _pinned(raw: RowMapping) -> Pinned:
 
 def _route(pinned: Pinned) -> RouteDef | None:
     """The pinned route, or ``None`` when its package is gone or no longer gives the same hash."""
-    try:
-        route = resolve_route(pinned.route_package, pinned.route_id, pinned.route_version)
-    except RouteRuleError:
-        return None
-    return route if route_hash(route) == pinned.route_hash else None
+    return read_pinned(
+        pinned.route_package,
+        pinned.route_id,
+        pinned.route_version,
+        pinned.route_hash,
+        pinned.steps,
+    )
 
 
 def _in_ids(statement: str) -> TextClause:
