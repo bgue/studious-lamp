@@ -1,4 +1,21 @@
-{% for act in acts %}{% if act.form %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
+{% for act in acts %}{% if act.kind == "decline" %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label>Reason <input name="reason" required maxlength="300"></label> <button type="submit">Decline</button></p>
+</form>
+{% elif act.kind == "counter" %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label>From <input type="date" name="window_start" required></label> <label>To <input type="date" name="window_end" required></label></p>
+<p><label>Shift <input name="shift" maxlength="64"></label></p>
+<p><label>Reason <input name="reason" required maxlength="300"></label> <button type="submit">Counter</button></p>
+</form>
+{% elif act.kind == "answer" %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p>Proposed: {{ act.start }} to {{ act.end }}, shift {{ act.shift }}. {{ act.reason }}</p>
+<input type="hidden" name="window_start" value="{{ act.start }}">
+<input type="hidden" name="window_end" value="{{ act.end }}">
+<p><button type="submit" name="accept" value="yes">Accept the change</button> <button type="submit" name="accept" value="no">Keep the offer</button></p>
+</form>
+{% elif act.form %}<form class="tl-form" method="post" action="{{ act.action }}" hx-post="{{ act.action }}" hx-target="#log-status" hx-swap="outerHTML">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <p><button type="submit">{{ act.label }}</button></p>
 </form>

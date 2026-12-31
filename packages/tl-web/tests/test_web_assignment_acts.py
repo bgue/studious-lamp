@@ -24,6 +24,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_mod_assign.errors import (
     MSG_LINES_NOT_RECORDED,
     MSG_NOT_ASSIGNEE,
+    MSG_NOT_DECIDER,
     MSG_STATE,
     MSG_STEP_ON_ASSIGNMENT,
     MSG_UNKNOWN_ASSIGNEE,
@@ -605,3 +606,186 @@ def test_each_new_history_line_shows_only_when_it_is_set(web: Web, world: WalkWo
     declined = world.open_assignment
     world.call("rob", "DeclineAssignment", assignment_id=declined, reason="too wet")
     assert shown(declined) == {"Declined reason": "too wet"}
+
+
+# --- decline, counter and answer a counter (P2-RT2A T3a) ------------------------------------
+
+BAD = "! fill in every marked field"
+LOOK = "! look at the page again, then answer"
+PROPOSAL = {"window_start": "2026-12-07", "window_end": "2026-12-08", "shift": "night"}
+
+
+def answered(world: WalkWorld) -> list[dict[str, Any]]:
+    """The ``Assignment.CounterAnswered`` payloads, in order."""
+    rows = world.rows(
+        "SELECT payload FROM events WHERE event_type = 'Assignment.CounterAnswered' ORDER BY seq"
+    )
+    return [
+        json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"] for r in rows
+    ]
+
+
+def counter_open(world: WalkWorld, **more: str) -> None:
+    fields = {**PROPOSAL, "reason": "later", **more}
+    world.call("rob", "CounterAssignment", assignment_id=world.open_assignment, **fields)
+
+
+def test_the_assignee_declines_with_a_reason_and_without_one_nothing_is_written(
+    web: Web, world: WalkWorld
+) -> None:
+    path = assignment_path(world, world.open_assignment, "decline")
+    before = count(world, "Assignment.Declined")
+    refused = web.post("rob", path, {})
+    assert refused.status_code == 422 and BAD in refused.text
+    assert count(world, "Assignment.Declined") == before
+
+    sent = web.post("rob", path, {"reason": "too wet"})
+    assert sent.status_code == 200 and sent.text.strip().endswith("Declined</div>")
+    assert sent.headers["HX-Refresh"] == "true"
+    assert count(world, "Assignment.Declined") == before + 1
+    assert history(web, world, "uma", world.open_assignment)["Declined reason"] == "too wet"
+
+
+def test_the_assignee_counters_with_days_shift_and_reason_and_a_bad_date_is_refused(
+    web: Web, world: WalkWorld
+) -> None:
+    path = assignment_path(world, world.open_assignment, "counter")
+    before = count(world, "Assignment.Countered")
+    bad_day = {**PROPOSAL, "window_start": "not a day", "reason": "later"}
+    refused = web.post("rob", path, bad_day)
+    assert refused.status_code == 422 and BAD in refused.text
+    assert count(world, "Assignment.Countered") == before
+
+    sent = web.post("rob", path, {**PROPOSAL, "reason": "later"})
+    assert sent.status_code == 200 and sent.text.strip().endswith("Counter sent</div>")
+    assert count(world, "Assignment.Countered") == before + 1
+    shown = history(web, world, "uma", world.open_assignment)
+    assert shown["Proposed days"] == "2026-12-07 to 2026-12-08"
+    assert shown["Proposed shift"] == "night" and shown["Counter reason"] == "later"
+
+
+def test_an_empty_shift_on_a_counter_is_no_shift(web: Web, world: WalkWorld) -> None:
+    fresh = world.offer(world.open_traveler_on_new_item(), to="rob")
+    path = assignment_path(world, fresh, "counter")
+    fields = {**PROPOSAL, "shift": "", "reason": "later"}
+    assert web.post("rob", path, fields).status_code == 200
+    shown = history(web, world, "uma", fresh)
+    assert shown["Proposed days"] == "2026-12-07 to 2026-12-08"
+    assert "Proposed shift" not in shown
+
+
+def test_the_answer_form_shows_the_proposed_days_and_shift_and_carries_the_days(
+    web: Web, world: WalkWorld
+) -> None:
+    counter_open(world, shift="night")
+    page = web.get("uma", f"/web/p/{PROJECT}/assignments/{world.key(world.open_assignment)}").text
+    assert "Proposed: 2026-12-07 to 2026-12-08, shift night. later" in page
+    assert '<input type="hidden" name="window_start" value="2026-12-07">' in page
+    assert '<input type="hidden" name="window_end" value="2026-12-08">' in page
+    assert 'name="accept" value="yes"' in page and 'name="accept" value="no"' in page
+    assert "Accept the change" in page and "Keep the offer" in page
+
+
+def test_answer_yes_accepts_the_new_window_and_answer_no_restores_offered(
+    web: Web, world: WalkWorld
+) -> None:
+    counter_open(world)
+    path = assignment_path(world, world.open_assignment, "answer")
+    yes = {"accept": "yes", "window_start": "2026-12-07", "window_end": "2026-12-08"}
+    sent = web.post("uma", path, yes)
+    assert sent.status_code == 200 and sent.text.strip().endswith("Counter accepted</div>")
+    assert answered(world)[-1]["accept"] is True
+    assert answered(world)[-1]["window_start"] == "2026-12-07"
+
+    other = world.offer(world.open_traveler_on_new_item(), to="rob")
+    world.call("rob", "CounterAssignment", assignment_id=other, **PROPOSAL, reason="later")
+    no = {"accept": "no", "window_start": "2026-12-07", "window_end": "2026-12-08"}
+    sent = web.post("uma", assignment_path(world, other, "answer"), no)
+    assert sent.text.strip().endswith("Counter rejected</div>")
+    assert answered(world)[-1]["accept"] is False
+    back = web.get("rob", f"/web/p/{PROJECT}/assignments/{world.key(other)}").text
+    assert ", Offered</p>" in back and 'name="accept" value="yes"' not in back
+
+
+def test_a_stale_proposal_is_refused_and_a_missing_or_odd_answer_is_look_again(
+    web: Web, world: WalkWorld
+) -> None:
+    counter_open(world)
+    path = assignment_path(world, world.open_assignment, "answer")
+    before = count(world, "Assignment.CounterAnswered")
+    stale = {"accept": "yes", "window_start": "2026-12-09", "window_end": "2026-12-10"}
+    sent = web.post("uma", path, stale)
+    assert f"! {MSG_STATE}" in sent.text
+    assert count(world, "Assignment.CounterAnswered") == before
+
+    for fields in (
+        {"accept": "yes", "window_start": "", "window_end": ""},
+        {"accept": "yes", "window_start": "2026-12-07"},
+        {"window_start": "2026-12-07", "window_end": "2026-12-08"},
+        {"accept": "maybe", "window_start": "2026-12-07", "window_end": "2026-12-08"},
+        {"accept": "true", "window_start": "2026-12-07", "window_end": "2026-12-08"},
+    ):
+        sent = web.post("uma", path, fields)
+        assert sent.status_code == 422 and LOOK in sent.text, fields
+        assert count(world, "Assignment.CounterAnswered") == before
+
+
+def test_the_new_acts_are_refused_to_others_the_agent_and_without_csrf_and_hidden_is_missing(
+    web: Web, world: WalkWorld
+) -> None:
+    open_key = world.key(world.open_assignment)
+    secret_key = world.key(world.secret_assignment)
+    answer = {"accept": "yes", "window_start": "2026-12-07", "window_end": "2026-12-08"}
+    for verb, fields, event in (
+        ("decline", {"reason": "no"}, "Assignment.Declined"),
+        ("counter", {**PROPOSAL, "reason": "no"}, "Assignment.Countered"),
+    ):
+        before = count(world, event)
+        path = f"/web/p/{PROJECT}/assignments/{open_key}/{verb}"
+        sent = web.post("dora", path, fields)  # a third user, on work offered to rob
+        assert f"! {MSG_NOT_ASSIGNEE}" in sent.text, (verb, sent.text)
+        assert count(world, event) == before
+
+    counter_open(world)  # now countered: the offerer's answer, refused to the assignee
+    answered_before = count(world, "Assignment.CounterAnswered")
+    sent = web.post("rob", f"/web/p/{PROJECT}/assignments/{open_key}/answer", answer)
+    assert f"! {MSG_NOT_DECIDER}" in sent.text
+    assert count(world, "Assignment.CounterAnswered") == answered_before
+
+    for verb, fields in (
+        ("decline", {"reason": "no"}),
+        ("counter", {**PROPOSAL, "reason": "no"}),
+        ("answer", answer),
+    ):
+        path = f"/web/p/{PROJECT}/assignments/{open_key}/{verb}"
+        assert web.post("bot", path, fields).status_code == 401
+        no_token = web.post("rob", path, fields, token=None)
+        assert no_token.status_code == 403 and "csrf_refused" in no_token.text
+
+    for verb, fields in (
+        ("decline", {"reason": "no"}),
+        ("counter", {**PROPOSAL, "reason": "no"}),
+        ("answer", answer),
+    ):
+        hidden = answer_of_response(
+            web.post("rob", f"/web/p/{PROJECT}/assignments/{secret_key}/{verb}", fields)
+        )
+        missing = answer_of_response(
+            web.post("rob", f"/web/p/{PROJECT}/assignments/{MISSING_KEY}/{verb}", fields)
+        )
+        assert_hidden_equals_missing(hidden, missing)
+        assert secret_key not in hidden.body
+
+
+def test_my_work_shows_decline_and_counter_for_offered_work_to_the_assignee_only(
+    web: Web, world: WalkWorld
+) -> None:
+    key = world.key(world.open_assignment)
+    mine = web.get("rob", f"/web/p/{PROJECT}/my-work?today=2026-12-02").text
+    assert f"/assignments/{key}/accept" in mine
+    assert f"/assignments/{key}/decline" in mine
+    assert f"/assignments/{key}/counter" in mine
+    assert f"/assignments/{key}/answer" not in mine
+
+    theirs = web.get("uma", f"/web/p/{PROJECT}/assignments/{key}").text
+    assert "/decline" not in theirs and "/counter" not in theirs and "/accept" not in theirs

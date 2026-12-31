@@ -1,15 +1,17 @@
-"""Accept, mark done and offer (P2-RT1 T2b).
+"""Accept, mark done, decline, counter and answer a counter, and offer (P2-RT1 T2b, P2-RT2A T3a).
 
 ``POST /web/p/{project}/assignments/{key}/accept`` and ``.../done`` run ``AcceptAssignment`` and
-``MarkAssignmentDone``; ``GET`` and ``POST /web/p/{project}/travelers/{key}/offer`` show the offer
-form and run ``OfferAssignment``. Every write goes through ``run_command`` (the commands' own
-checks decide); a refusal is raised and ``WebRoute`` answers it as the status line. No access word
-is added: the routes are guarded by ``assign.view``, the view word of the assignment module.
+``MarkAssignmentDone``; ``.../decline``, ``.../counter`` and ``.../answer`` run
+``DeclineAssignment``, ``CounterAssignment`` and ``AnswerCounter``; ``GET`` and
+``POST /web/p/{project}/travelers/{key}/offer`` show the offer form and run ``OfferAssignment``.
+Every write goes through ``run_command`` (the commands' own checks decide); a refusal is raised
+and ``WebRoute`` answers it as the status line. No access word is added: the routes are guarded
+by ``assign.view``, the view word of the assignment module.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -32,6 +34,12 @@ SOURCE = "web"
 ACCEPTED = "Accepted"
 MARKED_DONE = "Marked done"
 OFFERED = "Work offered"
+DECLINED = "Declined"
+COUNTER_SENT = "Counter sent"
+COUNTER_ACCEPTED = "Counter accepted"
+COUNTER_REJECTED = "Counter rejected"
+BAD_FORM = "fill in every marked field"
+LOOK_AGAIN = "look at the page again, then answer"
 NO_LINE = "check the dates and pick at least one step"
 
 
@@ -54,21 +62,36 @@ def _active_crews(client: WebReadClient, project: str) -> list[dict[str, str]]:
     ]
 
 
-def _act(request: Request, project: str, key: str, command: str, label: str) -> Response:
-    """Run one assignment command on the assignment ``key`` as the reader. The reader's own
+def _act(
+    request: Request,
+    project: str,
+    key: str,
+    command: str,
+    label: str,
+    *,
+    bad: str = BAD_FORM,
+    **fields: Any,
+) -> Response:
+    """Run one assignment command on the assignment ``key`` as the reader. The assignment is read
+    first (hidden or missing: the one 404). The ``fields`` are the form's, as the command takes
+    them; a value the model refuses answers ``bad`` (422) and nothing is run. The reader's own
     refusal (not the assignee, the wrong state, a step not recorded) is raised, not caught."""
     principal: Principal = request.scope[PRINCIPAL_KEY]
     detail = _client(request, principal).get_assignment(project, key)
     spec = command_spec(command)
     assert spec is not None  # the module's commands are in the table
-    built = spec.model.model_validate(
-        {
-            "actor": principal.actor,
-            "source": SOURCE,
-            "scope": f"project:{project}",
-            "assignment_id": detail.row.id,
-        }
-    )
+    try:
+        built = spec.model.model_validate(
+            {
+                "actor": principal.actor,
+                "source": SOURCE,
+                "scope": f"project:{project}",
+                "assignment_id": detail.row.id,
+                **fields,
+            }
+        )
+    except ValidationError:
+        return status_fragment(request, bad, 422)  # fixed text: no value is echoed
     run_command(request.app.state.ctx, spec, built, principal=principal, path=request.url.path)
     done = status_fragment(request, label, error=False)
     done.headers["HX-Refresh"] = "true"  # the assignment and the lists follow what changed
@@ -83,6 +106,52 @@ async def accept(request: Request, project: str, key: str, _actor: Reader) -> Re
 @router.post("/p/{project}/assignments/{key}/done", dependencies=[Depends(csrf.verify)])
 async def mark_done(request: Request, project: str, key: str, _actor: Reader) -> Response:
     return await run_in_threadpool(_act, request, project, key, "MarkAssignmentDone", MARKED_DONE)
+
+
+@router.post("/p/{project}/assignments/{key}/decline", dependencies=[Depends(csrf.verify)])
+async def decline(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    form = await request.form()
+    return await run_in_threadpool(
+        _act, request, project, key, "DeclineAssignment", DECLINED, reason=form.get("reason", "")
+    )
+
+
+@router.post("/p/{project}/assignments/{key}/counter", dependencies=[Depends(csrf.verify)])
+async def counter(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    form = await request.form()
+    return await run_in_threadpool(
+        _act,
+        request,
+        project,
+        key,
+        "CounterAssignment",
+        COUNTER_SENT,
+        window_start=form.get("window_start", ""),
+        window_end=form.get("window_end", ""),
+        shift=form.get("shift", "") or None,
+        reason=form.get("reason", ""),
+    )
+
+
+@router.post("/p/{project}/assignments/{key}/answer", dependencies=[Depends(csrf.verify)])
+async def answer(request: Request, project: str, key: str, _actor: Reader) -> Response:
+    """Accept (``yes``) or reject (``no``) the proposed days. Any other ``accept``, and a missing
+    or empty day, is ``LOOK_AGAIN`` and runs nothing: the command would take what stands."""
+    form = await request.form()
+    accept = {"yes": True, "no": False}.get(str(form.get("accept", "")))
+    label = COUNTER_ACCEPTED if accept else COUNTER_REJECTED
+    return await run_in_threadpool(
+        _act,
+        request,
+        project,
+        key,
+        "AnswerCounter",
+        label,
+        bad=LOOK_AGAIN,
+        accept=accept,
+        window_start=form.get("window_start", ""),
+        window_end=form.get("window_end", ""),
+    )
 
 
 @router.get("/p/{project}/travelers/{key}/offer")
