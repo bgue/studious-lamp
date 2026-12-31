@@ -3,7 +3,9 @@
 ``Record.Created`` makes the envelope row (``RecordProjector``); ``Assignment.Offered`` follows in
 the same append and makes this module's row plus one ``cur_assign_assignment_line`` row for each
 line of the offer (line numbers from 1, in order). The workflow state is the envelope ``status``.
-``Accepted``, ``Done`` and ``Confirmed`` store who and when; ``Cancelled`` stores the reason.
+``Accepted``, ``Done`` and ``Confirmed`` store who and when; ``Cancelled`` and ``Declined`` store
+the reason. ``Countered`` stores the proposed window; ``CounterAnswered`` clears it and, when
+accepted, makes it the window and stamps the accept.
 """
 
 from __future__ import annotations
@@ -19,6 +21,9 @@ from tl_mod_assign.names import (
     ASSIGNMENT_ACCEPTED,
     ASSIGNMENT_CANCELLED,
     ASSIGNMENT_CONFIRMED,
+    ASSIGNMENT_COUNTER_ANSWERED,
+    ASSIGNMENT_COUNTERED,
+    ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
     ASSIGNMENT_EVENTS,
     ASSIGNMENT_OFFERED,
@@ -53,6 +58,22 @@ _CONFIRM = text(
 _CANCEL = text(
     f"UPDATE {ASSIGNMENT_TABLE} SET cancel_reason = :reason, last_seq = :last_seq WHERE id = :id"
 )
+_DECLINE = text(
+    f"UPDATE {ASSIGNMENT_TABLE} SET decline_reason = :reason, last_seq = :last_seq WHERE id = :id"
+)
+_COUNTER = text(
+    f"UPDATE {ASSIGNMENT_TABLE} SET counter_start = :start, counter_end = :end, "
+    "counter_shift = :shift, counter_reason = :reason, last_seq = :last_seq WHERE id = :id"
+)
+_CLEAR = (
+    "counter_start = NULL, counter_end = NULL, counter_shift = NULL, counter_reason = NULL, "
+    "last_seq = :last_seq WHERE id = :id"
+)
+_COUNTER_ACCEPTED = text(
+    f"UPDATE {ASSIGNMENT_TABLE} SET window_start = :start, window_end = :end, shift = :shift, "
+    f"accepted_at = :at, {_CLEAR}"
+)
+_COUNTER_REJECTED = text(f"UPDATE {ASSIGNMENT_TABLE} SET {_CLEAR}")
 
 
 def ddl_for(table: str, dialect: str) -> list[str]:
@@ -112,6 +133,28 @@ class AssignmentProjector:
             done = conn.execute(_CONFIRM, params).rowcount
         elif kind == ASSIGNMENT_CANCELLED:
             done = conn.execute(_CANCEL, {**base, "reason": payload["reason"]}).rowcount
+        elif kind == ASSIGNMENT_DECLINED:
+            done = conn.execute(_DECLINE, {**base, "reason": payload["reason"]}).rowcount
+        elif kind == ASSIGNMENT_COUNTERED:
+            params = {
+                **base,
+                "start": payload["window_start"],
+                "end": payload["window_end"],
+                "shift": payload.get("shift"),
+                "reason": payload["reason"],
+            }
+            done = conn.execute(_COUNTER, params).rowcount
+        elif kind == ASSIGNMENT_COUNTER_ANSWERED and payload["accept"]:
+            params = {
+                **base,
+                "start": payload["window_start"],
+                "end": payload["window_end"],
+                "shift": payload.get("shift"),
+                "at": stamp,
+            }
+            done = conn.execute(_COUNTER_ACCEPTED, params).rowcount
+        elif kind == ASSIGNMENT_COUNTER_ANSWERED:
+            done = conn.execute(_COUNTER_REJECTED, base).rowcount
         else:
             raise ValueError(f"AssignmentProjector cannot apply event type: {kind}")
         if done == 0:

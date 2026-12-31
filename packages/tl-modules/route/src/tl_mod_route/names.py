@@ -116,8 +116,8 @@ INSPECTION_DONE: Final = "Done"
 INSPECTION_VERIFIED: Final = "Verified"
 INSPECTION_CANCELLED: Final = "Cancelled"
 PASSING_RESULT: Final = "accept"
-#: States of an assignment (`tl_mod_assign.names`): those that still wait for someone, and one more.
-ASSIGNMENT_OPEN_STATES: Final = ("Offered", "Accepted", "Done")
+#: States of an assignment (`tl_mod_assign.names`): those that still wait for someone.
+ASSIGNMENT_OPEN_STATES: Final = ("Offered", "Countered", "Accepted", "Done")
 #: The states of an assignment whose lines are being worked (their forms may be submitted).
 ASSIGNMENT_WORKING_STATES: Final = ("Accepted",)
 

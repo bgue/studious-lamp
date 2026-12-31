@@ -4,6 +4,7 @@
       "changes": {},
       "detail": {
         "at": "2026-12-02T15:00:00Z",
+        "day": "2026-12-02",
         "done_by": "user:rob",
         "feed_policy": "none",
         "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
@@ -33,6 +34,7 @@
   },
   "payload": {
     "at": "2026-12-02T15:00:00Z",
+    "day": "2026-12-02",
     "done_by": "user:rob",
     "feed_policy": "none",
     "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"

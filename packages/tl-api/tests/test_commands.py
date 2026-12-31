@@ -77,7 +77,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         11,
         7,
         1,
-        14,  # the route (9) and assign (5) modules (P2-RT1 S3, P2-QUAL-U0b)
+        17,  # the route (9) and assign (8) modules (P2-RT1 S3, P2-QUAL-U0b, P2-RT2A-S4)
         6,  # the channel module's binding commands (P2-FIELD S2b)
         3,  # the channel module's relay commands (P2-FIELD S5)
         2,  # the forms module's distribution commands (P2-SITEFORMS S4)

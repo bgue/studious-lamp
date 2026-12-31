@@ -5,7 +5,7 @@ description: >-
   The ledger events of the assign module (brief 18.3), in the same form as `schema/core/events.yaml`. An assignment
   is created by `Record.Created` followed in the same append by `Assignment.Offered`. Every event carries
   `feed_policy: none`: an assignment makes no feed card. Each payload names the stream's `record_id`. `at` of
-  `Accepted`, `Done` and `Confirmed` is the world time of the act (ADR-0026); on `Offered` and `Cancelled` it is optional
+  `Accepted`, `Done`, `Confirmed`, `Declined`, `Countered` and `CounterAnswered` is the world time of the act (ADR-0026); on `Offered` and `Cancelled` it is optional
   (absent means the recorded time).
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -95,12 +95,15 @@ classes:
         required: true
         annotations:
           tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
       feed_policy:
         equals_string: none
         description: "Always `none`: an assignment makes no feed card."
         required: true
     examples:
-      - value: '{"accepted_by": "user:rob", "at": "2026-12-02T07:00:00Z", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+      - value: '{"accepted_by": "user:rob", "at": "2026-12-02T07:00:00Z", "day": "2026-12-02", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
   AssignmentDonePayload:
     is_a: EventPayload
     description: >-
@@ -121,12 +124,15 @@ classes:
         required: true
         annotations:
           tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
       feed_policy:
         equals_string: none
         description: "Always `none`: an assignment makes no feed card."
         required: true
     examples:
-      - value: '{"at": "2026-12-02T15:00:00Z", "done_by": "user:rob", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+      - value: '{"at": "2026-12-02T15:00:00Z", "day": "2026-12-02", "done_by": "user:rob", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
   AssignmentConfirmedPayload:
     is_a: EventPayload
     description: >-
@@ -161,7 +167,7 @@ classes:
   AssignmentCancelledPayload:
     is_a: EventPayload
     description: >-
-      An offered, accepted or done assignment was cancelled. Stream type `assign.Assignment`.
+      An offered, countered, accepted or done assignment was cancelled. Stream type `assign.Assignment`.
     annotations:
       tl:event_type: Assignment.Cancelled
       tl:event_version: "1"
@@ -180,12 +186,125 @@ classes:
         description: "When it happened in the field; absent means the recorded time."
         annotations:
           tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
       feed_policy:
         equals_string: none
         description: "Always `none`: an assignment makes no feed card."
         required: true
     examples:
-      - value: '{"cancelled_by": "user:uma", "feed_policy": "none", "reason": "Work moved", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+      - value: '{"cancelled_by": "user:uma", "day": "2026-12-02", "feed_policy": "none", "reason": "Work moved", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  AssignmentDeclinedPayload:
+    is_a: EventPayload
+    description: >-
+      The assignee, or the crew's foreman, declined the assignment. Stream type `assign.Assignment`.
+    annotations:
+      tl:event_type: Assignment.Declined
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The assignment."
+        required: true
+      declined_by:
+        required: true
+        description: "The account id of who declined."
+      reason:
+        required: true
+        description: "Why, at most 300 characters."
+      at:
+        range: datetime
+        description: "When it happened."
+        required: true
+        annotations:
+          tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an assignment makes no feed card."
+        required: true
+    examples:
+      - value: '{"at": "2026-12-02T07:00:00Z", "day": "2026-12-02", "declined_by": "user:rob", "feed_policy": "none", "reason": "No crane", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  AssignmentCounteredPayload:
+    is_a: EventPayload
+    description: >-
+      The assignee, or the crew's foreman, proposed another window. Stream type `assign.Assignment`.
+    annotations:
+      tl:event_type: Assignment.Countered
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The assignment."
+        required: true
+      countered_by:
+        required: true
+        description: "The account id of who proposed it."
+      window_start:
+        required: true
+        description: "First day, YYYY-MM-DD."
+      window_end:
+        required: true
+        description: "Last day, YYYY-MM-DD."
+      shift:
+        description: "The proposed shift, or null."
+      reason:
+        required: true
+        description: "Why, at most 300 characters."
+      at:
+        range: datetime
+        description: "When it happened."
+        required: true
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an assignment makes no feed card."
+        required: true
+    examples:
+      - value: '{"at": "2026-12-02T07:00:00Z", "countered_by": "user:rob", "feed_policy": "none", "reason": "Pour moved", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "shift": null, "window_end": "2026-12-05", "window_start": "2026-12-04"}'
+  AssignmentCounterAnsweredPayload:
+    is_a: EventPayload
+    description: >-
+      The offerer, or a controller, accepted or rejected the proposed window. Stream type `assign.Assignment`.
+    annotations:
+      tl:event_type: Assignment.CounterAnswered
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The assignment."
+        required: true
+      answered_by:
+        required: true
+        description: "The account id of who answered."
+      accept:
+        range: boolean
+        required: true
+        description: "Whether the proposed window was accepted."
+      window_start:
+        required: true
+        description: "First day, YYYY-MM-DD."
+      window_end:
+        required: true
+        description: "Last day, YYYY-MM-DD."
+      shift:
+        description: "The shift in force after the answer, or null."
+      at:
+        range: datetime
+        description: "When it happened."
+        required: true
+        annotations:
+          tl:valid_time: at
+      day:
+        range: date
+        description: "The site's calendar day of `at`."
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an assignment makes no feed card."
+        required: true
+    examples:
+      - value: '{"accept": true, "answered_by": "user:uma", "at": "2026-12-02T09:00:00Z", "day": "2026-12-02", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "shift": "day", "window_end": "2026-12-05", "window_start": "2026-12-04"}'
   CrewFormedPayload:
     is_a: EventPayload
     description: >-

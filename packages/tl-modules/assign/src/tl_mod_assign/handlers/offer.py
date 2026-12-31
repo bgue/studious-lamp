@@ -82,22 +82,46 @@ def _assignee(conn: Any, assignee_id: str) -> str:
     return assignee_id
 
 
-def _crew(uow: UnitOfWork, cmd: OfferAssignment) -> tuple[str, frozenset[str]]:
+def _crew(
+    uow: UnitOfWork, scope: str, crew_id: str, first: str, last: str
+) -> tuple[str, frozenset[str]]:
     """What an offer to a crew names it, and who of it must read the work: every account that is
     a member or the foreman today or on a day of the window. A crew that is absent, hidden, of
     another project, disbanded or without a foreman today is an unknown account."""
     conn = uow.conn()
     try:
-        crew = load_record(uow, cmd.scope, cmd.assignee_id, (CREW,))
+        crew = load_record(uow, scope, crew_id, (CREW,))
     except RecordNotFoundError:
         raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE) from None
-    day = crew_set.today(conn, cmd.scope)
+    day = crew_set.today(conn, scope)
     spans = crew_set.spans_of(conn, crew.id)
     if record_state(conn, crew.id, CREW_ACTIVE) != CREW_ACTIVE or not spans.foreman_on(day):
         raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
     readers = spans.anyone_within(day, day)
-    readers |= spans.anyone_within(cmd.window_start, cmd.window_end)
+    readers |= spans.anyone_within(first, last)
     return f"{crew.key} {crew.title}", readers
+
+
+def check_assignee(
+    uow: UnitOfWork, scope: str, kind: str, assignee_id: str, first: str, last: str
+) -> tuple[str, frozenset[str]]:
+    """The assignee who can take work for the days ``first`` to ``last``: what an assignment calls
+    them, and the accounts that must be able to read it. ``AssignRuleError`` (one text)
+    otherwise."""
+    if kind == CREW_KIND:
+        return _crew(uow, scope, assignee_id, first, last)
+    actor = _assignee(uow.conn(), assignee_id)
+    return actor.removeprefix("user:"), frozenset({actor})
+
+
+def require_readers(conn: Any, traveler_id: str, readers: frozenset[str]) -> None:
+    """Every one of ``readers`` may read the traveler: an account that cannot is an unknown
+    account (L-P1-I7A-15)."""
+    if any(
+        confidentiality.is_hidden(conn, traveler_id, confidentiality.viewer_for_actor(conn, reader))
+        for reader in sorted(readers)
+    ):
+        raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
 
 
 def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandResult:
@@ -105,12 +129,10 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
-    if cmd.assignee_kind == CREW_KIND:
-        named, readers = _crew(uow, cmd)
-        assignee = cmd.assignee_id
-    else:
-        assignee = _assignee(conn, cmd.assignee_id)
-        named, readers = assignee.removeprefix("user:"), frozenset({assignee})
+    assignee = cmd.assignee_id
+    named, readers = check_assignee(
+        uow, cmd.scope, cmd.assignee_kind, assignee, cmd.window_start, cmd.window_end
+    )
     if cmd.window_end < cmd.window_start:
         raise AssignRuleError(MSG_WINDOW)
     step_lines = [line for line in cmd.lines if line.kind == LINE_STEP]
@@ -128,14 +150,7 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
         traveler_id = traveler.id
         if is_long_traveler(conn, traveler.id) or is_issue_traveler(conn, traveler.id):
             raise AssignRuleError(MSG_LONG_TRAVELER)
-        # an account that cannot read the traveler is an unknown account (L-P1-I7A-15)
-        if any(
-            confidentiality.is_hidden(
-                conn, traveler.id, confidentiality.viewer_for_actor(conn, reader)
-            )
-            for reader in sorted(readers)
-        ):
-            raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
+        require_readers(conn, traveler.id, readers)
         if traveler.status not in (OPEN, IN_PROGRESS):
             raise AssignStateError(MSG_TRAVELER_STATE)
         route = route_of(traveler)

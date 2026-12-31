@@ -1,14 +1,17 @@
 # Workflow of an assignment (ADR-0040 decision 22): Offered, Accepted by the assignee, Done, Confirmed by a
-# controller. An offered, accepted or done assignment can be cancelled (done: refused work is offered again).
-# Confirmed and Cancelled are final; Offered to Done and any move out of a final state are not moves. Every move is a command of the assign
+# controller. Version 2 (ADR-0070 decision 3): an offer can be declined, or countered with another window that
+# is then accepted or rejected. An offered, countered, accepted or done assignment can be cancelled (done: refused
+# work is offered again). Declined, Confirmed and Cancelled are final; Offered to Done and any move out of a final state are not moves. Every move is a command of the assign
 # module (by_module), so the file states the moves and names no role. No guard in RT-1 (the On the way guard is RT-2a).
 id: assign.assignment
-version: 1
+version: 2
 record_type: assign.Assignment
 scope: company
 initial_state: Offered
 states:
   - name: Offered
+  - name: Countered
+  - name: Declined
   - name: Accepted
   - name: Done
   - name: Confirmed
@@ -18,6 +21,22 @@ transitions:
     label: Accept the assignment
     from: [Offered]
     to: Accepted
+  - name: decline
+    label: Decline the assignment
+    from: [Offered, Countered]
+    to: Declined
+  - name: counter
+    label: Propose another window
+    from: [Offered]
+    to: Countered
+  - name: counter_accepted
+    label: Accept the proposed window
+    from: [Countered]
+    to: Accepted
+  - name: counter_rejected
+    label: Reject the proposed window
+    from: [Countered]
+    to: Offered
   - name: done
     label: Mark the assignment done
     from: [Accepted]
@@ -28,5 +47,5 @@ transitions:
     to: Confirmed
   - name: cancel
     label: Cancel the assignment
-    from: [Offered, Accepted, Done]
+    from: [Offered, Countered, Accepted, Done]
     to: Cancelled

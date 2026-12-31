@@ -446,6 +446,12 @@ MODULE_STREAMS = (
         ("Assignment.Accepted", "Assignment.Done", "Assignment.Confirmed"),
     ),
     ("assign.Assignment", "Assignment.Offered", ("Assignment.Cancelled",)),
+    ("assign.Assignment", "Assignment.Offered", ("Assignment.Declined",)),
+    (
+        "assign.Assignment",
+        "Assignment.Offered",
+        ("Assignment.Countered", "Assignment.CounterAnswered"),
+    ),
     # forms (P2-FORMS): templates, submissions, intake codes and intake items
     (
         "forms.Template",

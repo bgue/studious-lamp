@@ -27,6 +27,14 @@
               "description": "The account id of who cancelled.",
               "type": "string"
             },
+            "day": {
+              "description": "The site's calendar day of `at`.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "feed_policy": {
               "const": "none",
               "description": "Always `none`: an assignment makes no feed card.",

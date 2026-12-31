@@ -33,6 +33,9 @@ ASSIGNMENT_ACCEPTED: Final = "Assignment.Accepted"
 ASSIGNMENT_DONE: Final = "Assignment.Done"
 ASSIGNMENT_CONFIRMED: Final = "Assignment.Confirmed"
 ASSIGNMENT_CANCELLED: Final = "Assignment.Cancelled"
+ASSIGNMENT_DECLINED: Final = "Assignment.Declined"
+ASSIGNMENT_COUNTERED: Final = "Assignment.Countered"
+ASSIGNMENT_COUNTER_ANSWERED: Final = "Assignment.CounterAnswered"
 ASSIGNMENT_EVENTS: Final = frozenset(
     {
         ASSIGNMENT_OFFERED,
@@ -40,6 +43,9 @@ ASSIGNMENT_EVENTS: Final = frozenset(
         ASSIGNMENT_DONE,
         ASSIGNMENT_CONFIRMED,
         ASSIGNMENT_CANCELLED,
+        ASSIGNMENT_DECLINED,
+        ASSIGNMENT_COUNTERED,
+        ASSIGNMENT_COUNTER_ANSWERED,
     }
 )
 
@@ -49,6 +55,8 @@ ACCEPTED: Final = "Accepted"
 DONE: Final = "Done"
 CONFIRMED: Final = "Confirmed"
 CANCELLED: Final = "Cancelled"
+DECLINED: Final = "Declined"
+COUNTERED: Final = "Countered"
 
 #: Assignee kinds and line kinds.
 PERSON: Final = "person"
@@ -61,6 +69,10 @@ T_ACCEPT: Final = "accept"
 T_DONE: Final = "done"
 T_CONFIRM: Final = "confirm"
 T_CANCEL: Final = "cancel"
+T_DECLINE: Final = "decline"
+T_COUNTER: Final = "counter"
+T_COUNTER_ACCEPTED: Final = "counter_accepted"
+T_COUNTER_REJECTED: Final = "counter_rejected"
 
 #: Fine access words (`schema/settings/access-words.yaml`).
 VIEW: Final = "assign.view"

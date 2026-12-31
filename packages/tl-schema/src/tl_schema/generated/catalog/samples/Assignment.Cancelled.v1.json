@@ -4,6 +4,7 @@
       "changes": {},
       "detail": {
         "cancelled_by": "user:uma",
+        "day": "2026-12-02",
         "feed_policy": "none",
         "reason": "Work moved",
         "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
@@ -33,6 +34,7 @@
   },
   "payload": {
     "cancelled_by": "user:uma",
+    "day": "2026-12-02",
     "feed_policy": "none",
     "reason": "Work moved",
     "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"

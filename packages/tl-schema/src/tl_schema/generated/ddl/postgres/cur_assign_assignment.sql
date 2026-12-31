@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS cur_assign_assignment (
   confirmed_by TEXT COLLATE "C",
   confirmed_at TEXT COLLATE "C",
   cancel_reason TEXT COLLATE "C",
+  decline_reason TEXT COLLATE "C",
+  counter_start TEXT COLLATE "C",
+  counter_end TEXT COLLATE "C",
+  counter_shift TEXT COLLATE "C",
+  counter_reason TEXT COLLATE "C",
   last_seq BIGINT NOT NULL
 );
 

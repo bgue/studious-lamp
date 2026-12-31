@@ -5,6 +5,7 @@
       "detail": {
         "accepted_by": "user:rob",
         "at": "2026-12-02T07:00:00Z",
+        "day": "2026-12-02",
         "feed_policy": "none",
         "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
       },
@@ -34,6 +35,7 @@
   "payload": {
     "accepted_by": "user:rob",
     "at": "2026-12-02T07:00:00Z",
+    "day": "2026-12-02",
     "feed_policy": "none",
     "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
   }

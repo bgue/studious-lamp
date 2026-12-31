@@ -110,6 +110,11 @@
    "module": "schemareg",
    "word": "user"
   },
+  "AnswerCounter": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.offer"
+  },
   "AnswerTechnical": {
    "delegation": "excluded:reserved",
    "module": "correspondence",
@@ -345,6 +350,11 @@
    "module": "correspondence",
    "word": "user"
   },
+  "CounterAssignment": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.accept"
+  },
   "CreateChecklist": {
    "delegation": "excluded:reserved",
    "module": "quality",
@@ -419,6 +429,11 @@
    "delegation": "excluded:reserved",
    "module": "techreg",
    "word": "techreg.item.create"
+  },
+  "DeclineAssignment": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.accept"
   },
   "DeclineLink": {
    "delegation": "unmarked (closed to agents)",

@@ -48,7 +48,7 @@ ACCESS_MODULE: Final = "assign"
 #: One text for a missing and a hidden assignment: the key is not echoed.
 MSG_NOT_FOUND: Final = "no assignment"
 
-State = Literal["Offered", "Accepted", "Done", "Confirmed", "Cancelled"]
+State = Literal["Offered", "Countered", "Declined", "Accepted", "Done", "Confirmed", "Cancelled"]
 Limit = Annotated[
     int, Query(ge=1, le=assign_views.MAX_LIMIT, description="At most this many rows.")
 ]
@@ -130,7 +130,7 @@ def my_work_today(
         date | None, Query(description="The day (YYYY-MM-DD); the server date when absent.")
     ] = None,
 ) -> list[AssignmentDetail]:
-    """The caller's open work (offered, accepted or done) whose window holds ``today``."""
+    """The caller's open work (offered, countered, accepted or done) of the day ``today``."""
     with ctx.backend(True) as uow:
         day = (
             today

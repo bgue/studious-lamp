@@ -15,16 +15,21 @@ from typing import Any, Final
 from sqlalchemy import Connection, text
 from tl_core import sitetime
 from tl_core.util import utcnow
+from tl_mod_route.handlers.common import facts_of
 
 from tl_mod_assign.names import (
     ASSIGNMENT_ACCEPTED,
     ASSIGNMENT_CANCELLED,
+    ASSIGNMENT_COUNTER_ANSWERED,
+    ASSIGNMENT_COUNTERED,
+    ASSIGNMENT_DECLINED,
     ASSIGNMENT_DONE,
     ASSIGNMENT_OFFERED,
     CREW_DISBANDED_EVENT,
     CREW_FOREMAN_SET,
     CREW_MEMBER_ADDED,
     CREW_MEMBER_ENDED,
+    LINE_STEP,
     PERSON,
 )
 
@@ -35,6 +40,15 @@ WITHDRAWN_OFFER_BARS: Final = True
 _EVENTS_SQL = text(
     "SELECT event_type, scope, payload FROM events WHERE stream_id = :id ORDER BY stream_version"
 )
+
+
+#: The events of an assignment that name who acted, and the field that names them.
+_ACTOR_FIELDS: Final = {
+    ASSIGNMENT_ACCEPTED: "accepted_by",
+    ASSIGNMENT_DONE: "done_by",
+    ASSIGNMENT_CANCELLED: "cancelled_by",
+    ASSIGNMENT_DECLINED: "declined_by",
+}
 
 
 @dataclass(frozen=True)
@@ -64,9 +78,9 @@ class CrewSpans:
         return frozenset(s.account for s in (*self.members, *self.foremen) if s.meets(first, last))
 
 
-def today(conn: Connection, scope: str) -> str:
-    """The day on the project's site now."""
-    return sitetime.site_day(conn, scope, utcnow()).isoformat()
+def today(conn: Connection, scope: str, now: datetime | None = None) -> str:
+    """The day on the project's site now, or at ``now`` (the moment an event is stamped with)."""
+    return sitetime.site_day(conn, scope, utcnow() if now is None else now).isoformat()
 
 
 def _events(conn: Connection, stream_id: str) -> Iterable[tuple[str, str, dict[str, Any]]]:
@@ -117,31 +131,68 @@ def foreman_on(conn: Connection, crew_id: str, day: str) -> frozenset[str]:
     return spans_of(conn, crew_id).foreman_on(day)
 
 
+def _work_days(
+    conn: Connection, assignment_id: str, scope: str, offered: dict[str, Any]
+) -> list[str]:
+    """The site days on which work recorded under the assignment was done. A late record names a
+    day that may lie before the offer."""
+    held = {line["traveler_id"] for line in offered["lines"] if line["kind"] == LINE_STEP}
+    return [
+        sitetime.site_day_then(conn, scope, datetime.fromisoformat(fact.done_at)).isoformat()
+        for traveler_id in sorted(held)
+        for fact in facts_of(conn, traveler_id)
+        if fact.assignment_id == assignment_id and fact.done_at
+    ]
+
+
 def refused_set(
     conn: Connection, assignment_id: str, *, crews: dict[str, CrewSpans] | None = None
 ) -> frozenset[str]:
     """Whom the assignment bars from confirming, refusing and waiving its work, and whose facts
-    prove it done. A person assignee: that person. A crew: everyone who was a member or the foreman
-    on any site day from the earlier of the window's start and the day it was accepted, to the
-    later of the window's end and the day it was reported done or cancelled (today while neither),
-    and whoever accepted it or reported it done. A day that is over is the site's day of then: a
-    later change of the project's time zone moves nobody out. ``crews`` keeps the crews already
-    folded."""
+    prove it done. A person assignee: that person. A crew: everyone who was a member or the
+    foreman on any site day from the earliest of the window's start, the day it was accepted and
+    the days its recorded work was done, to the later of the window's end and the day it was
+    reported done or cancelled (today while neither), and whoever accepted it or reported it
+    done. An accepted counter adds its window to the offered one (who left before the new days
+    may have worked on the old ones), the day it was answered is the day it was accepted, and
+    who countered counts as who accepted. A day it was declined ends the window like a day it
+    was cancelled; an offer declined before anyone accepted it follows ``WITHDRAWN_OFFER_BARS``.
+    The day of an act is the one its event names, so no later change or lock of the project's
+    time zone moves anybody out; an event that names none is read in the zone that was in force
+    then. ``crews`` keeps the crews already folded."""
     offered: dict[str, Any] = {}
     scope = ""
     acted: dict[str, str] = {}  # event type -> who
     days: dict[str, str] = {}  # event type -> the site day
+    countered_by = ""
     for kind, where, payload in _events(conn, assignment_id):
         if kind == ASSIGNMENT_OFFERED:
             offered, scope = payload, where
-        elif kind in (ASSIGNMENT_ACCEPTED, ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED):
-            acted[kind] = str(
-                payload.get("accepted_by") or payload.get("done_by") or payload.get("cancelled_by")
-            )
-            if at := payload.get("at"):
-                moment = datetime.fromisoformat(str(at))
-                days[kind] = sitetime.site_day_then(conn, where, moment).isoformat()
-    withdrawn = ASSIGNMENT_CANCELLED in acted and ASSIGNMENT_ACCEPTED not in acted
+            continue
+        if kind == ASSIGNMENT_COUNTERED:
+            countered_by = str(payload["countered_by"])
+            continue
+        if kind == ASSIGNMENT_COUNTER_ANSWERED:
+            if not payload["accept"]:
+                continue
+            offered = {
+                **offered,
+                "window_start": min(str(offered["window_start"]), str(payload["window_start"])),
+                "window_end": max(str(offered["window_end"]), str(payload["window_end"])),
+            }
+            kind, who = ASSIGNMENT_ACCEPTED, countered_by
+        elif kind in _ACTOR_FIELDS:
+            who = str(payload.get(_ACTOR_FIELDS[kind]))
+        else:
+            continue
+        acted[kind] = who
+        if day := payload.get("day"):
+            days[kind] = str(day)
+        elif at := payload.get("at"):  # an event from before it named its day
+            moment = datetime.fromisoformat(str(at))
+            days[kind] = sitetime.site_day_then(conn, where, moment).isoformat()
+    ended = ASSIGNMENT_CANCELLED in acted or ASSIGNMENT_DECLINED in acted
+    withdrawn = ended and ASSIGNMENT_ACCEPTED not in acted
     if withdrawn and not WITHDRAWN_OFFER_BARS:
         return frozenset()
     assignee = str(offered["assignee_id"])
@@ -151,8 +202,10 @@ def refused_set(
     if assignee not in known:
         known[assignee] = spans_of(conn, assignee)
     accepted = days.get(ASSIGNMENT_ACCEPTED)
-    first = min(str(offered["window_start"]), accepted or str(offered["window_start"]))
-    ends = [days[k] for k in (ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED) if k in days]
+    starts = [str(offered["window_start"]), *_work_days(conn, assignment_id, scope, offered)]
+    first = min([*starts, accepted] if accepted else starts)
+    closing = (ASSIGNMENT_DONE, ASSIGNMENT_CANCELLED, ASSIGNMENT_DECLINED)
+    ends = [days[k] for k in closing if k in days]
     last = max(str(offered["window_end"]), max(ends) if ends else today(conn, scope))
     took = {acted[k] for k in (ASSIGNMENT_ACCEPTED, ASSIGNMENT_DONE) if k in acted}
     return known[assignee].anyone_within(first, last) | took
