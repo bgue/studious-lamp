@@ -66,4 +66,5 @@ with it.
 |---|---|---|
 | Q47 | After a redo, a tag whose class has no ITR route any more gets no new ITR. May it then stop holding the certificate (as Q22)? | Yes, and it is listed as "no ITR for this class". |
 | Q48 | A check sheet is voided after the certificate was signed. Should the certificate be withdrawn by itself? | No: the page says the covered records changed; a person withdraws. |
+| Q50 | A walkdown is recorded, then ITRs of a tag are redone. May that walkdown still be signed, or must it be walked again? | It may be signed: the walkdown is of the subsystem, and the signer sees the counts of the new ITRs. |
 | Q49 | Should the report `tl report completions` name who recorded and who verified each ITR? | No names, only tag, step and state. |

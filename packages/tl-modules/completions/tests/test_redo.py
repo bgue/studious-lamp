@@ -6,6 +6,8 @@ confirmed ITR step whose sheet was returned, voided or sent again holds the cert
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -17,7 +19,8 @@ from test_holds import (
     _failed_inspection,  # pyright: ignore[reportPrivateUsage]
     planted,
 )
-from tl_adapters.db import open_uow
+from tl_adapters._unit import BaseUnitOfWork
+from tl_adapters.db import is_postgres, open_uow
 from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
 from tl_core.auth.errors import ForbiddenError
@@ -27,7 +30,7 @@ from tl_core.services.errors import NoChangesError, RecordNotFoundError, Service
 from tl_mod_assign.walk_world import count_statements
 from tl_mod_completions import holds
 from tl_mod_completions.sections import system_sections
-from tl_mod_route.errors import MSG_TRAVELER_STATE, RouteStateError
+from tl_mod_route.errors import MSG_EVIDENCE, MSG_TRAVELER_STATE, RouteRuleError, RouteStateError
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.forms.forms_world import answer
 from tl_testkit.quality.punch_world import SCOPE
@@ -102,6 +105,48 @@ def test_redo_of_a_finished_tag_gives_a_new_traveler_without_the_old_work(plant:
     plant.confirm()
 
 
+def test_a_sheet_about_the_tag_does_not_count_again_after_a_redo(plant: Plant) -> None:
+    """It fits every traveler of the tag, so the void of the traveler must take it along."""
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    old = plant.world.traveler_of(tag)
+    keys = plant.world.itr_keys(old)
+    sheets = {key: plant.world.itr_step(old, key, about=tag) for key in keys}
+    assert plant.failing() == set()
+    redo(plant, "47-P-0002")
+    plant.generate()
+    new = live(plant, tag)
+    assert new is not None
+    refused(
+        plant,
+        RouteRuleError,
+        MSG_EVIDENCE,
+        lambda: plant.world.itr_step(new, keys[0], sheet=sheets[keys[0]]),
+    )
+    for key in keys:  # a new sheet about the tag is taken
+        plant.world.itr_step(new, key, about=tag)
+    assert plant.failing() == set()
+
+
+def test_a_sheet_about_the_tag_counts_again_on_its_own_live_traveler(plant: Plant) -> None:
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    old = plant.world.traveler_of(tag)
+    sheet = plant.world.itr_step(old, "a-install", about=tag, confirm=False)
+    other = plant.add("47-P-0003")
+    plant.generate()
+    refused(  # the sheet of another tag, whose traveler is live
+        plant,
+        RouteRuleError,
+        MSG_EVIDENCE,
+        lambda: plant.world.itr_step(plant.world.traveler_of(other), "a-install", sheet=sheet),
+    )
+    plant.world.call(
+        "con", "RefuseStep", traveler_id=old, step_key="a-install", attempt=1, reason="again"
+    )
+    plant.world.step("rob", old, "a-install", evidence={"submission_id": sheet})
+
+
 @pytest.mark.parametrize("cause", ["class changed", "route gone", "another package"])
 def test_redo_clears_the_hold_of_a_traveler_that_is_no_longer_the_tags(
     plant: Plant, cause: str
@@ -139,6 +184,97 @@ def test_redo_is_refused_while_a_signature_stands_and_allowed_after_withdrawal(
     plant.world.call("con", "WithdrawCertificate", system=plant.sub, reason=WHY)
     redo(plant)
     assert live(plant, plant.pump) is None
+
+
+def move_tag(plant: Plant, source: str, target: str) -> None:
+    plant.world.call("uma", "RemoveMembers", system=source, tags=PUMP, reason="moved")
+    plant.world.call("uma", "AssignMembers", system=target, tags=PUMP)
+
+
+@pytest.mark.parametrize("act", ["confirm", "waive"])
+def test_a_tag_moved_out_of_a_signed_subsystem_is_not_redone_elsewhere(
+    plant: Plant, act: str
+) -> None:
+    """Else it could be moved back, and that certificate would stand on voided ITRs."""
+    other = plant.world.subsystem(plant.system, key="200-02")
+    plant.record()
+    {"confirm": plant.confirm, "waive": plant.waive}[act]()
+    move_tag(plant, plant.sub, other)
+    key = plant.world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=plant.sub)
+    words = f"{PUMP} is covered by the certificate of {key}: withdraw that one first"
+    refused(plant, KitRuleError, words, lambda: redo(plant, system=other))
+    plant.world.call("con", "WithdrawCertificate", system=plant.sub, reason=WHY)
+    redo(plant, system=other)
+    assert live(plant, plant.pump) is None
+
+
+def test_a_signature_made_after_the_tag_left_does_not_cover_it(plant: Plant) -> None:
+    other = plant.world.subsystem(plant.system, key="200-02")
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    plant.world.finish_itrs(tag)
+    move_tag(plant, plant.sub, other)
+    plant.record()
+    plant.confirm()
+    redo(plant, system=other)
+    assert live(plant, plant.pump) is None
+
+
+def test_another_subsystem_that_cannot_be_read_in_full_refuses(plant: Plant) -> None:
+    other = plant.world.subsystem(plant.system, key="200-02")
+    move_tag(plant, plant.sub, other)
+    plant.sql(
+        "UPDATE cur_route_traveler SET gate_inspections_json = :v WHERE id = :i",
+        v='{"ghost": "x"}',
+        i=plant.mc,
+    )
+    refused(plant, KitRuleError, holds.MSG_UNREAD, lambda: redo(plant, system=other))
+
+
+@pytest.mark.parametrize(
+    "first, second", [("redo", "redo"), ("redo", "confirm"), ("confirm", "redo")]
+)
+def test_two_acts_at_once_leave_no_signature_on_voided_itrs(
+    plant: Plant, monkeypatch: pytest.MonkeyPatch, first: str, second: str
+) -> None:
+    if not is_postgres(plant.world.db):
+        pytest.skip("SQLite takes one writer at a time")
+    if "confirm" in (first, second):
+        plant.record()
+    acts = {"redo": lambda: redo(plant), "confirm": plant.confirm}
+    inside, real = threading.Event(), BaseUnitOfWork.append
+
+    def slow(self: Any, *args: Any, **kwargs: Any) -> Any:
+        done = real(self, *args, **kwargs)
+        if threading.current_thread().name == "first" and not inside.is_set():
+            inside.set()  # written, not committed: the second act starts now
+            time.sleep(1)
+        return done
+
+    monkeypatch.setattr(BaseUnitOfWork, "append", slow)
+    outcome: dict[str, Exception | None] = {}
+
+    def run(name: str, act: Callable[[], Any]) -> None:
+        outcome[name] = None
+        try:
+            act()
+        except Exception as exc:
+            outcome[name] = exc
+
+    threads = [
+        threading.Thread(target=run, args=(n, acts[a]), name=n)
+        for n, a in (("first", first), ("second", second))
+    ]
+    threads[0].start()
+    assert inside.wait(20)
+    threads[1].start()
+    for thread in threads:
+        thread.join(60)
+    assert outcome["first"] is None
+    assert isinstance(outcome["second"], ServiceError)
+    signed = plant.world.step_state(plant.mc, "mc") == "confirmed"
+    assert signed is (first == "confirm")
+    assert (live(plant, plant.pump) is not None) is signed
 
 
 def test_a_waived_signature_refuses_redo_too(plant: Plant) -> None:
@@ -261,6 +397,32 @@ def test_a_redone_tag_no_longer_holds_by_the_old_sheet(plant: Plant) -> None:
     for key in plant.world.itr_keys(new):
         plant.world.itr_step(new, key)
     assert plant.failing() == set()
+
+
+def test_the_newest_fact_of_the_newest_attempt_names_the_sheet(plant: Plant) -> None:
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    traveler, key = plant.world.traveler_of(tag), "a-install"
+    first = plant.world.itr_step(traveler, key, confirm=False)
+    plant.world.call(
+        "con", "RefuseStep", traveler_id=traveler, step_key=key, attempt=1, reason="again"
+    )
+    end_sheet(plant, first, "voided")
+    older = plant.world.itr_step(traveler, key, confirm=False)
+    newer = plant.world.itr_step(traveler, key, confirm=False, by="uma")
+    plant.world.call(
+        "con",
+        "ConfirmStep",
+        traveler_id=traveler,
+        step_key=key,
+        attempt=2,
+        seen_fact_event_ids=plant.world.fact_ids(traveler, key, 2),
+    )
+    assert plant.checks()["sheets"].ok  # the voided sheet is the first attempt's
+    end_sheet(plant, older, "voided")
+    assert plant.checks()["sheets"].ok  # a second person's sheet stands for the attempt
+    end_sheet(plant, newer, "voided")
+    assert plant.checks()["sheets"].items == ("47-P-0002",)
 
 
 def test_a_waived_step_and_an_unconfirmed_step_are_skipped(plant: Plant) -> None:

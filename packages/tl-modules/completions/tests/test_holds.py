@@ -878,7 +878,9 @@ def test_the_statements_do_not_grow_with_the_subsystems(plant: Plant) -> None:
     subs = [plant.sub]
     for n in range(2, 6):
         subs.append(plant.world.subsystem(plant.system, key=f"200-{n:02d}"))
-        plant.add(f"47-P-{n:04d}", sub=subs[-1])
+        tag = plant.add(f"47-P-{n:04d}", sub=subs[-1])
+        plant.world.call("uma", "GenerateItrs", system=subs[-1])
+        plant.world.itr_step(plant.world.traveler_of(tag), "a-install")  # its sheet is read too
     assert _statements(plant, *subs) == _statements(plant, plant.sub)
 
 

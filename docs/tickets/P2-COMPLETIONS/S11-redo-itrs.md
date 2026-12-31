@@ -50,6 +50,12 @@ tests, consequential pins, `docs/reports/P2-COMPLETIONS/S11.md`. Not: `route/han
 viewers, baselines. P2-RT2A S8b changes one line in `handle_generate_itrs`; whoever merges second rebases.
 Assignments on a voided traveler stay as they are (as `VoidTraveler` does today); say so in the report.
 
+## Added by the security review (2026-12-31)
+- F1: `route/handlers/step.py` is allowed for one check: a sheet about a tag or a subsystem that a voided traveler of it was
+  recorded with fits no later traveler of it.
+- F2: a redo is also refused while a signature of another subsystem covers the tag (a member when that was signed).
+- F3: the check sheets of all subsystems asked about are read once.
+
 ## Gate and demo
 `just check`; `just gate` completions, route, tl-web, tl-api; `just gate-pg` completions; `just demo P2-COMPLETIONS`.
 Demo clauses 11, 12 (T7): a sheet voided holds the signature; redo refused while signed; redo, generate, verify, sign.
