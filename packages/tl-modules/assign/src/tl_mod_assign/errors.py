@@ -44,6 +44,7 @@ MSG_CONFIRM_ASSIGNMENT: Final = "this step is on an assignment; confirm the assi
 MSG_STATE: Final = "the assignment is not in a state that takes that"
 MSG_LINES_NOT_RECORDED: Final = "every step line needs a recorded fact before the work is done"
 MSG_NOT_PAST: Final = "the window has not ended yet"
+MSG_SIGN_ON_TRAVELER: Final = "sign this step on its traveler"
 
 # --- who (core's ``ForbiddenError``) -----------------------------------------------------------
 MSG_NOT_ASSIGNEE: Final = "only the person the work was offered to may do that"

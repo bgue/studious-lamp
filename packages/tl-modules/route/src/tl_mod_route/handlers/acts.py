@@ -43,6 +43,7 @@ from tl_mod_route.errors import (
     RouteRuleError,
     RouteStateError,
 )
+from tl_mod_route.handlers.attest import require_attest
 from tl_mod_route.handlers.common import (
     append,
     attempt_facts,
@@ -152,6 +153,9 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
         step_key=cmd.step_key,
         attempt=cmd.attempt,
     )
+    step = step_def(route, cmd.step_key)
+    assert step is not None
+    attest = require_attest(uow.conn(), traveler, step, cmd.attest_hash)
     waived = append(
         uow,
         cmd,
@@ -167,6 +171,7 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
                         "attempt": view.attempt,
                         "reason": cmd.reason,
                         "waived_by": cmd.actor,
+                        **({} if attest is None else {"attest": attest}),
                     }
                 ),
             )

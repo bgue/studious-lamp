@@ -19232,6 +19232,7 @@ A recorded step was confirmed by a controller. Stream type `route.Traveler`.
 | `assignment_id` | string or null | no | The assignment the confirmation came through, or null. |
 | `at` | string or null | no | When it happened in the field; absent means the recorded time. |
 | `attempt` | integer | yes | The attempt. |
+| `attest` | any | no | Object {hash, counts}: the sign code and counts of what the signature covers; left out when none. |
 | `confirmed_by` | string | yes | The account id of who confirmed. |
 | `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
 | `record_id` | string | yes | The traveler. |
@@ -19478,6 +19479,7 @@ A step was waived: it needs no work and earns no credit. Stream type `route.Trav
 |---|---|---|---|
 | `at` | string or null | no | When it happened in the field; absent means the recorded time. |
 | `attempt` | integer | yes | The attempt. |
+| `attest` | any | no | Object {hash, counts}: the sign code and counts of what the signature covers; left out when none. |
 | `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
 | `reason` | string | yes | Why, at most 300 characters. |
 | `record_id` | string | yes | The traveler. |

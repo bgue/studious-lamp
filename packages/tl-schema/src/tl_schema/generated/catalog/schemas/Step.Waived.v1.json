@@ -27,6 +27,9 @@
               "description": "The attempt.",
               "type": "integer"
             },
+            "attest": {
+              "description": "Object {hash, counts}: the sign code and counts of what the signature covers; left out when none."
+            },
             "feed_policy": {
               "const": "none",
               "description": "Always `none`: a traveler makes no feed card.",
