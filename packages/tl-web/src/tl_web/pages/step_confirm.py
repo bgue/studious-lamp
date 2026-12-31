@@ -3,10 +3,14 @@
 the traveler id from the server's own read, and run the command through ``run_command`` and nothing
 else: who may act and the stale view are the command's. A hidden or unknown traveler is the one
 404. ``travelers`` adds these routes to its own router.
+
+The reconfigure page (P2-RT2A W6a) is the same shape: the GET shows ``preview_reconfiguration``, the
+POST sends the ``target_version`` and ``delta_hash`` the page showed to ``ReconfigureTraveler``.
 """
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Annotated, Any
 from urllib.parse import quote
 
@@ -35,6 +39,18 @@ REFUSED_FORM = "look at the page again, then confirm"
 BAD_REASON = "give a reason of one line, at most 300 characters"
 STEP = "/p/{project}/travelers/{key}/steps/{step_key}"
 VOID = "/p/{project}/travelers/{key}/void"
+RECONFIGURE = "/p/{project}/travelers/{key}/reconfiguration"
+#: The words of a kept step's ``why`` (the preview's ``KeptStep.why``).
+WHY = {
+    "work": "work was recorded",
+    "assignment": "it was assigned",
+    "inspection": "it has an inspection",
+    "linked": "another record is linked to it",
+}
+RECONFIGURE_REFUSED = (
+    "look at the preview again and give a reason of one line, at most 300 characters"
+)
+BAD_VERSION = "the version is a whole number of one or more"
 
 
 def _page(request: Request, project: str, key: str, step_key: str) -> Response:
@@ -61,6 +77,51 @@ def _page(request: Request, project: str, key: str, step_key: str) -> Response:
         seen=seen,
         back=back,
         base=f"{back}/steps/{quote(step_key, safe='')}",
+    )
+
+
+def _name(detail: Any, step_key: str) -> str:
+    """The step's name on the traveler, or the key when the traveler has no such step."""
+    step = _step_of(detail, step_key)
+    return step_key if step is None else step.name
+
+
+def _percent(fraction: str | None) -> str:
+    """A fraction of the route's credit as a percent; ``-`` when there is none to show."""
+    if fraction is None:
+        return "-"
+    return f"{float(Fraction(fraction) * 100):g}%"
+
+
+def _reconfigure_page(request: Request, project: str, key: str, target_version: str) -> Response:
+    if PROJECT_ID.fullmatch(project) is None:
+        return not_found_page(request)
+    asked = target_version.strip()
+    if asked and not (asked.isascii() and asked.isdigit() and int(asked) >= 1):
+        return status_fragment(request, BAD_VERSION, 422)
+    client, _principal = _client(request)
+    # a hidden or missing one is the 404 page; a refused plan is the command's text as a status line
+    preview = client.preview_reconfiguration(project, key, int(asked) if asked else None)
+    detail = client.get_traveler(project, key)
+    back = f"/web/p/{project}/travelers/{quote(key, safe='')}"
+    return render(
+        request,
+        "reconfigure.html",
+        key=key,
+        back=back,
+        base=f"{back}/reconfiguration",
+        version=preview.target_version,
+        package=preview.route_package,
+        added=[_name(detail, k) for k in preview.added],
+        dropped=[_name(detail, k) for k in preview.dropped],
+        changed=[_name(detail, k) for k in preview.changed],
+        kept=[f"{_name(detail, k.step_key)} ({WHY.get(k.why, k.why)})" for k in preview.kept],
+        to_plan=[_name(detail, k) for k in preview.inspections_to_plan],
+        to_cancel=list(preview.inspections_to_cancel),
+        before=_percent(preview.earned_before),
+        after=_percent(preview.earned_after),
+        completes=preview.completes,
+        delta_hash=preview.delta_hash,
     )
 
 
@@ -138,4 +199,33 @@ async def void_traveler(request: Request, project: str, key: str, _actor: Reader
     fields = {"reason": form.get("reason")}
     return await run_in_threadpool(
         _send, request, project, key, "VoidTraveler", fields, "Voided", BAD_REASON
+    )
+
+
+@router.get(RECONFIGURE)
+async def reconfigure_page(
+    request: Request, project: str, key: str, _actor: Reader, target_version: str = ""
+) -> Response:
+    return await run_in_threadpool(_reconfigure_page, request, project, key, target_version)
+
+
+@router.post(RECONFIGURE, dependencies=[Depends(csrf.verify)])
+async def apply_reconfiguration(
+    request: Request, project: str, key: str, _actor: Reader
+) -> Response:
+    form = await _form(request)
+    fields = {
+        "target_version": form.get("target_version"),
+        "delta_hash": form.get("delta_hash"),
+        "reason": form.get("reason"),
+    }
+    return await run_in_threadpool(
+        _send,
+        request,
+        project,
+        key,
+        "ReconfigureTraveler",
+        fields,
+        "Reconfigured",
+        RECONFIGURE_REFUSED,
     )

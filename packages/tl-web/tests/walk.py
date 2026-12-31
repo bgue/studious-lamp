@@ -540,6 +540,19 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
             ("POST", "/web/p/{project}/travelers/{key}/void"),
         )
     },
+    # --- P2-RT2A W6a rows (reconfigure page): the preview GET and the apply POST
+    **{
+        (method, path): (
+            "the reconfigure page shows the preview of one traveler (version, package, step names "
+            "from the traveler or the key, why in words, earned percents, no record id); the POST "
+            "answers the command's refusal or the status line 'Reconfigured'; the one 404 for a "
+            "hidden traveler and the closed agent answer are walked in test_web_reconfigure.py"
+        )
+        for method, path in (
+            ("GET", "/web/p/{project}/travelers/{key}/reconfiguration"),
+            ("POST", "/web/p/{project}/travelers/{key}/reconfiguration"),
+        )
+    },
     # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
     **{
         (method, path): (
