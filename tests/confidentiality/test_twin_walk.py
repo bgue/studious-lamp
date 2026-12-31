@@ -226,7 +226,10 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: P2-QUAL-U4b: api 1307 -> 1308 (+1): GET /quality/instruments/{key}/impact, one call.
 #: P2-RT2A-S6b: api 1308 -> 1310 (+2): GET /projects/{project}/travelers/{key}/reconfiguration and
 #: GET /projects/{project}/reconfiguration-due, one call each.
-_FULL = {"api": 1310, "sse": 1, "mcp": 866, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-RT2A-S7a: mcp 866 -> 914 (+48), api unchanged. list_travelers and list_assignments (1 each),
+#: get_traveler and get_assignment (15 each, the values of ``key``) and ``crews`` as a third value
+#: of ``register`` (list_register 1, get_register_record 15).
+_FULL = {"api": 1310, "sse": 1, "mcp": 914, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session
