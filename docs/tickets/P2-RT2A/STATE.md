@@ -26,7 +26,7 @@ W6c t mrg f 1c37bbdbd web due list
 W6b t mrg f d91cc4e9b web location, links
 W6d t mrg f fe31cff1f tl traveler four verbs
 T8a p mrg f 94fbe46b3 route package 1.1.0; routes graded
-T8b t todo f - demo clause 7; after T8a, W6b
+T8b t mrg f d762acd52 demo clause 7
 S8a p todo f - seed, demos adopt; after T8b, S7b
 S8b p todo f - adoption flip; parked at G6
 

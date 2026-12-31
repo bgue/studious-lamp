@@ -1,6 +1,6 @@
 # T8b demo clause 7: preview, reconfigure with the hash, stale hash, location
 
-kind: ticket | tier: haiku | review: full | Status: draft (after T8a, W6a, W6b) | Branch `p2/register-rt2a-t8b`
+kind: ticket | tier: haiku | review: full | Status: ready (base: the W6b branch, which holds the whole round) | Branch `p2/register-rt2a-t8b`
 Size about 170 lines of driver, 20 of shell
 
 ## Goal

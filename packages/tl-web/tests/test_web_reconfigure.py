@@ -91,8 +91,8 @@ def publish(schema_dir: Path, version: int, change: Callable[[Steps], None] | No
     route["version"] = version
     if change is not None:
         change(route["steps"])
-    path = schema_dir / f"co.acme.routes@{data['version']}.yaml"
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    target = schema_dir / f"co.acme.routes@{data['version']}.yaml"
+    target.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
 def both(steps: Steps) -> None:
