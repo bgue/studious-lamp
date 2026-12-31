@@ -211,7 +211,7 @@ def test_the_agent_and_a_plain_user_get_no_row(
 ) -> None:
     publish(schema_dir, 2)
     bot = site.who("bot").get(DUE)
-    uma = site.who("uma").get(DUE)  # a plain user reads the route, so the list is hers
+    uma = site.who("uma").get(DUE)  # a plain user reads the route, so the list opens
     assert bot.status_code == 401
     assert uma.status_code == 200 and world.key(world.secret_traveler) not in uma.text
 
