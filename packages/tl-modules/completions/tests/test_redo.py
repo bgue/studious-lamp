@@ -128,6 +128,24 @@ def test_a_sheet_about_the_tag_does_not_count_again_after_a_redo(plant: Plant) -
     assert plant.failing() == set()
 
 
+def test_a_sheet_about_the_tag_is_used_up_by_an_open_traveler_that_is_voided(plant: Plant) -> None:
+    """Also when it was voided by mistake: a new sheet is filled."""
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    old = plant.world.traveler_of(tag)
+    sheet = plant.world.itr_step(old, "a-install", about=tag, confirm=False)
+    plant.world.call("con", "VoidTraveler", traveler_id=old, reason="by mistake")
+    plant.generate()
+    new = live(plant, tag)
+    assert new is not None
+    refused(
+        plant,
+        RouteRuleError,
+        MSG_EVIDENCE,
+        lambda: plant.world.itr_step(new, "a-install", sheet=sheet),
+    )
+
+
 def test_a_sheet_about_the_tag_counts_again_on_its_own_live_traveler(plant: Plant) -> None:
     tag = plant.add("47-P-0002")
     plant.generate()
@@ -216,6 +234,22 @@ def test_a_signature_made_after_the_tag_left_does_not_cover_it(plant: Plant) -> 
     move_tag(plant, plant.sub, other)
     plant.record()
     plant.confirm()
+    redo(plant, system=other)
+    assert live(plant, plant.pump) is None
+
+
+def test_a_tag_left_out_of_the_renewed_certificate_may_be_redone(plant: Plant) -> None:
+    """Withdrawn, the tag taken out, signed again: the standing signature does not cover it."""
+    other = plant.world.subsystem(plant.system, key="200-02")
+    tag = plant.add("47-P-0002")
+    plant.generate()
+    plant.world.finish_itrs(tag)
+    plant.record()
+    plant.confirm()
+    plant.world.call("con", "WithdrawCertificate", system=plant.sub, reason=WHY)
+    move_tag(plant, plant.sub, other)
+    plant.record()
+    plant.waive(attempt=2)
     redo(plant, system=other)
     assert live(plant, plant.pump) is None
 
