@@ -29,6 +29,7 @@ Take the safer reading where the default was open, keep what the owner allowed b
 | 12 | Weekly plan forms | "Done" also asks once; the lists of IWPs and reasons start blank | No act on a wrong line by one tap | `pages/weeks.py` |
 | 13 | Weekly plan buttons on a phone | One `Done` and one `Missed` button; the form asks which IWP | Two buttons per IWP filled a phone screen from about eight IWPs | `pages/weeks.py` |
 | 14 | An older gap: the events of a link from a hidden post are readable, with the post's id, author and time | Fixed now as its own piece (P2-READY S7), with a check that open posts lose nothing | It tells a reader of a restricted post; found by the S2 security review | Drop the piece |
+| 15 | Where a typed record id is refused | One check where events are written, for the event types that are hidden by what they name; every field is refused unless it is a known reference | Field by field left gaps (security review of S3); a new field is now safe without anyone thinking of it. A register item's key or property value can no longer hold an internal id | `tl_core/typed_ids.py` and its call in `tl_adapters/_unit.py` |
 
 ## Not decided here: waits for the owner
 - A merge to `main`, a release, publishing anything, the event baseline (`just compat-update`), deleting remote branches.
