@@ -204,6 +204,19 @@ def test_mine_and_today_together(iw: IW, htmlkit: Any) -> None:
     assert shown == listed_keys(iw.world, "bob", mine=True, today=iw.today.isoformat())
 
 
+def test_a_row_of_a_filtered_page_opens_with_the_count_of_that_page(iw: IW, htmlkit: Any) -> None:
+    web = iw.world.web("bob").client
+    page = web.get(PAGE, params={"mine": "true", "day": "today", "state": "x&y"})
+    doc = htmlkit.parse(page.text)
+    for row in doc.log_rows():
+        url = row.get("hx-get")
+        assert url.endswith("?mine=true&day=today"), url  # no value that was only typed
+        opened = htmlkit.parse(web.get(url).text)
+        assert opened.status() == doc.status()
+    hidden = {i.get("name"): i.get("value") for i in doc.by_id("log-filter").find_all("input")}
+    assert hidden == {"q": "", "mine": "true", "day": "today"}
+
+
 def test_the_day_filter_ignores_the_state_of_the_page(iw: IW, htmlkit: Any) -> None:
     web = iw.world.web("bob").client
     doc = htmlkit.parse(web.get(PAGE, params={"day": "today", "state": "Planned"}).text)

@@ -12,9 +12,9 @@ A-S7 p mrg f - terminal permit state; after S5
 A-T00 t mrg f - stubs, walk; A-G1 yes
 A-S2 p disp f - next list; held A-G2
 A-T03 t mrg f - inspections; on t00
-A-T04 t todo f - permits; on t00
+A-T04 t mrg f - permits; on t00
 A-S3 p mrg f - feed; on t00
-A-S1 p todo f - today; on t00,t03,t04
+A-S1 p disp f - today; on all others
 
 ## DEC
 D1 2027-01-01 scaffolds, issues: kit registers suffice; README
@@ -29,6 +29,7 @@ D9 2027-01-01 F1 terminal: A-S7; records API and MCP read: DEFERRED, before firs
 D10 2027-01-01 no account lacks a module read: tests without the word patch `module_roles.holds_word` as `test_web_log_hooks.py` does (A-S1, A-T03, A-T04, A-S5)
 D11 2027-01-01 A-S4 review: Resume shows reason, holder, validity, newest gas test and checks both; Suspend never needs a version (stop wins); A-S4 rulings
 D12 2027-01-01 owner: yes to gate A-G1 (test_web_imports.py, walk.py, clock fixture), exactly the README block
+D13 2027-01-01 `WebLog.kept_query()`: a log names the query its panels and filter box keep (A-T04 report)
 
 ## SEC
 F1 HI open today: lapsed permit reads "Active" on web record page (header, Details Status),

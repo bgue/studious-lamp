@@ -7,7 +7,8 @@
 <form id="log-filter" class="tl-filter" method="get" action="{{ page_url }}" role="search">
 <input type="search" name="q" value="{{ q }}" placeholder="Filter" aria-label="Filter">
 {% if mode %}<input type="hidden" name="mode" value="{{ mode }}">
-{% endif %}{% block controls %}{% endblock %}</form>
+{% endif %}{% for name, value in kept %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}{% block controls %}{% endblock %}</form>
 {% block exports %}{% endblock %}
 <div id="log-body" class="tl-body">
 <div id="log-table" class="tl-table">

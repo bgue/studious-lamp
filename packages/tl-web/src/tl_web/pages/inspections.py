@@ -77,17 +77,24 @@ class InspectionWebLog(WebLog["InspectionRow"]):
     def drop_order(self) -> tuple[str, ...]:
         return present.inspection_text.INSPECTION_DROP
 
-    def load_rows(self) -> list[InspectionRow]:
+    def kept_query(self) -> dict[str, str]:
         params = self.request.query_params
-        day = params.get("day") == "today"
-        state = params.get("state")
-        state = state if state in STATES and not day else None
-        today = site_today(self.request.app.state.ctx, self.project).isoformat() if day else None
+        kept = {"mine": "true"} if params.get("mine") == "true" else {}
+        if params.get("day") == "today":
+            return kept | {"day": "today"}
+        state = params.get("state", "")
+        return kept | ({"state": state} if state in STATES else {})
+
+    def load_rows(self) -> list[InspectionRow]:
+        kept = self.kept_query()
+        state = kept.get("state")
+        ctx = self.request.app.state.ctx
+        today = site_today(ctx, self.project).isoformat() if "day" in kept else None
         rows, self._cut = listed(
             self.client,
             self.project,
             actor=self.principal.actor,
-            mine=params.get("mine") == "true",
+            mine="mine" in kept,
             today=today,
             state=state,
         )
