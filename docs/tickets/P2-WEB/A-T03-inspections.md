@@ -1,35 +1,35 @@
 # A-T03: inspections page
 
-Status: ready
-Tier: haiku
-Labels: tui, tests
-Depends on: A-T02
-Branch: `p2/register-web-t03` (worktree `/home/user/wt/web-t03`) | review: full
+Status: ready | Tier: haiku | review: full | Labels: tui, tests | Depends on: A-T00, A-T02, A-T06, A-T08
+Branch `p2/register-web-t03` (worktree `/home/user/wt/web-t03`)
+**Stacked on unmerged `p2/register-web-t00`** (waits for A-G1): branch from it, then merge `p2/register` into your branch.
 
 ## Goal
-`/web/p/{project}/inspections` is the web twin of the terminal inspection log: filters `?state=`, `?mine=true`, `?day=today`, panel,
-Open, "Plan an inspection" button (row of `CREATE_UI`, page slug `inspections`, appears by itself), and "Record result" for a
-Scheduled one.
+`/web/p/{project}/inspections`, the web twin of the terminal inspection log: `?state=`, `?mine=true`, `?day=today`, panel, Open,
+and "Record result". No "Plan an inspection" button in A.
 
-## Interfaces (verbatim from repo at the branch point)
-Model: `src/tl_web/pages/requisitions.py` (`class X(WebLog[Row])`, hooks, `register(slug, cls)`, route). `present.inspection_text`
-(re-export it in `present.py`): `INSPECTION_COLUMNS`, `INSPECTION_DROP`, `inspection_cells(row, labels)`,
-`inspection_summary(rows, total, shown, state=None, point=None)`, `inspection_page(detail, labels, technical=, panel=True)`.
-Also write the function `listed(client, project, *, actor: str, mine: bool, today: str | None) -> list`: reads
-`client.list_inspections(project, inspector=actor if mine else None, limit=<route maximum>)`, then keeps
-`row.scheduled_for == today` when `today` is given. A-S1 calls it. The summary counts the rows shown.
-Actor: `self.principal.actor`. `today`: `date.today().isoformat()`, as `pages/assignments.py` takes the server date.
-"Record result": `log.py` gets a hook `panel_links(self, row) -> list[tuple[str,str]]` (default `[]`), `_selected_context` passes
-`panel_links`, `panel_body.html` renders `<p class="tl-links"><a class="tl-btn" href="...">label</a></p>` (no `id`). Link
-`/web/forms/for/{quote(key, safe='')}?project={project}` when `row.state == "Scheduled"` (no module import).
+## Interfaces (verbatim)
+Model: `pages/requisitions.py` (`class X(WebLog[Row])`, `register(slug, cls)`, route).
+`present.inspection_text`: `INSPECTION_COLUMNS`, `INSPECTION_DROP`, `inspection_cells(row, labels)`,
+`inspection_summary(rows, total, shown, state=None, point=None)`, `inspection_page(detail, labels=, technical=, panel=True)`.
+Class settings: `HIDE_FORBIDDEN = True`; `row_key` returns `row.id` (actions need the record id); `row_record` `(row.key,
+row.title)`; override `_create_views` to return `[]`.
+Write `listed(client, project, *, actor: str, mine: bool, today: str | None) -> tuple[list, bool]` (rows, cut; A-S1 calls it):
+`client.list_inspections(project, state=..., inspector=actor if mine else None, limit=500)`; with `today`, pass
+`state="Scheduled"` and keep rows with `scheduled_for` and `scheduled_for <= today`; `cut` is `page.total > len(page.rows)`.
+When cut, the summary ends ` · first 500 shown`. The page's `?state=` adds `state` unless `day=today`.
+Actor: `self.principal.actor`. Today: `tl_api.routes.route.site_today(self.request.app.state.ctx, self.project).isoformat()`
+(never `date.today()`).
+Panel: `client.get_inspection(project, row.key)` once; keep the detail on the instance. `row_version` returns `detail.version`.
+"Record result": `panel_links(row)` returns `[(f"/web/forms/for/{quote(row.key, safe='')}?project={project}", "Record result")]`
+only when `"RecordInspectionResult" in {a.command for a in detail.actions or []}`.
 
 ## Context (read these, nothing else)
-- `pages/requisitions.py`, `log.py`, `templates/panel_body.html`, `present.py`, `tl_tui/inspection_text.py`,
-  `tl_tui/widgets/inspection_log.py` lines 60 to 140, `tests/test_web_requisition_log.py`
+- `pages/requisitions.py`, `log.py`, `templates/panel_body.html`, `tests/test_web_requisition_log.py`,
+  `packages/tl-modules/quality/tests/conftest.py` (`insp` world), `tests/test_registers.py` lines 60 to 125 (app)
 
 ## Allowed paths
-- `pages/inspections.py`, `present.py`, `log.py`, `templates/panel_body.html`, `tests/test_web_inspections.py` (create),
-  `docs/reports/P2-WEB/A-T03.md`
+- `pages/inspections.py`, `tests/test_web_inspections.py` (create), `docs/reports/P2-WEB/A-T03.md`
 
 ## Acceptance
 ```
@@ -37,9 +37,10 @@ just check
 just gate packages/tl-web/tests
 ```
 ## Tests to add
-Columns and cells equal the terminal's; filters; a restricted inspection is absent from rows and summary for a plain reader and its
-panel URL is the same 404 as an unknown key; no `view` word gives the 404; the link shows only for Scheduled. World:
-`packages/tl-modules/quality/tests/conftest.py` (`insp`), an app as `tests/test_registers.py` builds one.
+Columns and cells equal the terminal's; each filter; yesterday's undone one stays under `day=today`, a future one does not; the
+cut text; five kinds of reader (admin controller, document controller, plain user, the person named on the item, agent): a
+restricted inspection is absent from rows, summary and panel (same 404 as an unknown key) for who may not read it; the agent
+cookie is 401; no `quality.view` gives the 404 on page and panel; the link only with the offer; no `data-new` button.
 
 ## Demo
 Clause 3.
