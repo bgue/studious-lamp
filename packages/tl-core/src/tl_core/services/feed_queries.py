@@ -76,6 +76,7 @@ _LINKED_IDS_SQL = text(
     "ON c.id = CASE WHEN l.from_id = :id THEN l.to_id ELSE l.from_id END "
     "WHERE (l.from_id = :id OR l.to_id = :id) AND l.status IN ('active', 'stale', 'broken')"
 )
+_TAGGED_SQL = text("SELECT record_id FROM cur_feed_tags WHERE item_id = :id AND kind = 'record'")
 _TAGS_SQL = text(
     "SELECT item_id, kind, tag_text, namespace, record_id, start_pos, end_pos, seq "
     "FROM cur_feed_tags WHERE item_id IN :ids ORDER BY item_id, start_pos, seq, tag_row_id"
@@ -96,9 +97,15 @@ def _unique(values: Iterable[str | None]) -> tuple[str, ...]:
 
 
 def _about_ids(conn: Connection, record_id: str, include_linked: bool) -> list[str]:
-    """The record itself, plus with ``include_linked`` the records one link away from it."""
+    """The record itself, plus with ``include_linked`` the records one link away from it.
+
+    A record, or a feed item about a record, that the viewer may not read brings no neighbours:
+    it answers like an unknown id (ADR-0016)."""
     found = [record_id]
     if include_linked:
+        tagged = conn.execute(_TAGGED_SQL, {"id": record_id}).scalars().all()
+        if confidentiality.hidden_among(conn, [record_id, *tagged]):
+            return found
         rows = conn.execute(_LINKED_IDS_SQL, {"id": record_id}).all()
         found.extend(row.id for row in rows)
     return list(dict.fromkeys(found))

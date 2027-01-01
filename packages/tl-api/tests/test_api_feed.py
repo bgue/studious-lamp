@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Any
+
+from tl_core import confidentiality
+from tl_core.services.commands import Command
+from tl_core.services.feed import PostToFeed, handle_post
+from tl_core.services.links import AcceptLink, handle_accept_link
+from tl_mod_correspondence.handlers.create import create_item
 from tl_testkit.api.harness import SCOPE, Harness
 
 
@@ -155,3 +163,45 @@ def test_an_agent_cannot_claim_another_source_on_a_post(harness: Harness) -> Non
         json={"scope": SCOPE, "post_id": own, "reaction": "ack", "source": "cli"},
     )
     assert react.json()["events"][0]["source"] == "mcp:triage"
+
+
+class _Cmd(Command):
+    """A command carrier for seeding."""
+
+
+def test_a_hidden_post_brings_no_linked_records_to_the_feed(parity_harness: Harness) -> None:
+    """ADR-0016 (P2-READY S7): as the record filter, its id answers like one that never was."""
+    h = parity_harness
+    h.create_record("P123-REC-0001", "Spool")
+    who: dict[str, Any] = {"actor": "user:seed", "source": "test", "scope": SCOPE}
+    with confidentiality.system_view():
+        with h.backend(False) as uow:
+            secret = create_item(
+                uow,
+                _Cmd(**{**who, "actor": "user:clerk"}),  # its own card, apart from the spool's
+                subject="SECRET",
+                direction="in",
+                medium="letter",
+                received_via="manual",
+                confidentiality="restricted",
+                received_on=date.today().isoformat(),
+                received=True,
+            )
+        with h.backend(False) as uow:
+            body = f"see #P123-REC-0001 and #{secret.key}"
+            made = handle_post(uow, PostToFeed(**who, body=body))
+        suggested = [e.stream_id for e in made.events if e.event_type == "Link.Suggested"]
+        assert len(suggested) == 2
+        with h.backend(False) as uow:
+            for link_id in suggested:  # only accepted links make a record a neighbour
+                handle_accept_link(uow, AcceptLink(**who, link_id=link_id))
+
+    def ask(record_id: str) -> tuple[int, bytes]:
+        params = {"scope": SCOPE, "record_id": record_id, "include_linked": True}
+        answer = h.client.get("/feed", params=params)
+        return answer.status_code, answer.content
+
+    unknown = ask("01NOSUCHRECORD0000000000000")
+    assert unknown[0] == 200
+    assert ask(made.stream_id) == unknown
+    assert ask(secret.stream_id) == unknown

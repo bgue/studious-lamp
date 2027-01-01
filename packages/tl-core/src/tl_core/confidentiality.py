@@ -712,8 +712,9 @@ def hidden_event_streams(
     """The ids among ``(stream_id, stream_type)`` pairs whose events the viewer must not read.
 
     A stream is hidden when it is a hidden record, a link with a hidden end, a file of a hidden
-    record, or a feed item about a hidden record. Account, webhook, proposal and setting streams
-    are not records and are never hidden here.
+    record, or a feed item about a hidden record. An end of a link that is such a feed item is a
+    hidden end. Account, webhook, proposal and setting streams are not records and are never
+    hidden here.
     """
     who = viewer if viewer is not None else current_viewer()
     ids = sorted({stream for stream, _ in streams if stream})
@@ -747,6 +748,11 @@ def hidden_event_streams(
             "WHERE v.value_id IN :_cf_ids",
             "SELECT g.invocation_id, g.record_id, NULL FROM cur_action_invocation_target g "
             "WHERE g.invocation_id IN :_cf_ids",
+            # a link from or to a post is about the records the post tags (P2-READY S7)
+            "SELECT l.link_id, t.record_id, NULL FROM cur_links l JOIN cur_feed_tags t "
+            "ON t.item_id = l.from_id AND t.kind = 'record' WHERE l.link_id IN :_cf_ids "
+            "UNION ALL SELECT l.link_id, t.record_id, NULL FROM cur_links l JOIN cur_feed_tags t "
+            "ON t.item_id = l.to_id AND t.kind = 'record' WHERE l.link_id IN :_cf_ids",
         )
         for query in queries:
             statement = text(query).bindparams(bindparam("_cf_ids", expanding=True))
