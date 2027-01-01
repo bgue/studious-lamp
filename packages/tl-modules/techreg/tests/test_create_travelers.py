@@ -138,10 +138,10 @@ def test_a_restricted_iso_is_as_if_it_were_not_there(
 ) -> None:
     lines = [register.line(), register.line()]
     for line in lines:
-        iso = register.item("piping.iso", key=f"I-{new_ulid()}", parent_id=line)
+        iso = register.item("piping.iso", key=f"I-{new_ulid()[-12:]}", parent_id=line)
         register.weld(iso)
         register.weld(iso)
-    secret = register.item("piping.iso", key=f"I-{new_ulid()}", parent_id=lines[0])
+    secret = register.item("piping.iso", key=f"I-{new_ulid()[-12:]}", parent_id=lines[0])
     held = [register.weld(secret), register.weld(_spool(register, secret))]
     _restrict(register, secret)
     for under in (secret, new_ulid()):

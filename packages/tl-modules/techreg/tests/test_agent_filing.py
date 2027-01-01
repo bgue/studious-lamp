@@ -71,7 +71,7 @@ def _item(world: ItemWorld) -> str:
 
 
 def _record(world: ItemWorld, record_type: str) -> str:
-    key = f"X-{new_ulid()}"
+    key = f"X-{new_ulid()[-12:]}"
     with open_uow(world.db) as uow:
         cmd = Command(actor="user:uma", source="test", scope=SCOPE)
         made = create_module_record(uow, cmd, record_type=record_type, title=key, key=key)

@@ -134,7 +134,7 @@ class KitWorld:
 
     def record(self, record_type: str, scope: str | None = None) -> str:
         """An envelope-only record of another module's type: its id."""
-        key = f"X-{new_ulid()}"
+        key = f"X-{new_ulid()[-12:]}"
         cmd = Command(actor=f"user:{LEAD}", source="test", scope=scope or self.scope)
         with open_uow(self.db) as uow:
             return create_module_record(

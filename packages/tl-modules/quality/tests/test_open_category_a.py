@@ -118,7 +118,7 @@ def test_an_item_raised_from_a_record_about_one_of_these_counts(world: RtWorld) 
     item stays where it is when its source is about another record, or about nothing."""
     record, part, other = (world.record("awp.IWP", f"I-{n}") for n in range(3))
     _join(world, part, record)
-    on = {about: _punch(world, world.record("awp.IWP", f"T-{about}")) for about in (record, part)}
+    on = {about: _punch(world, world.record("awp.IWP", f"T-{about[-12:]}")) for about in (record, part)}
     lost = _punch(world, world.record("awp.IWP", "T-other"))
     for about, item in {**on, other: lost}.items():
         _sql(

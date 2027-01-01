@@ -399,7 +399,7 @@ class Pour(rt.RtWorld):
             "CreateItem",
             item_type="piping.line",
             pack="co.test.register@1.0.0",
-            key=f"L-{new_ulid()}",
+            key=f"L-{new_ulid()[-12:]}",
             **fields,
         )
         return str(made.stream_id)
@@ -525,7 +525,7 @@ def _iso(pour: Pour, parent: str | None = None, **fields: Any) -> str:
         "CreateItem",
         item_type="piping.iso",
         pack="co.test.register@1.0.0",
-        key=f"I-{new_ulid()}",
+        key=f"I-{new_ulid()[-12:]}",
         parent_id=parent or pour.line_item(),
         **fields,
     )
@@ -598,7 +598,7 @@ def test_a_supersede_copies_the_link_of_a_pair_from_before_the_rule(pour: Pour) 
     member = pour.line_item()
     pour.link(member, item, "rule")
     done = pour.register(
-        "SupersedeItem", "ada", item=member, key=f"L-{new_ulid()}", reason="Rework"
+        "SupersedeItem", "ada", item=member, key=f"L-{new_ulid()[-12:]}", reason="Rework"
     )
     successor = next(e.stream_id for e in done.events if e.event_type == "Item.Created")
     with open_uow(pour.db, readonly=True) as uow:

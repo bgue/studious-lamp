@@ -820,6 +820,11 @@ class CommitIwpToWeek(_Strict):
     foreman: str | None = Field(default=None, pattern=ACTOR_PATTERN, max_length=MAX_FOREMAN)
     expected_version: int = Field(ge=1)
 
+    @field_validator("foreman")
+    @classmethod
+    def _foreman(cls, value: str | None) -> str | None:
+        return None if value is None else refuse_record_ids(value)
+
     @field_validator("committed_hours")
     @classmethod
     def _hours(cls, value: str) -> str:

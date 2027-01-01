@@ -271,7 +271,7 @@ class ItemWorld(World):
 
 def _line(world: KitWorld) -> str:
     """A top item made through ``CreateItem`` (the rules of the caller's ``use_rules``)."""
-    made = world.call("CreateItem", item_type=LINE.key, pack=PACK, key=f"L-{new_ulid()}").stream_id
+    made = world.call("CreateItem", item_type=LINE.key, pack=PACK, key=f"L-{new_ulid()[-12:]}").stream_id
     return str(made)
 
 
@@ -291,7 +291,7 @@ def _iso(world: KitWorld) -> str:
     """An iso under a new line with one weld under it: the record page has a parent key and a row
     of its items."""
     iso = world.call(
-        "CreateItem", item_type=ISO.key, pack=PACK, key=f"I-{new_ulid()}", parent_id=_line(world)
+        "CreateItem", item_type=ISO.key, pack=PACK, key=f"I-{new_ulid()[-12:]}", parent_id=_line(world)
     ).stream_id
     world.call("CreateItem", item_type=WELD.key, pack=PACK, parent_id=str(iso))
     _new_parent(world)
@@ -305,7 +305,7 @@ _IMPORT_ROWS: list[dict[str, Any]] = []
 
 
 def _import_rows(world: KitWorld) -> list[dict[str, Any]]:
-    _IMPORT_ROWS[:] = [{"line": 2, "cells": {"Key": f"L-{new_ulid()}"}}]
+    _IMPORT_ROWS[:] = [{"line": 2, "cells": {"Key": f"L-{new_ulid()[-12:]}"}}]
     return list(_IMPORT_ROWS)
 
 
@@ -324,13 +324,13 @@ CASE = KitCase(
         "CreateItem": {
             "item_type": ISO.key,
             "pack": PACK,
-            "key": lambda world: f"I-{new_ulid()}",
+            "key": lambda world: f"I-{new_ulid()[-12:]}",
             "parent_id": _line,
         },
         "SetItemClass": {"item_class": "restricted", "reason": "Held for the client"},
         "ReviseRegisterItem": {"revision": "D"},
         "SupersedeItem": {
-            "key": lambda world: f"I-{new_ulid()}",
+            "key": lambda world: f"I-{new_ulid()[-12:]}",
             "reason": "Key change",
             "parent_id": _new_parent,
         },

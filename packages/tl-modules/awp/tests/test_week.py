@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.util import new_ulid
 from tl_mod_awp import errors
 from tl_mod_awp.commands import AWP_COMMANDS, CommitIwpToWeek
 from tl_mod_awp.handlers.week import iso_week
@@ -281,3 +282,16 @@ def test_the_handlers_do_not_read_intent() -> None:
 
     assert "cmd.intent" not in Path(week.__file__).read_text()
     _ = Callable
+
+
+def test_commit_takes_no_record_id_or_unknown_account_as_foreman(ww: WeekWorld) -> None:
+    plan, iwp = ww.open(), ww.issued()
+    before = len(ww.w.rows("SELECT event_id FROM events"))
+    for ident in (iwp, new_ulid()):
+        with pytest.raises(ValidationError, match="record's key"):
+            CommitIwpToWeek(
+                actor="user:uma", source="t", scope=SCOPE, plan_id=plan, iwp_id=iwp,
+                committed_hours="1", foreman=f"user:{ident}", expected_version=1,
+            )  # fmt: skip
+    refuses(errors.IwpRuleError, lambda: ww.commit(plan, iwp, foreman="user:nobody"))
+    assert len(ww.w.rows("SELECT event_id FROM events")) == before

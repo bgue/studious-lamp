@@ -89,7 +89,7 @@ def set_class(
     if probe:
         parent = world.item_row(item)["item_type"]
         child_type = {LINE: ISO, ISO: WELD}[parent]
-        key = None if child_type == WELD else f"probe-{new_ulid()}"
+        key = None if child_type == WELD else f"probe-{new_ulid()[-12:]}"
         made = world.create("dora", item_type=child_type, pack=PACK, parent_id=item, key=key)
         assert (world.item_row(made.stream_id)["class"] or "internal") == to
         assert act_of(world, made.stream_id) is None
