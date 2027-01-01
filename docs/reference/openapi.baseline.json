@@ -31253,6 +31253,50 @@
      ],
      "type": "object"
     },
+    "QuantityMove": {
+     "properties": {
+      "after": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "before": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "step_key": {
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "step_key",
+      "before",
+      "after",
+      "unit"
+     ],
+     "type": "object"
+    },
     "QuantityRow": {
      "additionalProperties": false,
      "properties": {
@@ -33271,6 +33315,12 @@
       "delta_hash": {
        "type": "string"
       },
+      "differences": {
+       "items": {
+        "$ref": "#/components/schemas/StepDifference"
+       },
+       "type": "array"
+      },
       "dropped": {
        "items": {
         "type": "string"
@@ -33312,6 +33362,18 @@
       "kept": {
        "items": {
         "$ref": "#/components/schemas/KeptStep"
+       },
+       "type": "array"
+      },
+      "quantities": {
+       "items": {
+        "$ref": "#/components/schemas/QuantityMove"
+       },
+       "type": "array"
+      },
+      "route_changes": {
+       "items": {
+        "$ref": "#/components/schemas/RouteChange"
        },
        "type": "array"
       },
@@ -34754,6 +34816,17 @@
        "anyOf": [
         {
          "pattern": "^[0-9]{1,12}(\\.[0-9]{1,3})?$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "route_hash": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
          "type": "string"
         },
         {
@@ -44992,6 +45065,39 @@
      ],
      "type": "object"
     },
+    "RouteChange": {
+     "properties": {
+      "after": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "before": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "what": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "what",
+      "before",
+      "after"
+     ],
+     "type": "object"
+    },
     "RowChange": {
      "properties": {
       "fields": {
@@ -49568,6 +49674,24 @@
      },
      "required": [
       "target"
+     ],
+     "type": "object"
+    },
+    "StepDifference": {
+     "properties": {
+      "parts": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "step_key": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "step_key",
+      "parts"
      ],
      "type": "object"
     },

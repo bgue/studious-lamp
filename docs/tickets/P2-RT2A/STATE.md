@@ -33,8 +33,8 @@ T10b t mrg l c29b6c04f runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
 S8b p stg f 350f8ef83 adoption flip; built, parked for G6
-S11 p disp f - closing review fixes
-S12 p todo f - proposal lines of every other tool
+S11 p mrg f a9222ab78 closing review fixes
+S12 p disp f - proposal lines of every other tool
 
 ## DEC
 D1 2026-12-25 U5 independent of QUAL U2a and ADR-0070; its late window was cut (now S9).
@@ -93,7 +93,7 @@ Q24 reconfigure on an unadopted package; needs owner raised r5 (default: yes)
 Q25 agents on travelers of register items; needs owner raised r6 (default: as built, lowest class only)
 
 ## NEXT
-1. S11 merge, then S12. 2. S8b merge after the owner's yes to G6. 3. `docs/reports/P2-RT2A.md`, STATUS line.
+1. S12 review and merge. 2. S8b merge after the owner's yes to G6. 3. `docs/reports/P2-RT2A.md`, STATUS line.
 No piece edits viewers, tl_core/viewer, tl-modules/models or route handlers/confirm.py (COMPLETIONS 1b).
 
 ## REFS
