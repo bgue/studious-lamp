@@ -7,7 +7,7 @@ A-T06 t mrg f - site day and time; W0
 A-S6 p mrg f - demo red; W0
 A-S5 p mrg f - record page; W1
 A-S4 p disp f - suspend, resume; W1
-A-T05 t disp l - phone layout; W1
+A-T05 t mrg l - phone layout; W1
 A-S7 p disp f - terminal permit state; after S5
 A-T00 t todo f - stubs, walk; held A-G1
 A-S2 p todo f - next list; held A-G2

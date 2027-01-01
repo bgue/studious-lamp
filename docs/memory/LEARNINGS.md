@@ -564,8 +564,10 @@ The impact report of a package is stored in an event the whole company can read,
   When a handler works out a version by itself, an internal caller that planned with a version of its own must hand that version over, and the handler refuses when they differ. Otherwise an adoption in the middle of a batch gives mixed versions.
   Evidence: S8b F1, `planned_package` of `create_traveler`. Status: active
 
-### L-P2-WEB-1 | tests | active
-A shared test world gave every permit a window that ended 2026-12-31. Users that patch the clock never noticed; those on the real clock went
-red on 2027-01-01 (tl-mcp and awp readiness, ten tests). A default date in a shared world has no near end (2099), and `just clock-ahead 60`
-runs before a year or a phase turns.
-Evidence: hosted run 53134476350, shards 1 and 7; `LAST_DAY` in `tl_testkit/permits/permit_world.py`.
+- **L-P2-WEB-1** · 2027-01-01 · tags: tests, dates
+  A default date in a shared test world has no near end: users that patch the clock never notice it, and those on the real clock go red on the day after it. Run `just clock-ahead 60` before a year or a phase turns.
+  Evidence: `LAST_DAY` in `tl_testkit/permits/permit_world.py`; hosted run 53134476350 on 2027-01-01. Status: active
+
+- **L-P2-WEB-2** · 2027-01-01 · tags: web, phone
+  CSS and attribute tests pass on a layout that does not work. Look at a page at 390 px in the browser and tap it before a layout ticket is called done: the panel opened above the screen and the buttons stood below the whole list.
+  Evidence: A-T05; the tap check in `test_no_horizontal_scroll_on_a_phone`. Status: active
