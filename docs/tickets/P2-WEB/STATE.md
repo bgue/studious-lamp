@@ -27,6 +27,7 @@ D7 2027-01-01 docs ticket folded into DONE round; README
 D8 2027-01-01 Resume: confirm and version, no reason (the command has no field); orch
 D9 2027-01-01 F1 terminal: A-S7; records API and MCP read: DEFERRED, before first site use; orch
 D10 2027-01-01 no account lacks a module read: tests without the word patch `module_roles.holds_word` as `test_web_log_hooks.py` does (A-S1, A-T03, A-T04, A-S5)
+D11 2027-01-01 A-S4 review: Resume shows reason, holder, validity, newest gas test and checks both; Suspend never needs a version (stop wins); A-S4 rulings
 
 ## SEC
 F1 HI open today: lapsed permit reads "Active" on web record page (header, Details Status),
@@ -53,6 +54,7 @@ Q4 W1..W8 defaults stand unless owner answers needs owner raised r1
 Specs docs/tickets/P2-WEB/A-*.md; findings PLANCHECK-r1.md. No provided tests or stubs committed (A-T00 makes the stubs).
 
 ## TRAPS
+Permit test world: default window ends 2099 since 2027-01-01 (it ended 2026-12-31 and broke real-clock users that night).
 The whole tl-web suite takes 34 min here: units run the files they touch, the hosted run does the rest.
 The studious-lamp venv has stale entry points: use /home/user/wt/web-plan/.venv (kit registers missing otherwise).
 Demo seed today is 2026-11-06: its issued permits are Lapsed on the real clock.
