@@ -2,13 +2,13 @@
 
 ## BOARD
 S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
-S7 p todo f fd548f5a9 review: changes (F1-F3 MD, F4-F7 LO); round 2 in the spec on the branch
+S7 p gr f 95bce606b review round 2 passed (F9 LO deferred); full run going
 S3 p disp f 8853063a6 S3b: evidence done, question answered (ADR-0103 row 16)
 S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
-S4 p todo f - after T2 merged
+S4 p disp f - building
 S1 p todo f - spec ready; after S2 S3 mrg
 T1 t todo f - spec ready; after S1
 T4 p todo f - spec ready; last
