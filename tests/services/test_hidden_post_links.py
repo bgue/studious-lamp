@@ -21,6 +21,7 @@ from tl_core.auth import accounts
 from tl_core.insights.activity import record_activity
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import Command, CreateRecord
+from tl_core.services.errors import LinkNotFoundError
 from tl_core.services.feed import PostToFeed, handle_post
 from tl_core.services.feed_queries import list_feed
 from tl_core.services.links import (
@@ -405,3 +406,44 @@ def test_the_statements_do_not_grow_with_the_links_of_a_chunk(db: DbTarget) -> N
     found, _ = run(600)  # over one chunk of 500
     assert found == expected and len(found) == 300
     assert run(40)[1] == run(480)[1] > 0
+
+
+def _act_on(db: DbTarget, name: str, act: str, link_id: str) -> str:
+    """Run one act on a link as ``name``: ``ok``, or the text of its refusal."""
+    who: dict[str, Any] = {**WHO, "actor": f"user:{name}", "link_id": link_id}
+    with reading(db, name), open_uow(db) as uow:
+        try:
+            if act == "accept":
+                handle_accept_link(uow, AcceptLink(**who))
+            elif act == "decline":
+                handle_decline_link(uow, DeclineLink(**who, reason="no"))
+            else:
+                handle_retract_link(uow, RetractLink(**who, reason="no"))
+        except LinkNotFoundError as exc:
+            return str(exc)
+    return "ok"
+
+
+@pytest.mark.parametrize("act", ["accept", "decline", "retract"])
+def test_the_link_of_a_hidden_post_cannot_be_acted_on(db: DbTarget, act: str) -> None:
+    """Knowing the id of the link does not help: the answer is the one for an unknown id."""
+    open_id, open_key = open_record(db, 1)
+    _secret_id, secret_key = item(db, "restricted")
+    _post_id, by_record = post(db, [open_key, secret_key])
+    link = by_record[open_id]
+    if act == "retract":
+        assert _act_on(db, "ctl", "accept", link) == "ok"
+    before = link_events(db, [link])
+    unknown = new_ulid()
+    for name in BLIND:
+        refused = _act_on(db, name, act, link)
+        assert refused == _act_on(db, name, act, unknown).replace(unknown, link), name
+        assert refused != "ok"
+    assert link_events(db, [link]) == before, "a refusal writes nothing"
+    assert _act_on(db, "ctl", act, link) == "ok"
+
+
+def test_the_link_of_an_open_post_can_be_accepted_by_anyone(db: DbTarget) -> None:
+    open_id, open_key = open_record(db, 1)
+    _post_id, by_record = post(db, [open_key])
+    assert _act_on(db, "bob", "accept", by_record[open_id]) == "ok"

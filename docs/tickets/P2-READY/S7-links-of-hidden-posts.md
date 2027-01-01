@@ -11,7 +11,8 @@ event gives its author and time. Nobody has to accept the link. Found by the sec
 ## Allowed paths
 `packages/tl-core/src/tl_core/confidentiality.py` (`hidden_event_streams` only),
 `packages/tl-core/src/tl_core/services/feed_queries.py`
-(`_about_ids` and its callers only), `tests/services/test_link_queries.py`, `tests/services/test_feed_queries.py`, a new
+(`_about_ids` and its callers only), `services/links.py` (`require_link_visible` only, step 3) and its call in
+`tl_mod_documents/resolver.py`, `tests/services/test_link_queries.py`, `tests/services/test_feed_queries.py`, a new
 `tests/services/test_hidden_post_links.py`, `packages/tl-api/tests/test_api_feed.py`, `docs/reports/P2-READY/S7.md`.
 Never `tests/confidentiality`. S2 is open on a branch and changes other lines of both source files: keep the diff small, move nothing.
 
@@ -21,6 +22,8 @@ Never `tests/confidentiality`. S2 is open on a branch and changes other lines of
    `about` map. No query per link. Update the docstring.
 2. `_about_ids`: with `include_linked`, a `record_id` that is a feed item or a record hidden from the viewer brings no
    neighbours: the answer equals that of an unknown id. Use the filter that exists (`not_hidden_item`, `hidden_among`).
+3. Added after the build: `require_link_visible` asks the same rule (`hidden_event_streams`), so accept, decline,
+   retract, flag and repin of a hidden post's link answer as for an unknown id.
 
 ## Tests (red first)
 - Post with one open and one restricted record, as five readers (no clearance, document controller, admin, agent, system):

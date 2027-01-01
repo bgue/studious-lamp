@@ -149,7 +149,6 @@ _FROM_SQL = text(
     "WHERE l.from_id = :id AND l.status <> 'retracted' ORDER BY l.created_at, l.link_id"
 )
 MSG_CARRIED = "carried from the package it replaces"
-_ENDS_SQL = text("SELECT from_id, to_id FROM cur_links WHERE link_id = :id")
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
 #: The generic command that makes each link event (ADR-0010 addendum: the life of a link).
 _COMMAND_OF = {
@@ -445,19 +444,15 @@ def carry_link(uow: UnitOfWork, cmd: Command, row: HeldRow, from_id: str) -> lis
 
 def require_link_visible(
     uow: UnitOfWork,
-    link: Any,
     link_id: str,
     scope: str,
     error: type[ServiceError] = LinkNotFoundError,
 ) -> None:
-    """Raise ``LinkNotFoundError`` when an end of the link is a record the viewer must not read:
-    a link to a hidden record does not exist for them (ADR-0016), and the answer is the one for a
-    link that was never made (``error`` is the class that caller raises for a missing link).
-    ``link`` is the loaded link row (its ends are read again by id)."""
-    ends = uow.conn().execute(_ENDS_SQL, {"id": link_id}).first()
-    if ends is not None and confidentiality.hidden_among(
-        uow.conn(), [str(ends.from_id), str(ends.to_id)]
-    ):
+    """Raise ``LinkNotFoundError`` when an end of the link is a record, or a post about a record,
+    the viewer must not read: such a link does not exist for them (ADR-0016), and the answer is
+    the one for a link that was never made (``error`` is the class that caller raises for a
+    missing link). The rule is the one that hides the link's events."""
+    if confidentiality.hidden_event_streams(uow.conn(), [(link_id, LINK_STREAM_TYPE)]):
         raise error(f"no link {link_id!r} in scope {scope!r}")
 
 
@@ -476,7 +471,7 @@ def _act(
     if link is None or link.scope != cmd.scope:
         raise LinkNotFoundError(f"no link {cmd.link_id!r} in scope {cmd.scope!r}")
     if not by_module:
-        require_link_visible(uow, link, cmd.link_id, cmd.scope)
+        require_link_visible(uow, cmd.link_id, cmd.scope)
         if link.source == "module":
             raise UnsupportedRecordTypeError(MSG_MODULE_LINK)
         _require_owner_allows(uow, link, event_type, cmd.actor, payload.get("pin"))
@@ -667,7 +662,7 @@ def _admin_sees(uow: UnitOfWork, cmd: _OnLink) -> None:
     """The admin recovery commands skip the owner rule, not the confidentiality rule."""
     link = uow.conn().execute(_LINK_SQL, {"id": cmd.link_id}).first()
     if link is not None and link.scope == cmd.scope:
-        require_link_visible(uow, link, cmd.link_id, cmd.scope)
+        require_link_visible(uow, cmd.link_id, cmd.scope)
 
 
 def handle_admin_flag_link(uow: UnitOfWork, cmd: AdminFlagLink) -> CommandResult:
