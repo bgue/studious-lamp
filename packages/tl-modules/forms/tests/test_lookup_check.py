@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import itertools
-from functools import partial
 from typing import Any
 
 import pytest
@@ -257,13 +256,16 @@ def test_an_agent_proposes_an_id_only_for_a_record_question(world: World) -> Non
     hidden = scaffold_about(world, secret, "SCF-1")
     hidden_form = make_form(world, "scaffold.Scaffold")
 
+    def factory(readonly: bool = False) -> Any:
+        return open_uow(world.db, readonly=readonly)
+
     def propose(template: str, given: list[dict[str, Any]], summary: str = "a form") -> Any:
         command = SubmitForm(
             actor="agent:triage", source="mcp:triage", scope=SCOPE, template_id=template,
             answers=given,
         )  # fmt: skip
         return proposals.submit(
-            partial(open_uow, world.db), tool=PROPOSE_SUBMISSION, agent="agent:triage",
+            factory, tool=PROPOSE_SUBMISSION, agent="agent:triage",
             command=command, summary=summary,
         )  # fmt: skip
 

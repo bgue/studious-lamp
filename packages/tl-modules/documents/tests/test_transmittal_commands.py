@@ -405,4 +405,5 @@ def test_a_void_reason_holds_no_record_id(issued: World) -> None:
         with pytest.raises(TypedIdError) as caught:
             run(issued, handle_void_transmittal, reason)
         said.append(str(caught.value))
-    assert said == [f"reason: {MSG_RECORD_ID}"] * 2 and len(issued.rows("SELECT event_id FROM events")) == before
+    assert said == [f"reason: {MSG_RECORD_ID}"] * 2
+    assert len(issued.rows("SELECT event_id FROM events")) == before

@@ -6,7 +6,6 @@ with one never made, and compares the answer, and the events she could tell them
 
 from __future__ import annotations
 
-import functools
 from typing import Any
 
 import pytest
@@ -20,7 +19,8 @@ from tl_core.services.psets import SetPsetValues
 from tl_core.text import MSG_RECORD_ID
 from tl_core.typed_ids import TypedIdError
 from tl_core.util import new_ulid
-from tl_mod_techreg import testing
+from tl_mod_techreg.handlers.imports import make_plan
+from tl_mod_techreg.imports.mapping import parse_mapping
 from tl_mod_techreg.names import T_VOID
 from tl_mod_techreg.testing import PACK, ItemWorld
 from tl_testkit.quality.punch_world import SCOPE
@@ -80,10 +80,13 @@ def command(**update: Any) -> CreateRecord:
 )
 def test_a_proposal(world: ItemWorld, hidden: str, case: Any, field: str) -> None:
     def act(ident: str) -> None:
+        def factory(readonly: bool = False) -> Any:
+            return open_uow(world.db, readonly=readonly)
+
+        proposed = command(**case(ident))
         proposals.submit(
-            functools.partial(open_uow, world.db), tool="create_record", agent=AGENT, command=command(**case(ident)),
-            summary="a change",
-        )  # fmt: skip
+            factory, tool="create_record", agent=AGENT, command=proposed, summary="a change"
+        )
 
     assert answers(world, hidden, act).startswith(f"{field}: ")
 
@@ -95,7 +98,10 @@ def test_a_proposed_action_parameter(world: ItemWorld, hidden: str) -> None:
                 uow,
                 proposer="user:uma",
                 command=InvokeAction(
-                    actor="user:uma", source="api", scope=SCOPE, action="notify",
+                    actor="user:uma",
+                    source="api",
+                    scope=SCOPE,
+                    action="notify",
                     parameters={"note": ident},
                 ),  # fmt: skip
                 summary="run it",
@@ -129,8 +135,14 @@ def test_set_pset_values_void_and_reject(world: ItemWorld, hidden: str) -> None:
             proposals.command_table()["SetPsetValues"][1](
                 uow,
                 SetPsetValues(
-                    actor="user:uma", source="test", scope=SCOPE, stream_id=item,
-                    expected_version=version, pset="weld", values={"welder": ident}, layer="standard",
+                    actor="user:uma",
+                    source="test",
+                    scope=SCOPE,
+                    stream_id=item,
+                    expected_version=version,
+                    pset="weld",
+                    layer="standard",
+                    values={"welder": ident},
                 ),  # fmt: skip
             )
 
@@ -163,9 +175,7 @@ def test_an_import_row(world: ItemWorld, hidden: str) -> None:
         with open_uow(world.db, readonly=True) as uow:
             conn = uow.conn()
             with cf.use_viewer(cf.viewer_for_actor(conn, "user:ada")):
-                plan = testing.make_plan(
-                    conn, SCOPE, PACK, testing.parse_mapping(mapping), rows
-                ).plan
+                plan = make_plan(conn, SCOPE, PACK, parse_mapping(mapping), rows).plan
         world.run(
             "ada", "ApplyRegisterImport", pack=PACK, mapping=mapping, rows=rows,
             plan_digest=plan.digest(), skip_invalid=False, run="r1",
