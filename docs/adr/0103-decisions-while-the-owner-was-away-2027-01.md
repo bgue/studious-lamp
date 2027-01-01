@@ -24,6 +24,9 @@ Take the safer reading where the default was open, keep what the owner allowed b
 | 7 | P2-WEB B1, B2: decide proposals and sent forms on the web | No, read only | A new way to approve is the owner's | Held unit `B-S3` |
 | 8 | P2-WEB B3: a toolcrib page | No | The terminal line stays | Plan a unit |
 | 9 | P2-WEB B4: run the weekly plan from the web | Yes; confirm on Open, Commit and Close; Close for controllers only | The same rights as in the terminal | Leave out `B-S2` |
+| 10 | The start check of the lapsed-permit hook | A wrong hook reference fails at the first read, not at start-up | Gate G1 lists the lines of `modules.py` exactly; a start check would be one more | Ask for the extra line, move the check |
+| 11 | Sent forms on the web: answers that point to a record | The record's key as the reader may see it, never the stored id; no Open link | An id of a hidden record would be told | `pages/submissions.py` |
+| 12 | Weekly plan forms | "Done" also asks once; the lists of IWPs and reasons start blank | No act on a wrong line by one tap | `pages/weeks.py` |
 
 ## Not decided here: waits for the owner
 - A merge to `main`, a release, publishing anything, the event baseline (`just compat-update`), deleting remote branches.
