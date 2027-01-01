@@ -74,10 +74,12 @@ class PermitWebLog(WebLog["PermitRow"]):
     def drop_order(self) -> tuple[str, ...]:
         return present.permit_text.PERMIT_DROP
 
+    def kept_query(self) -> dict[str, str]:
+        return {"view": "all"} if self.request.query_params.get("view") == "all" else {}
+
     def load_rows(self) -> list[PermitRow]:
         now = webroute.page_now()  # the clock first, then the permits
-        everything = self.request.query_params.get("view") == "all"
-        rows, cut = listed(self.client, self.project, everything=everything)
+        rows, cut = listed(self.client, self.project, everything=bool(self.kept_query()))
         self._summary = summary_line(rows, cut, now)
         return rows
 

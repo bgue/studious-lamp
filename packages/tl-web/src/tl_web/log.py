@@ -43,7 +43,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Self
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
@@ -251,6 +251,11 @@ class WebLog[Row]:
         """The row whose record has this number (a hidden or unknown number is not among them)."""
         return next((r for r in self.load_rows() if self.row_record(r)[0] == number), None)
 
+    def kept_query(self) -> dict[str, str]:
+        """The page's own query that its panels and its filter box keep, recognised values only
+        (never what was typed), so an opened row and the count are of the same list."""
+        return {}
+
     def _mode_query(self) -> str:
         return f"?mode={TECHNICAL}" if self.technical else ""
 
@@ -259,7 +264,8 @@ class WebLog[Row]:
 
     def _panel_url(self, number: str) -> str:
         quoted = quote(number, safe="/")
-        return f"{self.page_url()}/panel/{quoted}{self._mode_query()}"
+        query = self.kept_query() | ({"mode": TECHNICAL} if self.technical else {})
+        return f"{self.page_url()}/panel/{quoted}" + (f"?{urlencode(query)}" if query else "")
 
     def _action_views(
         self, record_id: str, actions: Sequence[WebAction], version: int | None
@@ -375,6 +381,7 @@ class WebLog[Row]:
             project=self.project,
             log_name=self.LOG_NAME,
             page_url=self.page_url(),
+            kept=list(self.kept_query().items()),
             mode=TECHNICAL if self.technical else "",
             q=q,
             columns=columns,

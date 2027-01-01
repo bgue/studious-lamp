@@ -240,6 +240,19 @@ def test_view_all_is_the_whole_list_and_the_board_is_not(site: Site) -> None:
     assert set(board) <= set(whole)
 
 
+def test_a_permit_that_is_not_live_opens_from_the_whole_list(site: Site) -> None:
+    key = site.key_of(live(site)["requested"])
+    sue = site.person("sue")
+    page = sue.doc(PAGE, params={"view": "all"})
+    (row,) = [r for r in page.log_rows() if r.get("data-number") == key]
+    assert row.get("hx-get") == f"{PAGE}/panel/{key}?view=all"
+    opened = sue.doc(row.get("hx-get"))
+    assert opened.status() == page.status() and "Requested" in opened.root.text()
+    assert sue.get(f"{PAGE}/panel/{key}").status_code == 404  # not on the board's own page
+    typed = sue.doc(PAGE, params={"view": "every&thing"}).log_rows()
+    assert all("?" not in r.get("hx-get") for r in typed)
+
+
 def test_a_cut_list_says_so_in_the_summary(site: Site, monkeypatch: pytest.MonkeyPatch) -> None:
     live(site)
     monkeypatch.setattr(pages_permits, "LIMIT", 2)
@@ -294,7 +307,7 @@ def test_the_hand_back_link_only_where_the_form_is_offered(
     site: Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     world = site.world
-    rob = site.person("rob")  # the requester of the permit: the hand-back form is his
+    rob = site.person("rob")  # the requester of the permit: the hand-back form is theirs
     permit = world.active()
     key = site.key_of(permit)
     panel = f"{PAGE}/panel/{key}"
