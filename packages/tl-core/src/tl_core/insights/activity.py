@@ -94,8 +94,8 @@ def _visible(conn: Connection, events: Sequence[Event]) -> list[Event]:
     )
     named: dict[str, set[str]] = {}
     for e in events:
-        if e.stream_id not in streams and e.stream_type in confidentiality.SCANNED_STREAM_TYPES:
-            named[e.event_id] = confidentiality.payload_record_ids(e.payload)
+        if e.stream_id not in streams and e.stream_type in confidentiality.PAYLOAD_JUDGED_TYPES:
+            named[e.event_id] = confidentiality.named_record_ids(e.stream_type, e.payload)
     hidden_ids = confidentiality.hidden_among(
         conn, sorted({i for ids in named.values() for i in ids}), who
     )

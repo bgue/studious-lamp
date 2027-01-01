@@ -247,8 +247,15 @@ def _judge(conn: Connection, rows: Sequence[OutboxRow], owners: Sequence[str]) -
         }
     )
     found: dict[confidentiality.Viewer, set[str]] = {}
+    # and what the post events name by their own tags, for every audience (P2-READY S8)
+    tagged = {
+        i
+        for row in rows
+        if row.stream_type == confidentiality.POST_STREAM_TYPE
+        for i in confidentiality.named_record_ids(row.stream_type, row.data["detail"])
+    }
     for who in audiences:
-        confidentiality.hidden_among(conn, record_ids, who)
+        confidentiality.hidden_among(conn, sorted({*record_ids, *tagged}), who)
         found[who] = confidentiality.hidden_event_streams(conn, streams, who)
     for who in viewers.values():
         confidentiality.hidden_among(conn, named, who)
@@ -478,9 +485,23 @@ class Dispatcher:
         for who in (owner, confidentiality.RESTRICTED_ONLY):
             if judged.stream_hidden(conn, who, row):
                 return False
-        thin = confidentiality.is_hidden(
-            conn, row.subject_id, confidentiality.LOWEST
-        ) or judged.stream_hidden(conn, confidentiality.LOWEST, row)
+        # a post event is also judged by its own tags, whatever the post tags today
+        post = row.stream_type == confidentiality.POST_STREAM_TYPE
+        if post and any(
+            confidentiality.names_hidden_record(conn, row.stream_type, row.data["detail"], who)
+            for who in (owner, confidentiality.RESTRICTED_ONLY)
+        ):
+            return False
+        thin = (
+            confidentiality.is_hidden(conn, row.subject_id, confidentiality.LOWEST)
+            or judged.stream_hidden(conn, confidentiality.LOWEST, row)
+            or (
+                post
+                and confidentiality.names_hidden_record(
+                    conn, row.stream_type, row.data["detail"], confidentiality.LOWEST
+                )
+            )
+        )
         requested = "thin" if thin else sub.payload_mode
         with confidentiality.use_viewer(owner):
             body = self.render_body(uow, row, requested)
