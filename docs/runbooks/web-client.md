@@ -18,9 +18,10 @@ recover from first-run problems. Package: `packages/tl-web/README.md`. Spec: `do
    ```
    TL_PROJECT=P123 just serve       # 127.0.0.1:8765
    ```
-   `GET /web/` redirects (303) to `/web/p/<TL_PROJECT>/rfis`; without `TL_PROJECT` it answers 404.
-3. Sign in at `/web/sign-in` with `demo` / `demo` (the dev admin from `tl init --dev`). Expected: a 303 to `/web/`,
-   then the RFI log. Agent accounts have no password and no web session.
+   `GET /web/` redirects (303) to `/web/p/<TL_PROJECT>/today`; without `TL_PROJECT` it answers 404.
+3. Sign in at `/web/sign-in` with `demo` / `demo` (the dev admin from `tl init --dev`). Expected: a 303 to the page you
+   opened, when its address is on the sign-in list (`NEXT_PATTERNS` in `packages/tl-web/src/tl_web/app.py`), else a 303
+   to `/web/`, which lands on today. Agent accounts have no password and no web session.
 4. Open the other pages by path, for example `/web/p/P123/correspondence` or `/web/p/P123/wbs`. A record opens at
    `/web/p/P123/records/<record_id>` with the tabs Details, Properties, History, Links, Trace, Thread and Files.
    `?mode=technical` shows record ids, for an admin only.
@@ -34,9 +35,21 @@ recover from first-run problems. Package: `packages/tl-web/README.md`. Spec: `do
 9. Site forms pages (P2-SITEFORMS): define a form `/web/forms/define` (T1) and my forms `/web/forms/my` (T2a), the phone landing page for what is due. Both are stubs until their tickets (the reads are `GET /forms/my` and `GET /forms/distributions`, word `forms.view`).
 10. The fill page reaches more (P2-SITEFORMS S9): `/web/forms/for/<key>?project=P&stage=sign_on|hand_back` (and its POST) runs a permit's sign-on or hand-back form as the person (`tl form for|record KEY --stage ...` the same); `/web/forms/t/<id>?subject=<record key>` fills a general form about a record; a `signature` question is drawn on a canvas (`signature.js`), held through `POST /web/uploads/p/<id>` and claimed into a file of the submission at submit (a refusal says only `that signature could not be used`).
 
+11. Site pages (P2-WEB A): `/web/p/P123/today` (the landing page: one count per list, each from that list's own read),
+    `/web/p/P123/inspections` (`?state=`, `?mine=true`, `?day=today`), `/web/p/P123/permits` (live permits; `?view=all`
+    lists all; Suspend and Resume in the panel, Resume only with the version and gas tests its form showed) and
+    `/web/p/P123/feed` (read only; `?type=post|card`, `?before=<seq>`). A record key, `/web/p/P123/records/<KEY>`, goes to
+    the record's id address.
+
 ## The demo
+`just demo P2-WEB-A` runs `dev/demos/P2-WEB-A.sh` over HTTP, as `just demo P2-WEB1` does below. It runs clauses
+`1 2 3 4 6 7` by default. `CLAUSES="4"` (a space list) runs only the named clauses, each building what it needs; clause 5
+is not driven (existing tests pin it). `TL_DEMO_BACKENDS=sqlite` runs one backend; the default is `sqlite postgres`,
+where Postgres is a throw-away database on `TL_PG_URL`, dropped afterwards (both backends took about twelve minutes on
+the dev box, most of it the Postgres seed). A failing clause does not stop the others; the run exits 1 at the end.
+
 `just demo P2-WEB1` runs `dev/demos/P2-WEB1.sh` over HTTP with a cookie jar (curl), against a `tl serve` on a free
-loopback port, on SQLite and on Postgres. Each of its five clauses ends in a PASS line.
+loopback port, on SQLite and on Postgres. Each of its seven clauses ends in a PASS line.
 
 ## Scan labels
 
@@ -134,6 +147,8 @@ The page tests save PNGs with their `shoot` helper to `/home/user/wt/p2-web1/.ac
 
 ## Troubleshooting
 - **404 on a page or a row.** Hidden (ADR-0016) or absent. By design; do not work around it in the page.
+- **"the page after sign-in is today, not the one I opened".** The address is not on the sign-in list
+  (`NEXT_PATTERNS`, `packages/tl-web/src/tl_web/app.py`), so sign-in goes to `/web/`. Open the page again once signed in.
 - **403 `csrf_refused`.** The POST had no `X-CSRF-Token` or `csrf` field, or its `Origin` (else `Referer`) is neither
   the server's own nor `TL_WEB_ORIGIN`. Reload for a fresh token; behind a proxy set `TL_WEB_ORIGIN`.
 - **503 `preview_busy` on a picture or a viewer.** Two renders are running. The answer carries `Retry-After: 2`. A file
