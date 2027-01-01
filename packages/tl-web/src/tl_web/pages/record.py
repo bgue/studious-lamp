@@ -7,6 +7,11 @@ the actions bar and the tabs. The text of each part is the terminal's own (``tl_
 A record that is missing, hidden, in another project, or asked for with a tab that is unknown or
 not visible, is the one 404 page, before any tab reads anything (ADR-0016: hidden is missing).
 
+The path takes the record's id or its key (notices link the key): a key of this project answers
+with a redirect to the id page. A form distribution goes to the person's forms instead. A permit's
+stored workflow state is never printed: the state line is the permit view's shown state (Lapsed once
+its validity has passed) with the time it was read, or no state word when that read is refused.
+
 Tabs are a registry. This module registers Details, Properties and History; every other tab is a
 module listed in ``TAB_MODULES`` that calls ``tab(Tab(...))`` at import and edits nothing else.
 
@@ -35,18 +40,23 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import Request, Response
+from fastapi.responses import RedirectResponse
 from tl_api.auth import PRINCIPAL_KEY
 from tl_api.errors import body_for
 from tl_api.routes import registers as register_routes
 from tl_core.auth.types import Principal
 
-from tl_web import present
+from tl_web import present, webroute
 from tl_web.app import PROJECT_ID, render
 from tl_web.log import TECHNICAL, action_views, offered_actions
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
 router = web_router()
+
+PERMIT_TYPE = "permits.Permit"
+#: A form distribution has no page of its own: its notice ("the form is due") means my forms.
+DISTRIBUTION_TYPE = "forms.Distribution"
 
 #: The tabs in display order; a registered tab not named here follows them, in registration order.
 ORDER = ("details", "properties", "links", "history", "trace", "thread", "files", "locations")
@@ -159,7 +169,8 @@ def _details(ctx: RecordCtx) -> dict[str, Any]:
         mode_for(ctx.technical),
     )
     declared = _declared(ctx)
-    if declared and ctx.record["type"] == "quality.Issue":  # the declared fields say the status
+    # an issue's declared fields say the status; a permit's stored state can be out of date
+    if ctx.record["type"] == PERMIT_TYPE or (declared and ctx.record["type"] == "quality.Issue"):
         rows = [row for row in rows if row.label != "Status"]
     return {"lines": present.record_text.details_lines(rows), **declared}
 
@@ -224,14 +235,28 @@ tab(Tab("history", "History", "history.html", _history))
 # --- the page ---------------------------------------------------------------------------------
 
 
-def _badges(client: WebReadClient, record_id: str) -> str:
-    """``since <time>`` and the link counts; a read that fails leaves its part out."""
-    entered: str | None = None
+def _permit_status(client: WebReadClient, project: str, key: str) -> tuple[str, str]:
+    """The permit's shown state and the state line's text for it, with the time it was read;
+    both empty when the read is refused (no status without the permits word)."""
     try:
-        entered = client.workflow_status(record_id).entered_at
+        state = client.get_permit(project, key).row.state
     except Exception as exc:
-        if body_for(exc) is None and not isinstance(exc, NotImplementedError):
+        if body_for(exc) is None:
             raise
+        return "", ""
+    return state, f"{state} · as of {webroute.page_now():%Y-%m-%d %H:%M} UTC"
+
+
+def _badges(client: WebReadClient, record_id: str, *, since: bool = True) -> str:
+    """``since <time>`` (unless ``since`` is false) and the link counts; a read that fails leaves
+    its part out."""
+    entered: str | None = None
+    if since:
+        try:
+            entered = client.workflow_status(record_id).entered_at
+        except Exception as exc:
+            if body_for(exc) is None and not isinstance(exc, NotImplementedError):
+                raise
     counts = None
     try:
         counts = client.link_counts([record_id]).get(record_id)
@@ -246,19 +271,31 @@ def record_page(
     request: Request, project: str, record_id: str, tab: str = "details", mode: str = ""
 ) -> Response:
     """The record: header, tabs, actions bar and the active tab. Anything missing, hidden, of
-    another project, or a tab that is unknown or not visible, is the one 404 page."""
+    another project, or a tab that is unknown or not visible, is the one 404 page. A key, and a
+    form distribution, answer with a redirect."""
     load_tab_modules()
     chosen = TABS.get(tab)
     if chosen is None or not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
-    record = client.get_record_by_id(record_id)
-    if record is None or record["scope"] != f"project:{project}":
-        return not_found_page(request)
-    wants = mode == TECHNICAL
-    technical = wants and principal.is_admin
     scope = f"project:{project}"
+    record = client.get_record_by_id(record_id)
+    by_key = record is None
+    if record is None:
+        record = client.get_record(scope, record_id)  # the segment read as a key of this project
+    if record is None or record["scope"] != scope:
+        return not_found_page(request)
+    if record["type"] == DISTRIBUTION_TYPE:
+        return RedirectResponse(f"/web/forms/my?project={project}", status_code=303)
+    wants = mode == TECHNICAL
+    if by_key:
+        # only what this module knows goes on: a registered tab's name and the one mode
+        query = [] if chosen.name == "details" else [f"tab={quote(chosen.name, safe='')}"]
+        query += [f"mode={TECHNICAL}"] if wants else []
+        url = f"/web/p/{project}/records/{quote(str(record['id']), safe='')}"
+        return RedirectResponse(url + ("?" + "&".join(query) if query else ""), status_code=303)
+    technical = wants and principal.is_admin
     ctx = RecordCtx(
         request=request,
         project=project,
@@ -278,9 +315,13 @@ def record_page(
     if clash:
         raise ValueError(f"record tab {chosen.name!r} returns reserved names {sorted(clash)}")
     suffix = f"&mode={TECHNICAL}" if technical else ""
-    parts = present.record_text.header_parts(
-        record, _badges(client, record["id"]), technical=technical
-    )
+    permit = record["type"] == PERMIT_TYPE
+    state, status = _permit_status(client, project, str(record["key"])) if permit else ("", "")
+    # "since" dates the stored state: beside a derived Lapsed, or no word, it would mislead
+    badges = _badges(client, record["id"], since=not permit or state not in ("", "Lapsed"))
+    parts = present.record_text.header_parts(record, badges, technical=technical)
+    if permit:
+        parts = replace(parts, status=status)
     template = (
         chosen.template if chosen.template.startswith("record/") else f"record/{chosen.template}"
     )
