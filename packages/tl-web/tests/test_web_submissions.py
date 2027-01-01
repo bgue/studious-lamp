@@ -200,3 +200,26 @@ def test_the_page_has_no_button_in_the_panel_or_the_actions(
             node = doc.by_id(region)
             assert node is None or node.find_all("button") == []
     assert "Open" not in fragment.visible_text()
+
+
+def test_a_record_answer_keeps_its_key_when_a_later_version_drops_the_question(
+    world: Any, subs: dict[str, str], forms_world_ro: Any
+) -> None:
+    fw = forms_world_ro
+    made = fw.run(
+        "boss", "DraftFormTemplate", scope="company", title="Dropped lookup",
+        fields=[field("topic"), field("target", "record", lookup={"record_type": "awp.IWP"})],
+    )  # fmt: skip
+    template = str(made.stream_id)
+    fw.run("boss", "PublishFormTemplate", scope="company", template_id=template)
+    answers = [{"q": "topic", "value": "kept"}, {"q": "target", "value": subs["iwp_id"]}]
+    sent = fw.run("bob", "SubmitForm", template_id=template, answers=answers)
+    revised = fw.run("boss", "ReviseFormTemplate", scope="company", template_id=template)
+    later = str(revised.stream_id)
+    fw.run(
+        "boss", "EditFormTemplate", scope="company", template_id=later, fields=[field("topic")]
+    )  # fmt: skip
+    fw.run("boss", "PublishFormTemplate", scope="company", template_id=later)
+    got = panel(world.web("bob"), str(sent.key))
+    assert got.status_code == 200 and "kept" in got.text
+    assert subs["iwp_key"] in got.text and subs["iwp_id"] not in got.text
