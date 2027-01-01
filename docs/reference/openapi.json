@@ -37328,6 +37328,13 @@
             "title": "Quantities",
             "type": "array"
           },
+          "route_changes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteChange"
+            },
+            "title": "Route Changes",
+            "type": "array"
+          },
           "route_package": {
             "title": "Route Package",
             "type": "string"
@@ -50428,6 +50435,44 @@
           "reason"
         ],
         "title": "RotateScanCodeBody",
+        "type": "object"
+      },
+      "RouteChange": {
+        "description": "Something of the whole route that is not as it was.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "before",
+          "after"
+        ],
+        "title": "RouteChange",
         "type": "object"
       },
       "RowChange": {

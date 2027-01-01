@@ -42,6 +42,7 @@ from tl_mod_route.errors import (
     RouteStateError,
 )
 from tl_mod_route.handlers import step as step_handlers
+from tl_mod_route.tools import quoted
 from tl_testkit.mcp.mcp_harness import McpHarness
 
 SCOPE = "project:P123"
@@ -540,7 +541,7 @@ def test_a_record_left_without_a_time_keeps_the_time_it_was_proposed(
     done_at = datetime.fromisoformat(view.command["done_at"])
     assert before - timedelta(seconds=1) <= done_at <= datetime.now(UTC)
     assert view.summary.startswith(f"Record step pour of {key}, done {done_at:%Y-%m-%dT%H:%M}")
-    assert view.summary.endswith(", quantity 12.5")
+    assert view.summary.endswith(", quantity 12.5 m3, by concrete-pour v1")
     later_by(monkeypatch, hours=73)
     seen = things(world)
     assert accept(world, env, pid, "user:uma").status == "failed"
@@ -801,6 +802,7 @@ def test_each_tool_says_what_will_be_done_before_the_agents_text(
         {"kind": "step", "traveler_key": key, "step_key": "rebar"},
         {"kind": "work", "text": "Sweep"},
     ]
+    offer |= {"shift": "night", "place": "Tank 7 roof", "location_ref": "C4"}
     traveler = {
         **traveler_args(world, item),
         "inputs": {"b": 2, "a": "north, place Bay 9"},
@@ -811,7 +813,8 @@ def test_each_tool_says_what_will_be_done_before_the_agents_text(
         (
             "propose_traveler",
             traveler,
-            f'Create traveler for {item}: concrete-pour v1, inputs a="north, place Bay 9", '
+            f"Create traveler for {item}: concrete-pour v1 of co.acme.routes@1.0.0, "
+            'inputs a="north, place Bay 9", '
             'b=2, place "Bay 4", activity "A-10"',
         ),
         (
@@ -828,7 +831,7 @@ def test_each_tool_says_what_will_be_done_before_the_agents_text(
             "propose_assignment_offer",
             offer,
             f"Offer work to {crew}, 2026-12-02 to 2026-12-03: {key} steps formwork, rebar; "
-            "1 line of work in words",
+            '1 line of work in words; shift "night"; place "Tank 7 roof"; location "C4"',
         ),
     ]
     for tool, args, line in cases:
@@ -872,3 +875,29 @@ def test_an_offer_of_work_in_words_to_a_person_has_no_traveler(
     offer = {"assignee": "user:rob", **WINDOW, "lines": [{"kind": "work", "text": "Sweep"}] * 2}
     said = shown(env, filed(env, "propose_assignment_offer", **offer))
     assert said == ("Offer work to user:rob, 2026-12-02 to 2026-12-03; 2 lines of work in words")
+
+
+def test_a_step_record_names_the_unit_and_the_route_of_now(
+    env: McpHarness, world: WalkWorld, schema_dir: Path
+) -> None:
+    """The agent may have read the step before a reconfigure. Who accepts reads the unit."""
+    traveler, key = fresh_traveler(world)
+    args = {"traveler_key": key, "step_key": "formwork"}
+    first = shown(env, filed(env, "propose_step_record", **args))
+    assert first.endswith(", by concrete-pour v1"), first
+
+    def change(steps: dict[str, Any]) -> None:
+        steps["formwork"]["quantity"] = {"unit": "t"}
+
+    next_route(schema_dir, change)
+    reconfigure(world, traveler)
+    args["quantity"] = "12"
+    said = shown(env, filed(env, "propose_step_record", summary="12 m3 done", **args))
+    assert said.endswith(f", quantity 12 t, by concrete-pour v2{proposals.AGENT_MARK}12 m3 done")
+
+
+def test_a_yes_or_no_is_never_cut_from_the_line() -> None:
+    line = ["Create traveler, inputs a=", quoted(False), ", b=", quoted("x" * 400)]
+    said = proposals.program_summary(line, None)
+    assert "a=false, b=" in said and said.endswith("...")
+    assert len(said) == proposals.MAX_SUMMARY

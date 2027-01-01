@@ -133,6 +133,9 @@ def _reconfigure_page(request: Request, project: str, key: str, target_version: 
         added=[_name(detail, k) for k in preview.added],
         dropped=[_name(detail, k) for k in preview.dropped],
         changed=[_name(detail, k) for k in preview.changed],
+        route_changes=[
+            f"{c.what} {c.before or '-'} to {c.after or '-'}" for c in preview.route_changes
+        ],
         differences=[
             f"{_name(detail, d.step_key)} ({', '.join(d.parts)})" for d in preview.differences
         ],

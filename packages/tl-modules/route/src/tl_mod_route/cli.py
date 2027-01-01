@@ -350,9 +350,13 @@ def _shown(key: str, delta: ReconfigurationPreview) -> None:
         f"{cell(q.step_key, 64)} {cell(q.before)} -> {cell(q.after)} {cell(q.unit)}"
         for q in delta.quantities
     )
+    route = "; ".join(
+        f"{c.what} {cell(c.before, 64)} -> {cell(c.after, 64)}" for c in delta.route_changes
+    )
     lines = [
         f"traveler {key}",
         f"target  {cell(delta.route_package, 64)} v{delta.target_version}",
+        f"route changes  {route or 'none'}",
         f"added  {names(delta.added)}",
         f"dropped  {names(delta.dropped)}",
         f"changed  {names(delta.changed)}",

@@ -978,3 +978,19 @@ def test_every_part_of_a_definition_is_named() -> None:
     for part, change in changes.items():
         assert rc._parts(defined(), defined(**change)) == [part], part  # pyright: ignore[reportPrivateUsage]
     assert rc._parts(defined(), defined(after=["b"])) == ["order"]  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_preview_says_that_the_route_itself_changed(world: RtWorld, schema_dir: Path) -> None:
+    traveler = world.traveler()
+    publish(schema_dir, 2)
+    path = schema_dir / "co.acme.routes@1.1.0.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    was = data["routes"][0]["title"]
+    data["routes"][0] |= {"dial": "strict", "title": "Concrete pour, strict"}
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    found = preview(world, traveler)
+    assert (found.changed, found.quantities) == ((), ())
+    assert found.route_changes == (
+        rc.RouteChange("title", was, "Concrete pour, strict"),
+        rc.RouteChange("strictness", "controlled", "strict"),
+    )

@@ -30,7 +30,7 @@ from tl_mod_assign.walk_world import (
     answer_of_response,
     assert_hidden_equals_missing,
 )
-from tl_mod_route.reconfigure import QuantityMove
+from tl_mod_route.reconfigure import QuantityMove, RouteChange
 from tl_mod_route.reconfigure_reads import KeptStep, ReconfigurationPreview
 from tl_web.pages import step_confirm
 from tl_web.reads import WebReadClient
@@ -423,12 +423,16 @@ def test_the_page_names_the_parts_that_differ_and_the_quantities_that_move(
     con = site.who("con")
     text = visible(con.get(page_url(world, version="2")).text)
     assert "Differences: Cure (instruction)" in text and "Planned quantities: none" in text
+    assert "Route: no change" in text
     shown = replace(
-        preview_as(site, "con", world), quantities=[QuantityMove("formwork", "10", None, "m3")]
+        preview_as(site, "con", world),
+        quantities=[QuantityMove("formwork", "10", None, "m3")],
+        route_changes=[RouteChange("strictness", "controlled", "strict")],
     )
     monkeypatch.setattr(WebReadClient, "preview_reconfiguration", lambda *_a, **_k: shown)
     text = visible(con.get(page_url(world, version="2")).text)
     assert "Planned quantities: Formwork 10 to - m3" in text
+    assert "Route: strictness controlled to strict" in text
 
 
 # --- the reads no agent has (S11 F5) --------------------------------------------------------------

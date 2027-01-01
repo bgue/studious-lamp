@@ -108,6 +108,15 @@ class StepDifference:
     parts: list[str]
 
 
+@dataclass(frozen=True)
+class RouteChange:
+    """Something of the whole route that is not as it was."""
+
+    what: str  # ``title``, ``strictness``, ``commodity`` or ``subtype``
+    before: str | None
+    after: str | None
+
+
 #: The parts a reader is told of, each with the keys of ``StepDef`` it stands for. A key that is in
 #: none is told as ``other``.
 _PARTS: Final = (
@@ -131,6 +140,16 @@ def _parts(old: StepDef | None, new: StepDef) -> list[str]:
     if differs.difference(*(keys for _, keys in _PARTS)):
         found.append("other")
     return found
+
+
+def _route_changes(old: RouteDef, new: RouteDef) -> tuple[RouteChange, ...]:
+    pairs = (
+        ("title", old.title, new.title),
+        ("strictness", old.dial, new.dial),
+        ("commodity", old.applies_to.commodity, new.applies_to.commodity),
+        ("subtype", old.applies_to.subtype, new.applies_to.subtype),
+    )
+    return tuple(RouteChange(*pair) for pair in pairs if pair[1] != pair[2])
 
 
 def _unit(step: StepDef | None) -> str | None:
@@ -175,6 +194,7 @@ class Plan:
     completes: bool  # applying it completes the traveler
     quantities: tuple[QuantityMove, ...]
     differences: tuple[StepDifference, ...]  # one for each of ``changed``
+    route_changes: tuple[RouteChange, ...]  # the hash holds them by both route hashes
     delta_hash: str
 
 
@@ -408,6 +428,7 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
             for key in changed
             if (step := step_def(route, key)) is not None
         ),
+        route_changes=_route_changes(old, route),
         delta_hash="",
     )
     return replace(found, delta_hash=_delta_hash(traveler, found))

@@ -118,10 +118,14 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 - A step record keeps the time, the attempt and the traveler hash the agent saw: with no `done_at` the time counts from
   when it was filed. If the step has moved to another attempt when the proposal is accepted, the proposal fails with
   `that step is on another attempt now; look again`; if the traveler was reconfigured, it fails with `the route of this
-  traveler changed; look at it again`, also for a step that was kept. The agent proposes again from the current traveler.
-- The summary of a proposal of these four tools says first what will be done (keys, places, dates), then
+  traveler changed; look at it again`, also for a step that was kept. `tl proposal accept` prints only the kind of the
+  failure (`RouteStateError: the module refused the command`): look at the traveler. The agent proposes again from it.
+- At the upgrade to this version: reject every pending step record first (`tl proposal ls`). One filed before it holds no hash, so it
+  is not refused after a reconfigure, and its summary may be the agent's words alone.
+- The summary of a proposal of these four tools says first what will be done (keys, places, dates, a quantity with its unit, the route), then
   `· agent says:` and the agent's own text, cut to 300 characters. Only what stands before that mark is the
-  program's. An offer whose keys do not fit in 300 characters is refused when filed; offer fewer steps at once.
+  program's. Long texts in it are
+  cut, keys and numbers never: an offer or a traveler whose line still does not fit is refused when filed; propose fewer steps or inputs.
 - The web record form posts the attempt and the traveler hash its page showed. A page older than a reconfigure, or a
   form without either, is refused; reload the traveler page. Commands and scripts that name neither keep working.
 - The accepted step fact names the proposal and the agent. The person who accepted and the agent are both doers of that

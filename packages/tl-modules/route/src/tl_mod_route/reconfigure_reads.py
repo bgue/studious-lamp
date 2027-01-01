@@ -31,7 +31,13 @@ from tl_mod_route.names import (
     TRAVELER_TABLE,
 )
 from tl_mod_route.readiness import load_row, parse_json
-from tl_mod_route.reconfigure import QuantityMove, StepDifference, plan, target_package
+from tl_mod_route.reconfigure import (
+    QuantityMove,
+    RouteChange,
+    StepDifference,
+    plan,
+    target_package,
+)
 from tl_mod_route.route_source import composition, highest_version, read_pinned
 from tl_mod_route.subjects import scope_item_values, subjects
 
@@ -68,6 +74,7 @@ class ReconfigurationPreview:
     delta_hash: str
     quantities: list[QuantityMove] = field(default_factory=list[QuantityMove])
     differences: list[StepDifference] = field(default_factory=list[StepDifference])
+    route_changes: list[RouteChange] = field(default_factory=list[RouteChange])
 
 
 @dataclass(frozen=True)
@@ -135,6 +142,7 @@ def preview(
         delta_hash=delta.delta_hash,
         quantities=list(delta.quantities),
         differences=list(delta.differences),
+        route_changes=list(delta.route_changes),
     )
 
 

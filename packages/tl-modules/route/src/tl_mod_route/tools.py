@@ -216,14 +216,17 @@ def _submit(
     return _result(view)
 
 
-def quoted(value: object) -> proposals.Free:
-    """A free text of a proposal's line, quoted so that it cannot pass as the line's next part."""
-    return proposals.Free(json.dumps(value, ensure_ascii=False))
+def quoted(value: object) -> str | proposals.Free:
+    """A value of a proposal's line: a text is quoted, so that it cannot pass as the line's next
+    part, and may be cut; a number or a yes or no is never cut."""
+    said = json.dumps(value, ensure_ascii=False)
+    return proposals.Free(said) if isinstance(value, str) else said
 
 
 def _traveler_line(subject_key: str, command: CreateTraveler) -> list[str | proposals.Free]:
     line: list[str | proposals.Free] = [
-        f"Create traveler for {subject_key}: {command.route_id} v{command.route_version}"
+        f"Create traveler for {subject_key}: {command.route_id} v{command.route_version} "
+        f"of {command.route_package}"
     ]
     for number, (name, value) in enumerate(sorted(command.inputs.items())):
         line += [f"{', inputs ' if number == 0 else ', '}{name}=", quoted(value)]
@@ -295,6 +298,8 @@ def propose_step_record_impl(
         traveler = _traveler_of(uow, ctx.actor, scope, traveler_key)
     if "\0" in step_key:
         raise RecordNotFoundError(MSG_NO_STEP)
+    # what the agent saw; an unknown step has none and the handler says so
+    step = next((s for s in traveler.steps if s.step_key == step_key), None)
     command = RecordStep(
         actor=ctx.actor,
         source=proposals.source_for(ctx.actor),
@@ -304,8 +309,7 @@ def propose_step_record_impl(
         quantity=quantity,
         # stored, so the late window counts from the time it was said, not from the accept
         done_at=utcnow() if done_at is None else _TIME.validate_python(done_at),
-        # what the agent saw; an unknown step has none and the handler says so
-        attempt=next((s.attempt for s in traveler.steps if s.step_key == step_key), None),
+        attempt=None if step is None else step.attempt,
         route_hash=traveler.route_hash,
         intent=intent,
     )
@@ -316,7 +320,10 @@ def propose_step_record_impl(
         when = "at the time given"
     default = f"Record step {step_key} of {traveler_key}, done {when}"
     if quantity is not None:
-        default += f", quantity {quantity}"
+        # the unit of now: the agent may have read the step under another route
+        unit = None if step is None else step.unit
+        default += f", quantity {quantity}" + (f" {unit}" if unit else "")
+    default += f", by {traveler.row.route_id} v{traveler.row.route_version}"
     return _submit(ctx, "propose_step_record", command, summary, [default])
 
 
