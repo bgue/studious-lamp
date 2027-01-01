@@ -1,8 +1,8 @@
 # P2-WEB-B STATE  r=0 base=b78c5ab05 C=C0 ck=- gate=n/a wt=/home/user/wt/web-plan-b
 
 ## BOARD
-B-T00 t todo f - stubs, walk; held B-G1
-B-T01 p todo f - read mirrors; W0, held B-G1
+B-T00 t mrg f - stubs, walk; B-G1 yes
+B-T01 p mrg f - read mirrors; B-G1 yes
 B-S1 p todo f - demo red; W0
 B-T02 t todo f - proposals; W1 on t00
 B-T03 t todo f - weeks; W1 on t00

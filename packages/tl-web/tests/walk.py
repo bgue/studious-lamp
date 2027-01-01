@@ -167,6 +167,18 @@ def _do(t: Target) -> list[Probe]:
     return [Probe("POST", url, f"{P}/records/{NEVER_ID}/do/{UNOFFERED}", label="action run")]
 
 
+def _week_act(method: str, suffix: str) -> Callable[[Target], list[Probe]]:
+    """A week act asked for with the record's number as the week. ``CloseWeek`` is a real week
+    command, so the 404 is that of the week, not of an unknown command."""
+
+    def build(t: Target) -> list[Probe]:
+        url = f"{P}/weeks/{quote(t.number, safe='')}/do/CloseWeek{suffix}"
+        never = f"{P}/weeks/{quote(t.never_number, safe='')}/do/CloseWeek{suffix}"
+        return [Probe(method, url, never, label="week act")]
+
+    return build
+
+
 def _view(t: Target) -> list[Probe]:
     return [Probe("GET", f"{P}/files/{t.id}/view", f"{P}/files/{NEVER_FILE}/view", label="viewer")]
 
@@ -212,6 +224,31 @@ WALK: dict[tuple[str, str], Row] = {
     ),
     ("GET", "/web/p/{project}/feed"): Row(
         "post text, card summaries, record labels", _page("feed")
+    ),
+    # --- P2-WEB B rows
+    ("GET", "/web/p/{project}/proposals"): Row(
+        "proposal summaries, agents, commands", _page("proposals")
+    ),
+    ("GET", "/web/p/{project}/weeks"): Row(
+        "week keys, states, PPC, and the week panel with IWP keys, foremen, hours, outcomes",
+        _page("weeks"),
+    ),
+    ("GET", "/web/p/{project}/look-ahead"): Row(
+        "activity ids and names, IWP numbers", _page("look-ahead")
+    ),
+    ("GET", "/web/p/{project}/commercial"): Row(
+        "commercial numbers, subjects, values, time bars", _page("commercial")
+    ),
+    ("GET", "/web/p/{project}/submissions"): Row(
+        "form keys, titles, authors, answers", _page("submissions")
+    ),
+    ("GET", "/web/p/{project}/tags"): Row("tag numbers, titles, classes", _page("tags")),
+    ("GET", "/web/p/{project}/weeks/{week}/do/{command}/form"): Row(
+        "the questions of a week act: IWP keys and titles, foremen, hours, miss reasons",
+        _week_act("GET", "/form"),
+    ),
+    ("POST", "/web/p/{project}/weeks/{week}/do/{command}"): Row(
+        "the answer to a week act", _week_act("POST", "")
     ),
     # --- T09 rows (CWP register): add them under this line
     ("GET", "/web/p/{project}/cwps"): Row("cwp numbers, titles, states, CWAs", _page("cwps")),
