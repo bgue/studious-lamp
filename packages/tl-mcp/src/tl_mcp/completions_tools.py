@@ -22,8 +22,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -45,9 +45,19 @@ def _system_id(ctx: McpContext, scope: str, key: str) -> str:
     return str(found["id"])
 
 
-def _file(ctx: McpContext, tool: str, command: KitCommand, summary: str) -> ProposalResult:
+def _file(
+    ctx: McpContext,
+    tool: str,
+    command: KitCommand,
+    summary: str | None,
+    line: list[str | proposals.Free],
+) -> ProposalResult:
     view = proposals.submit(
-        ctx.factory, tool=tool, agent=ctx.actor, command=command, summary=summary
+        ctx.factory,
+        tool=tool,
+        agent=ctx.actor,
+        command=command,
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -74,7 +84,14 @@ def propose_system_impl(
         parent_id=None if parent_key is None else _system_id(ctx, scope, parent_key),
         intent=intent,
     )
-    return _file(ctx, "propose_system", command, summary or f"Create {kind}: {key}")
+    line: list[str | proposals.Free] = [
+        f"Create {kind}: ",
+        proposals.named(key),
+        " ",
+        proposals.quoted(title),
+        *proposals.details(("in", parent_key), say=proposals.named),
+    ]
+    return _file(ctx, "propose_system", command, summary, line)
 
 
 def propose_members_impl(
@@ -95,8 +112,11 @@ def propose_members_impl(
         tags="\n".join(tags),
         intent=intent,
     )
-    count = len({number.strip() for number in tags})  # the command takes a repeat once
-    return _file(ctx, "propose_members", command, summary or f"Assign {count} tags to {system_key}")
+    once = list(dict.fromkeys(number.strip() for number in tags))  # the command takes a repeat once
+    line: list[str | proposals.Free] = [f"Assign {len(once)} tags to ", proposals.named(system_key)]
+    for count, number in enumerate(once):
+        line += [", " if count else ": ", proposals.named(number)]
+    return _file(ctx, "propose_members", command, summary, line)
 
 
 def register_completions_tools(server: MCPServer, ctx: McpContext) -> None:
@@ -116,7 +136,7 @@ def register_completions_tools(server: MCPServer, ctx: McpContext) -> None:
                 description="The key of the system a subsystem belongs to.",
             ),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new system or subsystem.
@@ -146,12 +166,14 @@ def register_completions_tools(server: MCPServer, ctx: McpContext) -> None:
             list[TagNumber],
             Field(min_length=1, max_length=100, description="The tag numbers to put in it."),
         ],
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose tags as members of a subsystem.
 
         Nothing is made now. A person who may edit systems accepts it in the review queue.
+
+        The tag numbers must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_members", resource_name("system", project)):
             return propose_members_impl(

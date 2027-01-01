@@ -34,11 +34,11 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
-from tl_mod_route.tools import proposing_scope, quoted, refuse_ids, traveler_id_of
+from tl_mod_route.tools import proposing_scope, refuse_ids, traveler_id_of
 
 from tl_mod_assign import MODULE
 from tl_mod_assign import views as assign_views
@@ -172,11 +172,13 @@ def _offer_line(
     """What the offer says: who (a crew by its key), when, the traveler and its steps, how many
     lines are work in words, the shift and where. Every value is the one the
     agent sent, and it read the traveler and the crew to file it."""
-    said = f"Offer work to {assignee}, {command.window_start} to {command.window_end}"
+    said = (
+        f"Offer work to {proposals.named(assignee)}, {command.window_start} to {command.window_end}"
+    )
     steps = [x for x in lines if x.kind == "step"]
     if steps:
-        keys = ", ".join(str(x.step_key) for x in steps)
-        said += f": {steps[0].traveler_key} steps {keys}"
+        keys = ", ".join(proposals.named(str(x.step_key)) for x in steps)
+        said += f": {proposals.named(str(steps[0].traveler_key))} steps {keys}"
     if words := len(lines) - len(steps):
         said += f"; {words} {'line' if words == 1 else 'lines'} of work in words"
     found: list[str | proposals.Free] = [said]
@@ -186,7 +188,7 @@ def _offer_line(
         ("location", command.location_ref),
     ):
         if value is not None:
-            found += [f"; {name} ", quoted(value)]
+            found += [f"; {name} ", proposals.quoted(value)]
     return found
 
 
@@ -299,13 +301,15 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         shift: Annotated[str | None, Field(min_length=1, max_length=MAX_SHORT)] = None,
         place: Annotated[str | None, Field(min_length=1, max_length=MAX_TEXT)] = None,
         location_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose an offer of work to a person or a crew.
 
         Nothing is offered now. A person who may offer work accepts it in the review queue and is
         then the one who offered it.
+
+        The keys of the steps must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_assignment_offer", resource_name("assignment", project)):
             return propose_assignment_offer_impl(

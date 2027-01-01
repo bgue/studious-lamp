@@ -22,6 +22,7 @@ from tl_core.auth.module_roles import holder_for_actor
 from tl_core.modules import ConfidentialSource
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalNotFoundError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mod_assign.testing import RtWorld
 from tl_mod_quality.testing import provider
 from tl_mod_route import views as route_views
@@ -93,7 +94,10 @@ def test_a_proposal_raises_nothing_until_a_person_accepts_it(rig: Rig) -> None:
         ).stream_id
     )
     made = rig.propose(about_key=rig.key(ncr), area="A1")
-    assert (made["status"], made["summary"]) == ("pending", "Raise issue: Fix it")
+    assert (made["status"], made["summary"]) == (
+        "pending",
+        f'Raise issue: "Fix it", car, severity minor, about {rig.key(ncr)}, area "A1"',
+    )
     assert len(rig.issues()) == 1
     assert rig.accept(made).status == "accepted"
     car = rig.issues()[-1]
@@ -207,3 +211,16 @@ def test_to_an_agent_the_traveler_of_an_issue_is_a_missing_one(rig: Rig) -> None
         for actor, reads in (("agent:claude", False), ("agent:uma", False), ("user:uma", True)):
             found = route_views.traveler_detail_for(uow.conn(), scope, traveler, actor)
             assert (found is not None) is reads, actor
+
+
+def test_a_misleading_text_stands_after_the_issue(rig: Rig) -> None:
+    made = rig.propose(issue_type="ncr", severity="critical", summary="A small remark")
+    assert made["summary"] == (
+        f'Raise issue: "Fix it", ncr, severity critical{AGENT_MARK}A small remark'
+    )
+
+
+def test_a_deficiency_with_no_category_says_the_default(rig: Rig) -> None:
+    assert rig.propose(issue_type="deficiency", severity=None)["summary"] == (
+        'Raise issue: "Fix it", deficiency, category B'
+    )

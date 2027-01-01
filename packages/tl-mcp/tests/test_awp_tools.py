@@ -18,6 +18,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, require_command_access
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.server import build_server
 from tl_mod_awp.commands import CreateCwp
 from tl_testkit.mcp.mcp_harness import McpHarness
@@ -170,7 +171,7 @@ def test_a_person_accepts_the_proposal_and_the_cwp_appears(seeded: McpHarness) -
         seeded, "propose_cwp", project=PROJECT, discipline="PIP", title="Piping", cwa_code="A2",
         summary="Piping for A2",
     )["proposal"]  # fmt: skip
-    assert made["summary"] == "Piping for A2"
+    assert made["summary"] == f'Create a PIP CWP "Piping" in A2{AGENT_MARK}Piping for A2'
 
     def accept(who: str) -> Any:
         with open_uow(seeded.db) as uow:

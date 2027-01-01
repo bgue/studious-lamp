@@ -42,7 +42,6 @@ from tl_mod_route.errors import (
     RouteStateError,
 )
 from tl_mod_route.handlers import step as step_handlers
-from tl_mod_route.tools import quoted
 from tl_testkit.mcp.mcp_harness import McpHarness
 
 SCOPE = "project:P123"
@@ -897,7 +896,12 @@ def test_a_step_record_names_the_unit_and_the_route_of_now(
 
 
 def test_a_yes_or_no_is_never_cut_from_the_line() -> None:
-    line = ["Create traveler, inputs a=", quoted(False), ", b=", quoted("x" * 400)]
+    line = [
+        "Create traveler, inputs a=",
+        proposals.quoted(False),
+        ", b=",
+        proposals.quoted("x" * 400),
+    ]
     said = proposals.program_summary(line, None)
     assert "a=false, b=" in said and said.endswith("...")
     assert len(said) == proposals.MAX_SUMMARY

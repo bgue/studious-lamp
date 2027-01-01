@@ -14,6 +14,7 @@ Every tool runs inside ``guarded`` (identifier parts checked, authorise hook, er
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
@@ -22,7 +23,6 @@ from pydantic import BaseModel, Field
 from tl_api.thread_runner import thread_runner
 from tl_core.intent import Intent
 from tl_core.services import proposals
-from tl_core.text import FORBIDDEN_TEXT
 from tl_core.threads.contract import (
     MAX_MESSAGE_CHARS,
     READ_THREAD_MAX_PAGE,
@@ -39,11 +39,10 @@ from tl_mcp.tools import resolve_record_id
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     POSTS,
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _envelope,
     _result,
-    _short,
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -141,15 +140,20 @@ def propose_dispatch_impl(
         runner=runner,
     )
     command = command.model_copy(update={"intent": intent})
-    # a summary is one line with no direction marks; the message it is made from may have both
-    line = _short(" ".join(FORBIDDEN_TEXT.sub(" ", text).split()), 120)
-    label = summary or f"Dispatch on {envelope.get('key') or envelope['id']}: {line}"
+    # as the parser reads it: the first line is the command, never cut; the rest is its note
+    first, *rest = text.lstrip().splitlines(keepends=True)
+    note = "".join(rest).strip()
+    line: list[str | proposals.Free] = [
+        f"Dispatch on {proposals.named(str(envelope.get('key') or envelope['id']))}: ",
+        json.dumps(first.strip(), ensure_ascii=False),
+        *proposals.details(("note", note or None)),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_dispatch",
         agent=ctx.actor,
         command=command,
-        summary=label,
+        summary=proposals.program_summary(line, summary),
         runner=runner,
     )
     return _result(view)
@@ -206,13 +210,16 @@ def register_thread_tools(server: MCPServer, ctx: McpContext) -> None:
         ],
         scope: ScopeOfKey = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose a dispatch from a record's thread. A person must accept it before anything runs.
 
         The command is planned now, as you, with the rules that apply when it is accepted; an
         error means it could not run. When a person accepts, it is planned again as that person
         and runs only if every command is allowed to them and nothing it depends on has changed.
+
+        The command line and the record's key must fit in 300 characters together; propose less at
+        once.
         """
         with guarded(ctx, "propose_dispatch", resource_name("record", record)):
             return propose_dispatch_impl(

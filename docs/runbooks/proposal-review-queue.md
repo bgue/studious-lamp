@@ -15,7 +15,10 @@ Purpose: list, inspect, accept or reject the changes AI agents proposed through 
    uv run tl proposal ls --project P123            # pending; --status all|accepted|rejected|failed, --agent agent:triage
    uv run tl proposal show <id>                    # the proposal and the command it would run
    ```
-   Expected: `id  pending  agent:triage  create_record  Create core.Record 'Weld NCR' in project:P123`. `show` prints `command CreateRecord` and one `  field json` line per field the agent set.
+   Expected: `id  pending  agent:triage  create_record  Create core.Record "Weld NCR" in project:P123`. `show` prints `command CreateRecord` and one `  field json` line per field the agent set.
+   The line says first what the program will do (keys, names, values). What follows `· agent says:` is the agent's own
+   text and proves nothing. **`...` in the line means a text was cut: read `tl proposal show <id>` before accepting.** The
+   same holds for `and <n> more` in a form's answers.
 2. Decide. Look at the command first: accepting makes the change as you.
    ```
    uv run tl proposal accept <id> --actor user:alice
@@ -30,6 +33,11 @@ Purpose: list, inspect, accept or reject the changes AI agents proposed through 
    curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"reason":"no"}' localhost:8765/proposals/<id>/reject
    ```
    A workflow transition whose guard needs a role is judged with the roles of the account you are signed in as (a document controller or an admin passes `core.review`'s `issue`). Nobody supplies roles: an accept body that carries `roles` is refused (422 `role_claim_refused`), and `--role` on the CLI counts only on a ledger file in a dev setup, where it is accepted like `--actor` (ADR-0013, addendum P1-SEC1). A proposal never carries roles either.
+
+## After an upgrade that changes the summary line
+- Before the upgrade, reject every pending proposal of every propose tool (`tl proposal ls`, then `tl proposal reject`);
+  the agents file them again. The summary of one filed before it may be the agent's words alone, and a step record filed
+  before the traveler hash holds none, so it is not refused after a reconfigure.
 
 ## Verify
 - `uv run tl proposal ls --project P123 --status all` shows the proposal as `accepted` or `rejected`.

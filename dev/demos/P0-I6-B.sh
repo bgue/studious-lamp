@@ -79,7 +79,7 @@ refuse "a record that nobody accepted" tl record show --project P123 P123-REC-00
 out="$(tl proposal ls --project P123)"
 echo "$out"
 [ "$(wc -l <<<"$out")" -eq 3 ]
-expect "$out" "^$first  pending  agent:triage  create_record  Create core.Record 'Weld NCR W-12: cracked bevel'"
+expect "$out" "^$first  pending  agent:triage  create_record  Create core.Record \"Weld NCR W-12: cracked bevel\" in project:P123$"
 
 step "the post is in the feed at once, labelled with the agent (a post is a message, not a record)"
 out="$(tl feed ls --project P123 --posts)"

@@ -21,6 +21,7 @@ from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
 from tl_core.schema_provider import use_provider
 from tl_core.services import proposals
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
 from tl_mod_permits import tools as permit_tools
@@ -271,3 +272,12 @@ def test_the_permit_tools_are_closed_to_agents_until_listed() -> None:
     for action in PERMIT_MCP_ACTIONS:
         assert action in MCP_ACTIONS
         assert not agent_may(action, AGENT_ACTIONS)
+
+
+def test_a_misleading_text_stands_after_the_permit(env: McpHarness, world: Any) -> None:
+    said = propose(env, area="A7", summary="Cold work")["proposal"]["summary"]
+    assert said == (
+        f'Request general permit: "A7", from {WINDOW_FROM}, until {WINDOW_UNTIL}, '
+        'location "Pump room", holder "Rob", work "Weld repair, rack 12"'
+        f"{AGENT_MARK}Cold work"
+    )
