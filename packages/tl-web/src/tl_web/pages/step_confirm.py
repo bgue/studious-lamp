@@ -35,6 +35,9 @@ from tl_web.webroute import not_found_page, status_fragment, web_router
 
 router = web_router()
 Reader = Annotated[str, Depends(guard("route.view"))]
+#: The preview, the due list and the apply: an action no agent has, as on the API routes (the
+#: word is the route module's ``RECONFIGURATION_ACTION``; a test holds the two equal).
+ReconfigurationReader = Annotated[str, Depends(guard("route.reconfiguration.read"))]
 
 #: The step state a step is confirmed or refused from (shown as recorded).
 RECORDED = "done"
@@ -130,6 +133,13 @@ def _reconfigure_page(request: Request, project: str, key: str, target_version: 
         added=[_name(detail, k) for k in preview.added],
         dropped=[_name(detail, k) for k in preview.dropped],
         changed=[_name(detail, k) for k in preview.changed],
+        differences=[
+            f"{_name(detail, d.step_key)} ({', '.join(d.parts)})" for d in preview.differences
+        ],
+        quantities=[
+            f"{_name(detail, q.step_key)} {q.before or '-'} to {q.after or '-'} {q.unit or ''}"
+            for q in preview.quantities
+        ],
         kept=[f"{_name(detail, k.step_key)} ({WHY.get(k.why, k.why)})" for k in preview.kept],
         to_plan=[_name(detail, k) for k in preview.inspections_to_plan],
         to_cancel=list(preview.inspections_to_cancel),
@@ -259,21 +269,25 @@ async def set_location(request: Request, project: str, key: str, _actor: Reader)
 
 @router.get(DUE)
 async def reconfiguration_due(
-    request: Request, project: str, _actor: Reader, after: str = ""
+    request: Request, project: str, _actor: ReconfigurationReader, after: str = ""
 ) -> Response:
     return await run_in_threadpool(_due_page, request, project, after)
 
 
 @router.get(RECONFIGURE)
 async def reconfigure_page(
-    request: Request, project: str, key: str, _actor: Reader, target_version: str = ""
+    request: Request,
+    project: str,
+    key: str,
+    _actor: ReconfigurationReader,
+    target_version: str = "",
 ) -> Response:
     return await run_in_threadpool(_reconfigure_page, request, project, key, target_version)
 
 
 @router.post(RECONFIGURE, dependencies=[Depends(csrf.verify)])
 async def apply_reconfiguration(
-    request: Request, project: str, key: str, _actor: Reader
+    request: Request, project: str, key: str, _actor: ReconfigurationReader
 ) -> Response:
     form = await _form(request)
     fields = {

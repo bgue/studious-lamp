@@ -34956,6 +34956,56 @@
         "title": "PutBodyIn",
         "type": "object"
       },
+      "QuantityMove": {
+        "description": "A planned quantity that is not the one the traveler has now.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "step_key",
+          "before",
+          "after",
+          "unit"
+        ],
+        "title": "QuantityMove",
+        "type": "object"
+      },
       "QuantityRow": {
         "additionalProperties": false,
         "description": "One quantity of a package: a commodity and a unit (codes of the lists ``Commodity`` and\n``UnitOfMeasure``, checked by the handler) and the amount as text.",
@@ -37214,6 +37264,13 @@
             "title": "Delta Hash",
             "type": "string"
           },
+          "differences": {
+            "items": {
+              "$ref": "#/components/schemas/StepDifference"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
           "dropped": {
             "items": {
               "type": "string"
@@ -37262,6 +37319,13 @@
               "$ref": "#/components/schemas/KeptStep"
             },
             "title": "Kept",
+            "type": "array"
+          },
+          "quantities": {
+            "items": {
+              "$ref": "#/components/schemas/QuantityMove"
+            },
+            "title": "Quantities",
             "type": "array"
           },
           "route_package": {
@@ -38877,6 +38941,19 @@
               }
             ],
             "title": "Quantity"
+          },
+          "route_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hash of the traveler the caller saw; a traveler on another route refuses the command.",
+            "title": "Route Hash"
           },
           "scope": {
             "title": "Scope",
@@ -55538,6 +55615,28 @@
           "target"
         ],
         "title": "StatusArgs",
+        "type": "object"
+      },
+      "StepDifference": {
+        "description": "Which parts of a changed step's definition differ.",
+        "properties": {
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_key",
+          "parts"
+        ],
+        "title": "StepDifference",
         "type": "object"
       },
       "StepEvidence": {

@@ -127,7 +127,17 @@ class Site:
         page = self.client.get(f"/web/p/{PROJECT}/models", headers=headers)
         found = META.search(page.text)
         assert found is not None
-        data: dict[str, Any] = {"csrf": found.group(1), "quantity": "12.5", **more}
+        seen = self.w.rows(
+            "SELECT t.route_hash AS h, s.attempt AS a FROM cur_route_traveler t "
+            "JOIN cur_core_record r ON r.id = t.id JOIN cur_route_traveler_step s "
+            "ON s.traveler_id = t.id AND s.step_key = :s WHERE r.key = :k ORDER BY s.attempt DESC",
+            k=self.key,
+            s=step,
+        )
+        data: dict[str, Any] = {"csrf": found.group(1), "quantity": "12.5"}
+        if seen:
+            data.update(route_hash=str(seen[0]["h"]), attempt=str(seen[0]["a"]))
+        data.update(more)
         if submission is not None:
             data["submission"] = submission
         if uploads is not None:

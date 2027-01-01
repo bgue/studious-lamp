@@ -3,14 +3,15 @@
 Modes: ``crew`` (clause 1: a crew, its refusals), ``offer`` (2: offer to the crew, accept, record),
 ``sign`` (3: the crew's work is signed only by the outsider). Each prints ``ok <what>`` lines and a
 final ``RESULT <line>``; a miss prints ``FAIL`` and exits 1. Everything shared with RT-1 (the world,
-the web and API helpers, grants, the confirm page, the earned percent, the step record) is imported
-from the RT-1 drivers; nothing is copied from them.
+the web and API helpers, grants, the confirm page, the earned percent) is imported
+from the RT-1 drivers. The step record is here: its form names the attempt and the traveler hash.
 """
 
 from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from collections.abc import Callable
 from datetime import timedelta
@@ -19,13 +20,14 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p2_mod3_demo import check, ok  # noqa: E402
-from p2_rt1_demo import record_step, run_clause  # noqa: E402
+from p2_rt1_demo import run_clause  # noqa: E402
 from p2_rt1_demo_b import DOER_TEXT, confirm_post, grant, status_of  # noqa: E402
 from p2_rt1_demo_c import earned  # noqa: E402
 from p2_rt1_world import (  # noqa: E402
     PROJECT,
     SCOPE,
     TODAY,
+    Web,
     World,
     assignment_key,
     refused,
@@ -55,6 +57,31 @@ def post(api: Any, command: str, **fields: Any) -> tuple[int, Any]:
     """A command with its own ``name`` field: the body is sent whole (``Api.command`` cannot)."""
     body = json.dumps({"scope": SCOPE, **fields}).encode()
     return api.raw("POST", f"/commands/{command}", body, "application/json")
+
+
+def seen_fields(web: Web, key: str, step: str) -> list[tuple[str, str]]:
+    """The attempt and the traveler hash the record form of the step renders (P2-RT2A S11)."""
+    path = f"/web/p/{PROJECT}/travelers/{key}"
+    status, page = web.get(path)
+    form = page.decode("utf-8", "replace").split(f'action="{path}/steps/{step}/record"', 1)
+    check(status == 200 and len(form) == 2, f"the page has no record form for {step}")
+    block = form[1].split("</form>", 1)[0]
+    return re.findall(r'name="(attempt|route_hash)" value="([^"]+)"', block)
+
+
+def record_step(world: World, web: Web, key: str, step: str, akey: str, via: str) -> None:
+    """Record one step under the assignment by the web form, when it is still ready."""
+    if steps_of(world, key)[step]["state"] != "ready":
+        ok(f"{step} is already recorded")
+        return
+    seen = seen_fields(web, key, step)
+    fields = [("csrf", web.csrf()), ("assignment", akey), *seen]
+    status, headers, body = web.post(
+        f"/web/p/{PROJECT}/travelers/{key}/steps/{step}/record", fields
+    )
+    check(status == 200 and b"Step recorded" in body, f"recording {step} answered {status}")
+    check(headers.get("hx-refresh") == "true", f"recording {step} did not refresh the page")
+    ok(f"{step} recorded {via}")
 
 
 def refused_json(world: World, before: int, got: tuple[int, Any], text_: str, label: str) -> None:
@@ -163,7 +190,7 @@ def offer(world: World) -> str:
         record_step(world, ip, work.key, step, akey, "by ipetrov under the crew")
     od = world.web("odoyle")
     before = world.events()
-    fields = [("csrf", od.csrf()), ("assignment", akey)]
+    fields = [("csrf", od.csrf()), ("assignment", akey), *seen_fields(od, work.key, "embeds")]
     refused_web(
         world, before,
         od.post(f"/web/p/{PROJECT}/travelers/{work.key}/steps/embeds/record", fields),

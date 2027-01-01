@@ -18,6 +18,8 @@ in no key (Postgres refuses it as a parameter).
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Final
 
@@ -198,16 +200,38 @@ def _subject_id_of(uow: UnitOfWork, scope: str, key: str) -> str:
 
 
 def _submit(
-    ctx: McpContext, tool: str, command: Command, summary: str | None, default: str
+    ctx: McpContext,
+    tool: str,
+    command: Command,
+    summary: str | None,
+    line: Sequence[str | proposals.Free],
 ) -> ProposalResult:
     view = proposals.submit(
         ctx.factory,
         tool=tool,
         agent=ctx.actor,
         command=command,
-        summary=summary or default[: proposals.MAX_SUMMARY],
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
+
+
+def quoted(value: object) -> proposals.Free:
+    """A free text of a proposal's line, quoted so that it cannot pass as the line's next part."""
+    return proposals.Free(json.dumps(value, ensure_ascii=False))
+
+
+def _traveler_line(subject_key: str, command: CreateTraveler) -> list[str | proposals.Free]:
+    line: list[str | proposals.Free] = [
+        f"Create traveler for {subject_key}: {command.route_id} v{command.route_version}"
+    ]
+    for number, (name, value) in enumerate(sorted(command.inputs.items())):
+        line += [f"{', inputs ' if number == 0 else ', '}{name}=", quoted(value)]
+    if command.location_ref is not None:
+        line += [", place ", quoted(command.location_ref)]
+    if command.activity_ref is not None:
+        line += [", activity ", quoted(command.activity_ref)]
+    return line
 
 
 def propose_traveler_impl(
@@ -243,9 +267,9 @@ def propose_traveler_impl(
         location_ref=location_ref,
         intent=intent,
     )
-    default = f"Create traveler for {subject_key}: {command.route_id} v{route_version}"
+    line = _traveler_line(subject_key, command)
     try:
-        return _submit(ctx, "propose_traveler", command, summary, default)
+        return _submit(ctx, "propose_traveler", command, summary, line)
     except RecordNotFoundError as exc:
         # the subject's live traveler is one the agent may not read: no text of its own
         if str(exc) != MSG_UNKNOWN:
@@ -282,6 +306,7 @@ def propose_step_record_impl(
         done_at=utcnow() if done_at is None else _TIME.validate_python(done_at),
         # what the agent saw; an unknown step has none and the handler says so
         attempt=next((s.attempt for s in traveler.steps if s.step_key == step_key), None),
+        route_hash=traveler.route_hash,
         intent=intent,
     )
     assert command.done_at is not None
@@ -292,7 +317,7 @@ def propose_step_record_impl(
     default = f"Record step {step_key} of {traveler_key}, done {when}"
     if quantity is not None:
         default += f", quantity {quantity}"
-    return _submit(ctx, "propose_step_record", command, summary, default)
+    return _submit(ctx, "propose_step_record", command, summary, [default])
 
 
 def propose_traveler_location_impl(
@@ -317,8 +342,8 @@ def propose_traveler_location_impl(
         location_ref=location_ref,
         intent=intent,
     )
-    default = f"Set the location of {traveler_key}"
-    return _submit(ctx, "propose_traveler_location", command, summary, default)
+    line = [f"Set the location of {traveler_key} to ", quoted(command.location_ref)]
+    return _submit(ctx, "propose_traveler_location", command, summary, line)
 
 
 TravelerKey = Annotated[

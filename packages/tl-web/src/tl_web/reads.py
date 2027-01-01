@@ -745,7 +745,8 @@ class WebReadClient:
     def _call_view(
         self, route: Callable[..., Any], reader: Callable[..., str], word: str, **params: Any
     ) -> Any:
-        """A route read of a module (``route.view``, ``assign.view``): its ``guard(VIEW_WORD)``
+        """A route read of a module (``route.view``, ``assign.view``): the ``guard`` of its
+        ``reader``, whose action is ``word`` (a closed one where agents may not read),
         runs first, in the request's context. The route's ``Reader`` nests that guard, so
         ``guard_action`` cannot see it: this runs the same authorizer checks and then the route
         module's own access-word check (its public ``view_reader``)."""
@@ -793,12 +794,12 @@ class WebReadClient:
     def preview_reconfiguration(
         self, project: str, key: str, target_version: int | None = None
     ) -> ReconfigurationPreview:
-        """What a reconfigure of one traveler would do (``route.view``); a hidden or missing one
-        raises the route's 404, a refused plan the command's own error."""
+        """What a reconfigure of one traveler would do (``route.view``, no agent); a hidden or
+        missing one raises the route's 404, a refused plan the command's own error."""
         found: ReconfigurationPreview = self._call_view(
             route_routes.preview_reconfiguration,
-            route_routes.view_reader,
-            route_routes.VIEW_WORD,
+            route_routes.reconfiguration_reader,
+            route_routes.RECONFIGURATION_ACTION,
             project=project,
             key=key,
             target_version=target_version,
@@ -808,12 +809,12 @@ class WebReadClient:
     def list_reconfiguration_due(
         self, project: str, *, after: str | None = None, limit: int = 50
     ) -> DuePage:
-        """The travelers behind their route, by key (``route.view``), a page of at most ``limit``
-        the viewer may read; ``next`` is the last key examined, ``None`` at the end."""
+        """The travelers behind their route, by key (``route.view``, no agent), a page of at most
+        ``limit`` the viewer may read; ``next`` is the last key examined, ``None`` at the end."""
         found: DuePage = self._call_view(
             route_routes.list_reconfiguration_due,
-            route_routes.view_reader,
-            route_routes.VIEW_WORD,
+            route_routes.reconfiguration_reader,
+            route_routes.RECONFIGURATION_ACTION,
             project=project,
             after=after,
             limit=limit,
@@ -873,8 +874,8 @@ class WebReadClient:
         """The caller's open work whose window holds ``today`` (the server date when absent)."""
         found: list[AssignmentDetail] = self._call_view(
             assign_routes.my_work_today,
-            assign_routes.view_reader,
-            assign_routes.VIEW_WORD,
+            assign_routes.my_work_reader,
+            assign_routes.MY_WORK_ACTION,
             project=project,
             today=today,
         )

@@ -20,7 +20,7 @@ from tl_adapters.db import open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.modules import ConfidentialSource, load_modules, use_modules
-from tl_core.routes import route_hash
+from tl_core.routes import StepDef, route_hash
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_mod_assign.testing import PACKAGE, RtWorld
 from tl_mod_route import errors as e
@@ -880,3 +880,101 @@ def test_a_target_for_another_commodity_refuses(world: RtWorld, schema_dir: Path
         e.MSG_COMMODITY,
         lambda: act(world, traveler, digest="0" * 64),
     )
+
+
+# --- what a record and a preview hold (P2-RT2A S11 F1, F3) ----------------------------------------
+
+
+def route_hash_of(world: RtWorld, traveler: str) -> str:
+    return str(world.traveler_row(traveler)["route_hash"])
+
+
+def record(world: RtWorld, traveler: str, seen: str | None, **more: Any) -> Any:
+    extra = {} if seen is None else {"route_hash": seen}
+    return world.call(
+        "uma", "RecordStep", traveler_id=traveler, step_key="rebar", attempt=1, **extra, **more
+    )
+
+
+def test_a_record_with_the_hash_of_another_route_is_refused(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    traveler = world.traveler()
+    seen = route_hash_of(world, traveler)
+    publish(schema_dir, 2, reword("formwork"))
+    act(world, traveler)
+    assert route_hash_of(world, traveler) != seen
+    refused(world, e.RouteStateError, e.MSG_ROUTE_MOVED, lambda: record(world, traveler, seen))
+    record(world, traveler, route_hash_of(world, traveler))
+    stored = world.rows("SELECT payload FROM events WHERE event_type = 'Step.Recorded'")[0]
+    assert "route_hash" not in str(stored["payload"])
+
+
+def test_a_record_that_names_no_hash_is_taken(world: RtWorld, schema_dir: Path) -> None:
+    traveler = world.traveler()
+    publish(schema_dir, 2, reword("formwork"))
+    act(world, traveler)
+    record(world, traveler, None)
+
+
+def test_a_preview_says_which_planned_quantities_move_and_its_hash_holds_what_they_were(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    traveler = world.traveler()
+    item = str(world.traveler_row(traveler)["subject_id"])
+    was = lines(world, traveler)["formwork"]["quantity_planned"]
+    publish(schema_dir, 2)
+    set_qty(world, item, "20")
+    found = preview(world, traveler)
+    assert (found.changed, found.differences) == ((), ())
+    moved = {q.step_key: (q.before, q.after, q.unit) for q in found.quantities}
+    assert moved["formwork"] == (was, "20", "m3")
+    act(world, traveler, found)
+    assert lines(world, traveler)["formwork"]["quantity_planned"] == "20"
+
+    set_qty(world, item, "30")
+    seen = preview(world, traveler)
+    act(world, traveler, seen)
+    # the same route, lines and figures again, but nothing moves now
+    now = preview(world, traveler)
+    assert now.quantities == () and now.steps == seen.steps
+    assert now.delta_hash != seen.delta_hash
+    refused(world, e.RouteStateError, AGAIN, lambda: act(world, traveler, seen))
+
+
+def test_a_preview_says_that_a_step_loses_its_form_and_photos(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    path = schema_dir / f"{PACKAGE}.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    step(data["routes"][0]["steps"], "pour")["evidence"] = {
+        "form": "pour-record",
+        "version": 1,
+        "min_photos": 2,
+    }
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    traveler = world.traveler()
+    publish(schema_dir, 2, lambda steps: step(steps, "pour").pop("evidence"))
+    found = preview(world, traveler)
+    assert found.differences == (rc.StepDifference("pour", ["evidence"]),)
+
+
+def test_every_part_of_a_definition_is_named() -> None:
+    def defined(**more: Any) -> StepDef:
+        return StepDef.model_validate({"key": "a", "name": "A", "instruction": "Do.", **more})
+
+    changes: dict[str, dict[str, Any]] = {
+        "name": {"name": "B"},
+        "instruction": {"instruction": "Do more."},
+        "unit": {"quantity": {"unit": "t"}},
+        "evidence": {"evidence": {"form": "f", "version": 1}},
+        "inspection": {"inspection": {"point": "hold", "checklist": "c", "party": "client"}},
+        "signature": {"sign": "awp.controller"},
+        "order": {"gate": True},
+        "credit": {"credit": {"weight": 2}},
+        "condition": {"when": {"q": "commodity", "is": "x"}},
+        "other": {"dial": {"x": 1}},
+    }
+    for part, change in changes.items():
+        assert rc._parts(defined(), defined(**change)) == [part], part  # pyright: ignore[reportPrivateUsage]
+    assert rc._parts(defined(), defined(after=["b"])) == ["order"]  # pyright: ignore[reportPrivateUsage]

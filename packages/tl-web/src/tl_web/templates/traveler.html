@@ -42,6 +42,8 @@
 {% if step.record_form %}
 <form class="tl-form" method="post" action="{{ step.action }}" hx-post="{{ step.action }}" hx-target="#log-status" hx-swap="outerHTML">
 <input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="attempt" value="{{ step.attempt }}">
+<input type="hidden" name="route_hash" value="{{ route_hash }}">
 {% if step.unit %}<p><label for="q-{{ loop.index }}">Quantity ({{ step.unit }})</label><input type="text" inputmode="decimal" id="q-{{ loop.index }}" name="quantity"></p>
 {% endif %}{% if step.my_assignment %}<p><input type="checkbox" id="a-{{ loop.index }}" name="assignment" value="{{ step.my_assignment }}" checked> <label for="a-{{ loop.index }}">Record under {{ step.my_assignment }}</label></p>
 {% endif %}{% if step.evidence %}<p><label for="s-{{ loop.index }}">Form submission</label><select id="s-{{ loop.index }}" name="submission"><option value="">Choose</option>{% for value, text in step.submissions %}<option value="{{ value }}">{{ text }}</option>{% endfor %}</select></p>

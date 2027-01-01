@@ -10,7 +10,7 @@ answer holds a record id or a record's text; inspections are named by key.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from sqlalchemy import Connection, bindparam, text
@@ -31,7 +31,7 @@ from tl_mod_route.names import (
     TRAVELER_TABLE,
 )
 from tl_mod_route.readiness import load_row, parse_json
-from tl_mod_route.reconfigure import plan, target_package
+from tl_mod_route.reconfigure import QuantityMove, StepDifference, plan, target_package
 from tl_mod_route.route_source import composition, highest_version, read_pinned
 from tl_mod_route.subjects import scope_item_values, subjects
 
@@ -66,6 +66,8 @@ class ReconfigurationPreview:
     #: Every included step is passed; a constraint may still refuse the command.
     completes: bool
     delta_hash: str
+    quantities: list[QuantityMove] = field(default_factory=list[QuantityMove])
+    differences: list[StepDifference] = field(default_factory=list[StepDifference])
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,8 @@ def preview(
         earned_after=delta.earned_after,
         completes=delta.completes,
         delta_hash=delta.delta_hash,
+        quantities=list(delta.quantities),
+        differences=list(delta.differences),
     )
 
 
