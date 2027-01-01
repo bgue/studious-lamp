@@ -172,6 +172,8 @@ def register_completions_tools(server: MCPServer, ctx: McpContext) -> None:
         """Propose tags as members of a subsystem.
 
         Nothing is made now. A person who may edit systems accepts it in the review queue.
+
+        The tag numbers must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_members", resource_name("system", project)):
             return propose_members_impl(

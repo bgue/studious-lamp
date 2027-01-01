@@ -534,3 +534,26 @@ def test_a_misleading_text_stands_after_the_line_of_every_write(env: McpHarness)
         f'Create core.Record "a . agent says: fine" in {SCOPE}, description "x\\u202ey"'
         f"{AGENT_MARK}{said}"
     )
+
+
+def test_a_key_with_a_space_is_quoted_and_another_scope_is_said(env: McpHarness) -> None:
+    odd = "A1 level 9, done"
+    first = env.create_record("P123-REC-0001").stream_id
+    second = env.create_record(odd).stream_id
+    shared = env.create_record("CO-REC-0001", scope="company").stream_id
+
+    def summary(tool: str, **arguments: Any) -> str:
+        return env.structured(tool, **arguments)["proposal"]["summary"]
+
+    assert summary("update_psets", record=second, pset="valve_data", values={"size_in": 4}) == (
+        f'Set valve_data (standard) on "{odd}": size_in=4'
+    )
+    assert summary("transition_workflow", record=second, transition="submit") == (
+        f'Run transition "submit" on "{odd}"'
+    )
+    assert summary("link_records", from_record=second, to_record=first) == (
+        f'Link "{odd}" to P123-REC-0001 (references)'
+    )
+    assert summary("link_records", from_record=first, to_record=shared) == (
+        "Link P123-REC-0001 to CO-REC-0001 in company (references)"
+    )

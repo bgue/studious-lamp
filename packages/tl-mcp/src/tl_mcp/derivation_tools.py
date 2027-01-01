@@ -152,7 +152,8 @@ def propose_import_impl(
         command=PublishDerivedTags(**fields) if tags else PublishDerivedDocuments(**fields),
         summary=proposals.program_summary(
             [
-                f"Create the {schema.target_kind} of {found.key} ({found.row_count or 0} rows, "
+                f"Create the {schema.target_kind} of {proposals.named(found.key)} "
+                f"({found.row_count or 0} rows, "
                 f"content revision {fields['expected_content_rev']}), existing ones "
                 f"{'skipped' if skip_existing else 'not skipped'}"
             ],

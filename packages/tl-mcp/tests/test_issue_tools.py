@@ -218,3 +218,9 @@ def test_a_misleading_text_stands_after_the_issue(rig: Rig) -> None:
     assert made["summary"] == (
         f'Raise issue: "Fix it", ncr, severity critical{AGENT_MARK}A small remark'
     )
+
+
+def test_a_deficiency_with_no_category_says_the_default(rig: Rig) -> None:
+    assert rig.propose(issue_type="deficiency", severity=None)["summary"] == (
+        'Raise issue: "Fix it", deficiency, category B'
+    )

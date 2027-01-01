@@ -64,7 +64,10 @@ def propose_publish_impl(
         agent=ctx.actor,
         command=command,
         summary=proposals.program_summary(
-            [f"Publish {snapshot.key} (data date {snapshot.data_date}) as the current schedule"],
+            [
+                f"Publish {proposals.named(snapshot.key)} (data date {snapshot.data_date}) "
+                "as the current schedule"
+            ],
             summary,
         ),
     )

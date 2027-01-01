@@ -16,7 +16,7 @@ or reviews, voids, publishes or retires anything. The routes of the module stay 
 
 from __future__ import annotations
 
-import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal
 
@@ -25,7 +25,7 @@ from pydantic import Field
 from tl_core import confidentiality
 from tl_core.intent import Intent
 from tl_core.services import proposals
-from tl_core.services.errors import RecordNotFoundError
+from tl_core.services.errors import InvalidProposalError, RecordNotFoundError
 from tl_core.services.queries import get_record
 from tl_mcp.context import McpContext
 from tl_mcp.errors import MAX_PART, guarded, resource_name
@@ -159,15 +159,49 @@ def get_form_submission_impl(ctx: McpContext, *, project: str, key: str) -> view
     return found
 
 
-def _answer(answer: dict[str, Any]) -> str:
-    """``<question>=<value>`` and the answer's other parts, as the agent sent them."""
-    parts = [f"{answer.get('q')}={json.dumps(answer.get('value'), ensure_ascii=False)}"]
-    parts += [
-        f"{name} {json.dumps(value, ensure_ascii=False)}"
-        for name, value in answer.items()
-        if name not in ("q", "value") and value is not None
+def _answer(answer: dict[str, Any]) -> list[str | proposals.Free]:
+    """``<question>=<value>`` and the answer's other parts, as the agent sent them; only a text
+    may be cut."""
+    parts: list[str | proposals.Free] = [
+        proposals.named(str(answer.get("q"))),
+        "=",
+        proposals.quoted(answer.get("value")),
     ]
-    return " ".join(parts)
+    for name, value in answer.items():
+        if name not in ("q", "value") and value is not None:
+            parts += [f" {proposals.named(name)} ", proposals.quoted(value)]
+    return parts
+
+
+def _listed(answers: Sequence[Sequence[str | proposals.Free]]) -> list[str | proposals.Free]:
+    line: list[str | proposals.Free] = []
+    for number, parts in enumerate(answers):
+        line += [", " if number else "", *parts]
+    return line
+
+
+def answers_line(
+    head: list[str | proposals.Free], answers: list[dict[str, Any]]
+) -> list[str | proposals.Free]:
+    """The line of a filled form: ``head`` (which holds the full count) and one part per answer.
+    When not even the cut texts fit, the answers that fit whole from the start and how many more."""
+    parts = [_answer(a) for a in answers]
+    whole = [[p.text if isinstance(p, proposals.Free) else p for p in one] for one in parts]
+    line = [*head, *_listed(parts)]
+    for shown in range(len(whole) - 1, -1, -1):
+        if _fits(line):
+            break
+        more = f"{', and ' if shown else 'and '}{len(whole) - shown} more"
+        line = [*head, *_listed(whole[:shown]), more]
+    return line
+
+
+def _fits(line: list[str | proposals.Free]) -> bool:
+    try:
+        proposals.program_summary(line, None)
+    except InvalidProposalError:
+        return False
+    return True
 
 
 def propose_form_submission_impl(
@@ -204,15 +238,13 @@ def propose_form_submission_impl(
         f" v{template.version}",
         *proposals.details(("about", subject_key), say=proposals.named),
         f", {len(answers)} answers: ",
-        # one part that may be cut: a long form must still fit, and the count stays whole
-        proposals.Free(", ".join(_answer(a) for a in answers)),
     ]
     view = proposals.submit(
         ctx.factory,
         tool=PROPOSE_SUBMISSION,
         agent=ctx.actor,
         command=command,
-        summary=proposals.program_summary(line, summary),
+        summary=proposals.program_summary(answers_line(line, answers), summary),
     )
     return _result(view)
 

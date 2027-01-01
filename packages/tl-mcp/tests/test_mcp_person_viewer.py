@@ -477,7 +477,16 @@ def test_a_misleading_text_stands_after_the_triage(people: World, tmp_path: Path
         return json.loads(out["content"][0]["text"])["proposal"]["summary"]
 
     assert item.number == number
-    assert summary() == f"Triage {number} as general/letter{AGENT_MARK}Files nothing"
+    assert (
+        summary()
+        == f"Triage {number} as general/letter, response required: yes{AGENT_MARK}Files nothing"
+    )
     assert summary(referenced_ids=[other]) == (
-        f"Triage {number} as general/letter, references P123-REC-0777{AGENT_MARK}Files nothing"
+        f"Triage {number} as general/letter, references P123-REC-0777, response required: yes"
+        f"{AGENT_MARK}Files nothing"
+    )
+    # what the subtype does on receipt is said
+    assert summary(domain="document_control", subtype="submittal") == (
+        f"Triage {number} as document_control/submittal, starts the clocks of the subtype on "
+        f"receipt, response required: yes{AGENT_MARK}Files nothing"
     )

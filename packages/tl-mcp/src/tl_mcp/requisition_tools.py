@@ -220,7 +220,7 @@ def _requisition_line(
     line += proposals.details(
         ("for", for_key),
         ("need by", body.get("need_by")),
-        ("priority", body.get("priority")),
+        ("priority", body.get("priority", "normal")),
         ("start", body.get("start_date")),
         ("end", body.get("end_date")),
         ("type", body.get("general_type")),
@@ -450,6 +450,8 @@ def register_requisition_tools(server: MCPServer, ctx: McpContext) -> None:
 
         Nothing is raised now. A person who may raise requisitions accepts it in the review queue,
         and that person becomes its requester.
+
+        The item keys of the lines must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_requisition", resource_name("requisition", project)):
             return propose_requisition_impl(

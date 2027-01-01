@@ -321,5 +321,6 @@ def test_a_misleading_text_stands_after_what_is_asked_for(env: McpHarness, world
     )
     assert out["proposal"]["summary"] == (
         'Raise a material requisition: "Pipe for level two", for P123-IWP-0001, '
-        f"need by 2026-12-01; lines 4000 EA of P123-ITEM-0001{AGENT_MARK}Four lengths only"
+        "need by 2026-12-01, priority normal; lines 4000 EA of P123-ITEM-0001"
+        f"{AGENT_MARK}Four lengths only"
     )

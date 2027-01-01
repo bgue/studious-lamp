@@ -246,6 +246,10 @@ AGENT_MARK = " \u00b7 agent says: "
 #: The middle dot of the mark and the signs that look like it: a value in a line has none.
 _DOTS = re.compile("[\u00b7\u0387\u2022\u2027\u2219\u22c5\u30fb\uff65]")
 _ELLIPSIS = "..."
+#: The double quotes that look like the one a line quotes with: a value in a line has none.
+_QUOTES = re.compile(
+    "[\u02ba\u02dd\u02ee\u05f4\u201c-\u201f\u2033\u2036\u275d\u275e\u2e42\u3003\u301d-\u301f\uff02]"
+)
 
 
 @dataclass(frozen=True)
@@ -267,10 +271,10 @@ def quoted(value: object) -> str | Free:
     return Free(said) if isinstance(value, (str, list, dict)) and '"' in said else said
 
 
-def named(value: str) -> str | Free:
-    """A key, code or date the agent sent: bare and whole when it has the shape of one, else
-    :func:`quoted`."""
-    return value if _NAME.fullmatch(value) else quoted(value)
+def named(value: str) -> str:
+    """A key, code, date or name: bare when it has the shape of one, else quoted. Never cut: a line
+    that does not fit with it whole is refused."""
+    return value if _NAME.fullmatch(value) else json.dumps(value, ensure_ascii=False)
 
 
 def details(
@@ -287,7 +291,7 @@ def details(
 def _plain(value: str) -> str:
     # a direction mark or control character in a value is shown by its code, not obeyed
     shown = FORBIDDEN_TEXT.sub(lambda m: f"\\u{ord(m[0]):04x}", re.sub(r"\s+", " ", value))
-    return _DOTS.sub(".", shown)
+    return _QUOTES.sub("'", _DOTS.sub(".", shown))
 
 
 def program_summary(line: Sequence[str | Free], said: str | None) -> str:

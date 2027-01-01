@@ -217,11 +217,13 @@ def _submit(
 
 def _traveler_line(subject_key: str, command: CreateTraveler) -> list[str | proposals.Free]:
     line: list[str | proposals.Free] = [
-        f"Create traveler for {subject_key}: {command.route_id} v{command.route_version} "
-        f"of {command.route_package}"
+        f"Create traveler for {proposals.named(subject_key)}: "
+        f"{proposals.named(command.route_id)} v{command.route_version} "
+        f"of {proposals.named(command.route_package)}"
     ]
     for number, (name, value) in enumerate(sorted(command.inputs.items())):
-        line += [f"{', inputs ' if number == 0 else ', '}{name}=", proposals.quoted(value)]
+        lead = ", inputs " if number == 0 else ", "
+        line += [f"{lead}{proposals.named(name)}=", proposals.quoted(value)]
     if command.location_ref is not None:
         line += [", place ", proposals.quoted(command.location_ref)]
     if command.activity_ref is not None:
@@ -310,12 +312,14 @@ def propose_step_record_impl(
         when = iso_utc(command.done_at)
     except OverflowError:  # a year with no UTC form; the handler refuses it as too old or too new
         when = "at the time given"
-    default = f"Record step {step_key} of {traveler_key}, done {when}"
+    default = (
+        f"Record step {proposals.named(step_key)} of {proposals.named(traveler_key)}, done {when}"
+    )
     if quantity is not None:
         # the unit of now: the agent may have read the step under another route
         unit = None if step is None else step.unit
         default += f", quantity {quantity}" + (f" {unit}" if unit else "")
-    default += f", by {traveler.row.route_id} v{traveler.row.route_version}"
+    default += f", by {proposals.named(traveler.row.route_id)} v{traveler.row.route_version}"
     return _submit(ctx, "propose_step_record", command, summary, [default])
 
 
@@ -341,7 +345,10 @@ def propose_traveler_location_impl(
         location_ref=location_ref,
         intent=intent,
     )
-    line = [f"Set the location of {traveler_key} to ", proposals.quoted(command.location_ref)]
+    line = [
+        f"Set the location of {proposals.named(traveler_key)} to ",
+        proposals.quoted(command.location_ref),
+    ]
     return _submit(ctx, "propose_traveler_location", command, summary, line)
 
 
@@ -379,6 +386,8 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         """Propose a new traveler for a record from a published route.
 
         Nothing is made now. A person who may create travelers accepts it in the review queue.
+
+        The input names must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_traveler", resource_name("traveler", project)):
             return propose_traveler_impl(

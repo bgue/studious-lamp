@@ -23,6 +23,7 @@ from tl_core.intent import Intent
 from tl_core.services import proposals
 from tl_core.services.queries import get_record_by_id
 from tl_mod_correspondence import (
+    catalog,
     evidence,
     reports_commercial,
     reports_technical,
@@ -173,13 +174,29 @@ def propose_triage_impl(
         intent=intent,
     )
     line: list[str | proposals.Free] = [
-        f"Triage {item.number} as ",
+        f"Triage {proposals.named(item.number)} as ",
         proposals.named(domain),
         "/",
         proposals.named(subtype),
     ]
     for count, key in enumerate(named):
         line += [", " if count else ", references ", proposals.named(key)]
+    # what the subtype does when the item is triaged; an unknown one is refused by the filing
+    chosen = next(
+        (
+            s
+            for d in catalog.triage_domains(scope)
+            if d.code == domain
+            for s in d.subtypes
+            if s.code == subtype
+        ),
+        None,
+    )
+    if chosen is not None:
+        if command.start_clocks and any(c.trigger == "receipt" for c in chosen.clocks):
+            line.append(", starts the clocks of the subtype on receipt")
+        if chosen.response_required != item.response_required:
+            line.append(f", response required: {'yes' if chosen.response_required else 'no'}")
     view = proposals.submit(
         ctx.factory,
         tool="propose_triage",
@@ -372,6 +389,8 @@ def register_correspondence_tools(server: MCPServer, ctx: McpContext) -> None:
 
         Nothing changes until a person accepts the proposal in the review queue; accepting runs
         the triage as that person (the clocks the subtype starts on receipt start then).
+
+        The keys of the references must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_triage", resource_name("correspondence", project, number)):
             return propose_triage_impl(

@@ -61,13 +61,15 @@ def propose_issue_impl(
         intent=intent,
         **{name: value for name, value in fields.items() if value is not None},
     )
+    # a deficiency with no category is raised as B (the handler's default)
+    category = command.category or ("B" if command.issue_type == "deficiency" else None)
     line: list[str | proposals.Free] = [
         "Raise issue: ",
         proposals.quoted(title),
         f", {command.issue_type}",
         *proposals.details(
             ("severity", command.severity),
-            ("category", command.category),
+            ("category", category),
             ("due", command.due_on),
             ("about", about_key),
             say=proposals.named,

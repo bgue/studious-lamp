@@ -233,7 +233,7 @@ def update_psets_impl(
         intent=intent,
         idempotency_key=idempotency_key,
     )
-    label = found["key"] or found["id"]
+    label = proposals.named(str(found["key"] or found["id"]))
     line: list[str | proposals.Free] = [
         "Set ",
         proposals.named(pset),
@@ -282,8 +282,15 @@ def link_records_impl(
     )
     # the relation the handler takes when none is given
     taken = relation or default_relation(source_record["type"], target_record["type"])
+    # the proposal is filed in the source's scope: a target elsewhere is said to be
+    away = target_record["scope"] != source_record["scope"]
     line: list[str | proposals.Free] = [
-        f"Link {source_record['key'] or from_id} to {target_record['key'] or to_id} (",
+        "Link ",
+        proposals.named(str(source_record["key"] or from_id)),
+        " to ",
+        proposals.named(str(target_record["key"] or to_id)),
+        f" in {proposals.named(str(target_record['scope']))}" if away else "",
+        " (",
         proposals.named(taken),
         ")",
         *proposals.details(("note", note)),
@@ -322,7 +329,7 @@ def transition_workflow_impl(
         intent=intent,
         idempotency_key=idempotency_key,
     )
-    label = found["key"] or found["id"]
+    label = proposals.named(str(found["key"] or found["id"]))
     line: list[str | proposals.Free] = [
         "Run transition ",
         proposals.quoted(transition),
@@ -449,6 +456,8 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
     ) -> ProposalResult:
         """Propose a new record. A person must accept the proposal before the record exists.
 
+        The property and numbering names must fit in 300 characters together; propose less at once.
+
         The proposal is checked now with the rules that apply when it is accepted (duplicate key,
         unknown property set, scope), so an error here means it could not be applied.
         """
@@ -491,6 +500,9 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
         idempotency_key: IdempotencyKey = None,
     ) -> ProposalResult:
         """Propose property values for a record. A person must accept before anything changes.
+
+        The property names must fit in 300 characters together; propose less at once. A proposal
+        is filed against the record as it is now: file the next part after the first is accepted.
 
         Pass `expected_version` (from get_record) to say what you based the values on; the proposal
         fails on acceptance if the record changed since.

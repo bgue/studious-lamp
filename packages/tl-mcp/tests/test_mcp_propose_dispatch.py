@@ -87,7 +87,9 @@ def test_the_automatic_summary_of_a_message_is_one_plain_line(env: McpHarness) -
     env.create_record("P123-REC-0002")
     text = "/link P123-REC-0002\n\u05d0\u200f (W-1)"
     out = env.structured("propose_dispatch", record="P123-REC-0001", scope=SCOPE, text=text)
-    assert out["proposal"]["summary"].endswith(': "/link P123-REC-0002 \u05d0 (W-1)"')
+    assert out["proposal"]["summary"].endswith(
+        ': "/link P123-REC-0002", note "\u05d0\\u200f (W-1)"'
+    )
     assert out["proposal"]["command"]["text"] == text
 
 
@@ -199,4 +201,23 @@ def test_a_misleading_text_stands_after_the_whole_dispatch(env: McpHarness) -> N
     )
     assert out["proposal"]["summary"] == (
         f'Dispatch on P123-REC-0001: "/link P123-REC-0002"{AGENT_MARK}Just a note'
+    )
+
+
+def test_a_dispatch_shows_its_whole_command_line_and_the_note_apart(env: McpHarness) -> None:
+    switch_on(env)
+    env.create_record("P123-REC-0001")
+    env.create_record("P123-REC-0002")
+    long_key = "P123-REC-" + "9" * 180
+    env.create_record(long_key)
+
+    def said(text: str) -> str:
+        out = env.structured("propose_dispatch", record="P123-REC-0001", scope=SCOPE, text=text)
+        return out["proposal"]["summary"]
+
+    assert said("/link P123-REC-0002\nSee the \u202ephoto") == (
+        'Dispatch on P123-REC-0001: "/link P123-REC-0002", note "See the \\u202ephoto"'
+    )
+    assert said(f"/link {long_key}\n{'n' * 400}").startswith(
+        f'Dispatch on P123-REC-0001: "/link {long_key}", note "nnn'
     )

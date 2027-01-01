@@ -254,9 +254,12 @@ def propose_progress_impl(
         f"Record progress on {len(steps)} steps of ",
         proposals.named(iwp),
     ]
-    for number, s in enumerate(steps):
-        line += ["; " if number else ": ", proposals.named(s.scope_item), " "]
-        line += [proposals.named(s.step), " done" if s.done else " not done"]
+    grouped: dict[tuple[str, bool], list[str]] = {}
+    for s in steps:
+        grouped.setdefault((s.step, s.done), []).append(proposals.named(s.scope_item))
+    for number, ((step, done), keys) in enumerate(grouped.items()):
+        line += ["; " if number else ": ", proposals.named(step)]
+        line += [" done: " if done else " not done: ", ", ".join(keys)]
     view = proposals.submit(
         ctx.factory,
         tool="propose_progress",
@@ -302,6 +305,7 @@ def propose_week_commitment_impl(
         proposals.named(committed_hours),
         " hours",
         *proposals.details(("foreman", foreman), say=proposals.named),
+        "" if foreman else ", foreman the IWP's, else the person who accepts",
     ]
     view = proposals.submit(
         ctx.factory,
@@ -381,6 +385,7 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
         """Propose adding scope items to an installation work package (IWP).
 
         Nothing is added now. A person who may change IWP scope accepts it in the review queue.
+        The record keys must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_iwp_scope", resource_name("iwp", project, iwp)):
             return propose_iwp_scope_impl(
@@ -401,6 +406,9 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
         """Propose hand progress: steps of scope items that no record proves, marked done or not.
 
         Nothing is recorded now. A person who may record progress accepts it in the review queue.
+        The item keys and step names must fit in 300 characters together; propose less at once. A
+        proposal is filed against the IWP as it is now: file the next part after the first is
+        accepted.
         """
         with guarded(ctx, "propose_progress", resource_name("iwp", project, iwp)):
             return propose_progress_impl(

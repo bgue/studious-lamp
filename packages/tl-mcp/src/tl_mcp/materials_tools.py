@@ -212,7 +212,7 @@ def propose_reservation_impl(
         proposals.named(qty),
         f" {detail.uom} of lot ",
         proposals.named(lot),
-        f" for {line.key} at ",
+        f" for {proposals.named(str(line.key))} at ",
         proposals.named(location),
     ]
     view = proposals.submit(

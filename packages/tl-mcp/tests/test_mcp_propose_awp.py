@@ -242,8 +242,8 @@ def test_a_misleading_text_stands_after_the_steps_and_the_hours(
     out = call(env, "propose_progress", project=PROJECT, iwp=_key(env, iwp), steps=[step],
                summary=said)  # fmt: skip
     assert out["proposal"]["summary"] == (
-        f"Record progress on 1 steps of {_key(env, iwp)}: {_key(env, item)} "
-        f'"Material received" done{AGENT_MARK}{said}'
+        f"Record progress on 1 steps of {_key(env, iwp)}: "
+        f'"Material received" done: {_key(env, item)}{AGENT_MARK}{said}'
     )
     world.open("2026-11-16")
     ready = world.issued()
@@ -251,5 +251,29 @@ def test_a_misleading_text_stands_after_the_steps_and_the_hours(
     out = call(env, "propose_week_commitment", project=PROJECT, week=week, iwp=_key(env, ready),
                committed_hours="12.0", summary=said)  # fmt: skip
     assert out["proposal"]["summary"] == (
-        f"Commit {_key(env, ready)} to {week} for 12.0 hours{AGENT_MARK}{said}"
+        f"Commit {_key(env, ready)} to {week} for 12.0 hours, foreman the IWP's, else the "
+        f"person who accepts{AGENT_MARK}{said}"
+    )
+
+
+def test_progress_is_grouped_by_step_and_state_and_cuts_no_name(
+    env: McpHarness, world: Any
+) -> None:
+    iwp, items = world.pw.package(["10.0"] * 8)
+    keys = [_key(env, item) for item in items]
+    steps = [{"scope_item": k, "step": "Material received", "done": True} for k in keys]
+    out = call(env, "propose_progress", project=PROJECT, iwp=_key(env, iwp), steps=steps)
+    assert out["proposal"]["summary"] == (
+        f"Record progress on 8 steps of {_key(env, iwp)}: "
+        f'"Material received" done: {", ".join(keys)}'
+    )
+    mixed = [
+        {"scope_item": keys[0], "step": "Material received", "done": True},
+        {"scope_item": keys[2], "step": "Material received", "done": False},
+        {"scope_item": keys[1], "step": "Material received", "done": True},
+    ]
+    out = call(env, "propose_progress", project=PROJECT, iwp=_key(env, iwp), steps=mixed)
+    assert out["proposal"]["summary"] == (
+        f"Record progress on 3 steps of {_key(env, iwp)}: "
+        f'"Material received" done: {keys[0]}, {keys[1]}; "Material received" not done: {keys[2]}'
     )
