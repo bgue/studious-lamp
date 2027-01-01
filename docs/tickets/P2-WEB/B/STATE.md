@@ -13,6 +13,7 @@ B-T07 t abn - - folded into B-T08
 B-T08 t todo f - look-ahead; W2, spec ready
 B-S2 p todo f - week acts; W2, spec ready
 B-T09 t todo f - today entries; W3, spec ready
+B-T10 p todo f - rough spots; after S2, T09
 
 ## DEC
 D1 2027-01-01 12 units; intake, evidence trail, certified, checklists, toolcrib dropped; README table
