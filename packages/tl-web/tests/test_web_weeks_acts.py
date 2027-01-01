@@ -749,3 +749,38 @@ def test_a_refusal_shows_though_another_button_was_pressed_meanwhile(acts: Acts)
     assert out["sent"] == [True, False, True], out
     assert out["status"].strip().startswith("!") and out["forms"] == 1, out
     assert out["after"] == [False, False, False], out
+
+
+_OTHER_POST = """
+  await page.goto(base + list + '?sel=' + week);
+  await page.click('#log-actions button[data-command=CloseWeek]');
+  await page.waitForSelector('.tl-action-form');
+  await page.evaluate(() => {  // a stale version: the server refuses
+    document.querySelector('.tl-action-form [name=version]').value = '1';
+  });
+  await slow(/do\\/CloseWeek$/, 1500);
+  await page.route(/other-post/, async (route) => {
+    await sleep(600);
+    return route.fulfill({ status: 200, body: '' });
+  });
+  const answered = page.waitForResponse(/other-post/);
+  await page.evaluate(() => {  // as a "New" button pressed just before Yes
+    htmx.ajax('POST', '/web/other-post', { source: '#log-filter', swap: 'none' });
+  });
+  await page.click('.tl-action-form button[type=submit]');
+  await answered;
+  await sleep(200);
+  out.between = await inert();
+  await sleep(1200);
+  out.status = await page.textContent('#log-status');
+  out.after = await inert();
+"""
+
+
+@_browser
+def test_another_answer_does_not_release_the_list_while_a_form_is_sent(acts: Acts) -> None:
+    plan = acts.week("2026-11-02", "ok")
+    acts.ww.outcome(plan, acts.iwp["ok"], "done")
+    out = in_browser(acts, _HEAD + _OTHER_POST + _TAIL, "ctl", FIRST)
+    assert out["between"] == [True, False, True], out
+    assert out["status"].strip().startswith("!") and out["after"] == [False, False, False], out

@@ -99,8 +99,9 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
 });
 document.body.addEventListener("htmx:afterRequest", (event) => {
   if (event.detail.requestConfig.verb !== "post") return;
+  if (sending !== null && event.detail.requestConfig.elt !== sending) return; // the form still waits
   if (table()) table().inert = false;
-  if (sending === null || event.detail.requestConfig.elt !== sending) return;
+  if (sending === null) return;
   sending = null;
   const buttons = document.querySelector("#log-actions");
   if (buttons) buttons.inert = false;
