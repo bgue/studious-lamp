@@ -1,7 +1,7 @@
 # P2-READY STATE  r=2 base=b78c5ab05 C=C0 ck=- gate=n/a wt=/home/user/wt/site-ready-plan
 
 ## BOARD
-S2 p blk f 88bf9708d review passed; held, two protected test lines (ADR-0103)
+S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
 S7 p todo f fd548f5a9 review: changes (F1-F3 MD, F4-F7 LO); round 2 in the spec on the branch
 S3 p disp f 8853063a6 S3b: evidence done, question answered (ADR-0103 row 16)
 S5 p mrg f 5516987a2 impact report counts travelers
