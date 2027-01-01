@@ -18,6 +18,7 @@ from tl_api.auth import PRINCIPAL_KEY
 from tl_api.routes.route import site_today
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
+from tl_mod_permits.names import ACTIVE
 
 from tl_web.app import PROJECT_ID, render
 from tl_web.pages import channels, inspections, permits
@@ -67,7 +68,9 @@ def _entries(request: Request, project: str) -> list[tuple[str, str]]:
         add(f"{base}/inspections?mine=true&day=today", "Inspections today", _items(len(rows), cut))
     live = _read(lambda: permits.listed(client, project, everything=False))
     if live is not None:
-        add(f"{base}/permits", "Live permits", _items(len(live[0]), live[1]))
+        rows, cut = live  # lapsed and suspended permits are live rows too: say how many are Active
+        active = sum(row.state == ACTIVE for row in rows)
+        add(f"{base}/permits", "Live permits", f"{_items(len(rows), cut)} ({active} active)")
     registers = _read(lambda: client.list_registers(project)) or []
     held = {r.slug for r in registers}
     for slug, list_name, label in REGISTERS:

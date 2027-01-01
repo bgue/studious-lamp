@@ -13,7 +13,7 @@ B-T07 t abn - - folded into B-T08
 B-T08 t mrg f ecaafbd39 look-ahead; W2, spec ready
 B-S2 p mrg f 4498d59c5 week acts; W2, spec ready
 B-T09 t mrg f 167ec4b94 today links; W3
-B-T10 p disp f - rough spots; building
+B-T10 p mrg f e2d63122e phone and record page polish
 
 ## DEC
 D1 2027-01-01 12 units; intake, evidence trail, certified, checklists, toolcrib dropped; README table
