@@ -8,7 +8,7 @@ S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
-S4 p disp f - building
+S4 p disp f 45d900dd3 review: no leak; changes (F1 F2 MD); round 2 in the spec on the branch
 S1 p todo f - spec ready; after S2 S3 mrg
 T1 t todo f - spec ready; after S1
 T4 p todo f - spec ready; last
