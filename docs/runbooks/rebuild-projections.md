@@ -6,6 +6,7 @@ Purpose: rebuild the current-state tables (`cur_*`) from the append-only ledger 
 - Trigger: a current-state row disagrees with the ledger (found by a test, an audit, or `tl record show` against `tl events tail`).
 - Trigger: a projector or the generated DDL changed and existing rows must be recomputed.
 - Trigger: a restore brought back the ledger but not the projections.
+- Trigger: an upgrade changed what feed cards are tagged with (P2-READY S2: counts per reader, action, enrichment and link cards naming their records). Run `just rebuild-projections feed`; until then old cards can show a reader that a hidden item exists.
 
 ## Before you start
 - Access needed: read and write access to the ledger: the SQLite file or the `postgresql://` URL in `TL_DB` (default `./dev/data/tl.db`; for Postgres see `docs/runbooks/run-on-postgres.md`).

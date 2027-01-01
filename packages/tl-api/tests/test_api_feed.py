@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tl_mod_correspondence.testing import CorrWorld
 from tl_testkit.api.harness import SCOPE, Harness
 
 
@@ -155,3 +156,22 @@ def test_an_agent_cannot_claim_another_source_on_a_post(harness: Harness) -> Non
         json={"scope": SCOPE, "post_id": own, "reaction": "ack", "source": "cli"},
     )
     assert react.json()["events"][0]["source"] == "mcp:triage"
+
+
+CHANGE = {"changes": {"title": ["before", "after"]}}
+
+
+def test_a_card_counts_records_and_leaves_out_what_the_reader_may_not_read(
+    harness: Harness,
+) -> None:
+    items = CorrWorld(harness.db)
+    open_id = items.forge_item("P123-COR-0001", subject="Open letter")
+    secret = items.forge_item("P123-COR-0002", subject="Secret", confidentiality="restricted")
+    for item_id in (open_id, open_id, secret):  # one burst, a hidden event last
+        items.forge_item_event(item_id, "Record.Updated", CHANGE)
+    body = harness.client_for("user:bob").get("/feed", params={"scope": SCOPE}).json()
+    (card,) = [i for i in body["items"] if "updated" in i["summary"]]
+    assert (card["summary"], card["event_count"]) == ("u updated a record", 1)
+    assert card["record_ids"] == [open_id] and secret not in body["labels"]
+    events = items.rows("SELECT seq FROM events WHERE event_type = 'Record.Updated' ORDER BY seq")
+    assert card["seq"] == events[1]["seq"]

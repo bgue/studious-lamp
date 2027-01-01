@@ -690,20 +690,42 @@ def visible_rows(
     return kept[:limit]
 
 
-def not_hidden_item(item_expr: str, viewer: Viewer | None = None) -> tuple[str, dict[str, Any]]:
-    """``(clause, params)``: ``item_expr`` is a feed item or post that does not tag a hidden record.
+def hidden_item_events(viewer: Viewer | None = None) -> tuple[str | None, dict[str, Any]]:
+    """``(statement, params)``: the ``(item_id, seq)`` of each event of a feed item or post that
+    has a record tag the viewer must not read; ``None`` when the viewer hides nothing.
 
-    A card or a post is about the records it tags (``cur_feed_tags`` of kind ``record``); when
-    one of them is hidden the item is, because its summary can hold that record's title.
+    A card has one record tag per record and event, so a link event is here when either end is
+    hidden, and an action event when any of its targets is.
     """
     sql = hidden_sql(viewer)
     if sql is None:
+        return None, {}
+    statement = (
+        "SELECT h.item_id, h.seq FROM cur_feed_tags h "
+        f"WHERE h.kind = 'record' AND h.record_id IN ({sql})"
+    )
+    return statement, params_for(sql, viewer)
+
+
+def not_hidden_item(item_expr: str, viewer: Viewer | None = None) -> tuple[str, dict[str, Any]]:
+    """``(clause, params)``: the viewer may see the feed item or post ``item_expr``.
+
+    An item is hidden when it has record tags and every tagged event of it has a hidden record.
+    A card with a readable event stays and is counted per reader at read time
+    (``services.feed_queries``). A post is one event, so one hidden record hides it: its text may
+    hold that record's title.
+    """
+    events, params = hidden_item_events(viewer)
+    if events is None:
         return "1 = 1", {}
     clause = (
-        f"{item_expr} NOT IN (SELECT t.item_id FROM cur_feed_tags t "
-        f"WHERE t.kind = 'record' AND t.record_id IN ({sql}))"
+        f"{item_expr} NOT IN (WITH _cf_ev AS ({events}) "
+        "SELECT t.item_id FROM cur_feed_tags t "
+        "LEFT JOIN _cf_ev e ON e.item_id = t.item_id AND e.seq = t.seq "
+        "WHERE t.kind = 'record' AND t.item_id IN (SELECT item_id FROM _cf_ev) "
+        "GROUP BY t.item_id HAVING COUNT(DISTINCT t.seq) = COUNT(DISTINCT e.seq))"
     )
-    return clause, params_for(sql, viewer)
+    return clause, params
 
 
 def hidden_event_streams(
@@ -712,8 +734,8 @@ def hidden_event_streams(
     """The ids among ``(stream_id, stream_type)`` pairs whose events the viewer must not read.
 
     A stream is hidden when it is a hidden record, a link with a hidden end, a file of a hidden
-    record, or a feed item about a hidden record. Account, webhook, proposal and setting streams
-    are not records and are never hidden here.
+    record, or a feed item with any hidden record (a post; a card is no ledger stream). Account,
+    webhook, proposal and setting streams are not records and are never hidden here.
     """
     who = viewer if viewer is not None else current_viewer()
     ids = sorted({stream for stream, _ in streams if stream})
@@ -739,7 +761,7 @@ def hidden_event_streams(
         queries = (
             "SELECT l.link_id, l.from_id, l.to_id FROM cur_links l WHERE l.link_id IN :_cf_ids",
             "SELECT f.file_id, f.record_id, NULL FROM cur_files f WHERE f.file_id IN :_cf_ids",
-            "SELECT t.item_id, t.record_id, NULL FROM cur_feed_tags t "
+            "SELECT DISTINCT t.item_id, t.record_id, NULL FROM cur_feed_tags t "
             "WHERE t.item_id IN :_cf_ids AND t.kind = 'record'",
             # P1-I7: an enrichment value is about its target record, an action invocation about
             # the records it ran on; their events carry the value, the parameters and the result.

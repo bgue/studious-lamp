@@ -210,7 +210,9 @@ def test_card_subjects_are_recorded_once_per_record(world: World) -> None:
         "SELECT kind, record_id, tag_row_id FROM cur_feed_tags WHERE item_id = :i",
         i=card["item_id"],
     )
-    assert [(r["kind"], r["record_id"]) for r in rows] == [("record", rec)]
+    # one row per (card, record, event): a reader's count tells the events apart (P2-READY S2)
+    assert [(r["kind"], r["record_id"]) for r in rows] == [("record", rec)] * 2
+    assert len({r["tag_row_id"] for r in rows}) == 2
 
 
 def test_the_open_card_is_always_the_newest_card_of_the_scope(world: World) -> None:

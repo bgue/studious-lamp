@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from sqlalchemy import bindparam, text
@@ -17,6 +17,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.sql.elements import BindParameter
 
 from tl_core import confidentiality
+from tl_core.feed.cards import POLICY_EVENT_TYPES, render_card_summary
 from tl_core.feed.types import FeedItem, ParsedTag, TagKind
 from tl_core.services.errors import PostNotFoundError
 from tl_core.uow import UnitOfWork
@@ -67,7 +68,8 @@ class Completion:
 # Columns read for one feed row; every feed query selects exactly these, in this order.
 _FEED_COLUMNS = (
     "SELECT i.item_id, i.item_type, i.scope, i.actor, i.occurred_at, i.seq, i.summary, "
-    "i.importance, i.event_count, i.retracted, i.reactions_json FROM cur_feed_items i"
+    "i.importance, i.event_type, i.event_count, i.retracted, i.reactions_json "
+    "FROM cur_feed_items i"
 )
 # The records one link away: both directions, live link statuses only (suggested and retracted
 # links do not count). A link with a post at one end drops out of the join.
@@ -80,6 +82,24 @@ _TAGS_SQL = text(
     "SELECT item_id, kind, tag_text, namespace, record_id, start_pos, end_pos, seq "
     "FROM cur_feed_tags WHERE item_id IN :ids ORDER BY item_id, start_pos, seq, tag_row_id"
 ).bindparams(bindparam("ids", expanding=True))
+# Per card, over its events the viewer may read (``{ctes}`` and ``{readable}`` leave the others
+# out): how many records and events, the latest event, and the first records the events touched.
+# The counting is the database's: an import puts thousands of events on one card.
+_CARD_SQL = (
+    "WITH {ctes}_tl_ok AS (SELECT t.item_id, t.record_id, t.seq FROM cur_feed_tags t {readable}"
+    "t.kind = 'record' AND t.item_id IN :ids), "
+    "_tl_item AS (SELECT item_id, COUNT(DISTINCT record_id) AS records, "
+    "COUNT(DISTINCT seq) AS events, MAX(seq) AS latest FROM _tl_ok GROUP BY item_id), "
+    "_tl_record AS (SELECT item_id, record_id, ROW_NUMBER() OVER (PARTITION BY item_id "
+    "ORDER BY MIN(seq), record_id) AS n FROM _tl_ok GROUP BY item_id, record_id) "
+    "SELECT r.item_id, r.record_id, i.records, i.events, i.latest FROM _tl_record r "
+    "JOIN _tl_item i ON i.item_id = r.item_id WHERE r.n <= :shown ORDER BY r.item_id, r.n"
+)
+_EVENT_TIMES_SQL = text("SELECT seq, recorded_at FROM events WHERE seq IN :seqs").bindparams(
+    bindparam("seqs", expanding=True)
+)
+#: Card event types counted by event; every other card counts distinct records.
+_COUNTED_BY_EVENT = ("Link.", "File.")
 _LABELS_SQL = text("SELECT id, key, title FROM cur_core_record WHERE id IN :ids").bindparams(
     bindparam("ids", expanding=True)
 )
@@ -96,22 +116,75 @@ def _unique(values: Iterable[str | None]) -> tuple[str, ...]:
 
 
 def _about_ids(conn: Connection, record_id: str, include_linked: bool) -> list[str]:
-    """The record itself, plus with ``include_linked`` the records one link away from it."""
+    """The record itself, plus with ``include_linked`` the records one link away from it. A hidden
+    record has no neighbours: their items would tell that it is linked to them."""
     found = [record_id]
-    if include_linked:
+    if include_linked and not confidentiality.is_hidden(conn, record_id):
         rows = conn.execute(_LINKED_IDS_SQL, {"id": record_id}).all()
         found.extend(row.id for row in rows)
     return list(dict.fromkeys(found))
 
 
+def _about_clause() -> tuple[str, dict[str, Any]]:
+    """Items with a record tag of ``:record_ids`` on an event the viewer may read."""
+    events, params = confidentiality.hidden_item_events()
+    if events is None:
+        clause = (
+            "i.item_id IN (SELECT t.item_id FROM cur_feed_tags t "
+            "WHERE t.kind = 'record' AND t.record_id IN :record_ids)"
+        )
+        return clause, {}
+    clause = (
+        f"i.item_id IN (WITH _tl_ev AS ({events}) "
+        "SELECT t.item_id FROM cur_feed_tags t "
+        "LEFT JOIN _tl_ev e ON e.item_id = t.item_id AND e.seq = t.seq "
+        "WHERE t.kind = 'record' AND t.record_id IN :record_ids AND e.item_id IS NULL)"
+    )
+    return clause, params
+
+
+def _moment(value: Any) -> datetime:
+    at = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+    return at.astimezone(UTC) if at.tzinfo is not None else at.replace(tzinfo=UTC)
+
+
+@dataclass
+class _Readable:
+    """What of one card's record events the viewer may read."""
+
+    records: int
+    events: int
+    latest: int  # seq
+    record_ids: list[str] = field(default_factory=list[str])  # at most CARD_SUBJECTS_SHOWN
+
+
+def _readable_cards(conn: Connection, card_ids: Sequence[str]) -> dict[str, _Readable]:
+    """Per card with record tags; a card without them is absent."""
+    if not card_ids:
+        return {}
+    events, params = confidentiality.hidden_item_events()
+    ctes, readable = "", "WHERE "
+    if events is not None:
+        ctes = f"_tl_ev AS ({events} AND h.item_id IN :ids), "
+        readable = (
+            "LEFT JOIN _tl_ev e ON e.item_id = t.item_id AND e.seq = t.seq "
+            "WHERE e.item_id IS NULL AND "
+        )
+    sql = _CARD_SQL.replace("{ctes}", ctes).replace("{readable}", readable)
+    statement = text(sql).bindparams(bindparam("ids", expanding=True))
+    values = {**params, "ids": list(card_ids), "shown": CARD_SUBJECTS_SHOWN}
+    found: dict[str, _Readable] = {}
+    for row in conn.execute(statement, values):
+        card = found.setdefault(row.item_id, _Readable(row.records, row.events, row.latest))
+        card.record_ids.append(row.record_id)
+    return found
+
+
 def _feed_item(row: Any, tag_rows: Sequence[Any]) -> FeedItem:
-    """One feed item from a ``cur_feed_items`` row and its ``cur_feed_tags`` rows (in order)."""
-    occurred = row.occurred_at
-    at = occurred if isinstance(occurred, datetime) else datetime.fromisoformat(occurred)
+    """One feed item from a ``cur_feed_items`` row and, for a post, its ``cur_feed_tags`` rows
+    (in order)."""
     is_post = row.item_type == "post"
     record_ids = _unique(t.record_id for t in tag_rows if t.kind == "record")
-    if not is_post:
-        record_ids = record_ids[:CARD_SUBJECTS_SHOWN]
     tags = (
         tuple(
             ParsedTag(
@@ -136,7 +209,7 @@ def _feed_item(row: Any, tag_rows: Sequence[Any]) -> FeedItem:
         item_type=row.item_type,
         scope=row.scope,
         actor=row.actor,
-        at=at,
+        at=_moment(row.occurred_at),
         seq=row.seq,
         summary="[retracted]" if retracted else row.summary,
         importance=row.importance,
@@ -148,15 +221,50 @@ def _feed_item(row: Any, tag_rows: Sequence[Any]) -> FeedItem:
     )
 
 
+def _as_read(item: FeedItem, row: Any, card: _Readable, times: dict[int, datetime]) -> FeedItem:
+    """A card with record tags as this viewer reads it: counted, named, dated and worded from the
+    events they may read. A domain's card (its own line, one event) keeps that line."""
+    item = replace(
+        item,
+        record_ids=tuple(card.record_ids),
+        seq=min(card.latest, item.seq),
+        at=times.get(card.latest, item.at),
+    )
+    if row.event_type in POLICY_EVENT_TYPES and row.event_count == 1:
+        return item
+    count = card.events if row.event_type.startswith(_COUNTED_BY_EVENT) else card.records
+    return replace(
+        item,
+        event_count=count,
+        summary=render_card_summary(row.actor, row.event_type, count),
+    )
+
+
 def _feed_items(conn: Connection, rows: Sequence[Any]) -> list[FeedItem]:
-    """Build the items of ``rows``, fetching the tags of all of them in one query."""
+    """Build the items of ``rows``: the tags of all posts in one query, the cards counted in one."""
     if not rows:
         return []
-    tag_rows = conn.execute(_TAGS_SQL, {"ids": [row.item_id for row in rows]}).all()
     by_item: dict[str, list[Any]] = {}
-    for tag_row in tag_rows:
-        by_item.setdefault(tag_row.item_id, []).append(tag_row)
-    return [_feed_item(row, by_item.get(row.item_id, [])) for row in rows]
+    post_ids = [row.item_id for row in rows if row.item_type == "post"]
+    if post_ids:
+        for tag_row in conn.execute(_TAGS_SQL, {"ids": post_ids}).all():
+            by_item.setdefault(tag_row.item_id, []).append(tag_row)
+    cards = _readable_cards(conn, [row.item_id for row in rows if row.item_type == "card"])
+    older = [
+        cards[row.item_id].latest
+        for row in rows
+        if row.item_id in cards and cards[row.item_id].latest < row.seq
+    ]
+    times: dict[int, datetime] = {}
+    if older:
+        for found in conn.execute(_EVENT_TIMES_SQL, {"seqs": older}):
+            times[found.seq] = _moment(found.recorded_at)
+    items: list[FeedItem] = []
+    for row in rows:
+        item = _feed_item(row, by_item.get(row.item_id, []))
+        card = cards.get(row.item_id)
+        items.append(item if card is None else _as_read(item, row, card, times))
+    return items
 
 
 def _labels(conn: Connection, record_ids: Sequence[str]) -> dict[str, str]:
@@ -190,6 +298,10 @@ def list_feed(
       and topic tags, never mentions) or, with a leading ``@``, a mention (``@party:fab-a``).
     * ``before_seq``: only items with a smaller ``seq`` (the previous page's ``next_before``).
 
+    A card is shown as this viewer reads it: ``event_count``, ``record_ids``, ``summary``, ``at``
+    and ``seq`` come from the events whose records they may read. The order, the cut and
+    ``next_before`` follow the stored values.
+
     Retracted posts are listed as tombstones (``retracted`` true, summary ``[retracted]``), except
     in a ``tag`` feed (their non-record tags are gone). ``labels`` maps each record id of the items
     to its key, else its title. ``suggestions`` stays empty (see ``feed_suggestions``).
@@ -211,10 +323,9 @@ def list_feed(
     if record_id is not None:
         params["record_ids"] = _about_ids(conn, record_id, include_linked)
         bindings.append(bindparam("record_ids", expanding=True))
-        clauses.append(
-            "i.item_id IN (SELECT t.item_id FROM cur_feed_tags t "
-            "WHERE t.kind = 'record' AND t.record_id IN :record_ids)"
-        )
+        about_clause, about_params = _about_clause()
+        clauses.append(about_clause)
+        params.update(about_params)
     if tag is not None:
         # A mention is looked up as "@..."; any other tag matches signal, code and topic tags.
         key = tag[1:] if tag[:1] in ("#", "@") else tag
@@ -235,7 +346,8 @@ def list_feed(
     return FeedPage(
         items=items,
         labels=_labels(conn, about),
-        next_before=items[-1].seq if more and items else None,
+        # the stored seq: the list is ordered and cut by stored values
+        next_before=rows[limit - 1].seq if more and items else None,
     )
 
 

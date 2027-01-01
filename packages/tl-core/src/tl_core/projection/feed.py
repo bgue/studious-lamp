@@ -8,7 +8,8 @@ rows this projector already wrote; no clock, no outside reads):
   feeds but stays in the feed of the records it referenced.
 * Every other event (the projector sets ``handles_all``) goes through the card rules in
   ``tl_core.feed.cards``. They decide, per scope, whether the event extends the open card, starts
-  a new one, closes it, or is ignored. A card's subject records are rows of ``cur_feed_tags``.
+  a new one, closes it, or is ignored. A card's subject records are rows of ``cur_feed_tags``,
+  one per (card, record, event).
 
 A scope has at most one open card, and it is the scope's newest card: the projector closes a card
 before it opens the next, and runs under the ledger's single-writer lock. The table has no unique
@@ -18,7 +19,9 @@ is one transaction, quadratic in the number of cards. The property test in
 old unique index until it is dropped (a migration).
 
 It must see every event, in ``seq`` order, for its cards to equal those of a rebuild; ``rebuild``
-replays the whole ledger, so they do. It reads only its own tables, so rebuilding it alone is safe.
+replays the whole ledger, so they do. Beside its own tables it reads only which records a file,
+link, enrichment value or action invocation belongs to, which never changes once written, so
+rebuilding it alone is safe.
 """
 
 from __future__ import annotations
@@ -58,13 +61,22 @@ _INSERT_ITEM_SQL = text(
     ":event_type, :event_count, :first_us, :first_seq, :open_scope, :retracted, "
     ":retract_reason, :edit_count, :reactions_json, :version)"
 )
-_FILE_RECORD_SQL = text("SELECT record_id FROM cur_files WHERE file_id = :file_id")
+# Events whose payload may name no record: the row their stream id points at names it. Those rows'
+# records are fixed when the row is made, by an earlier event, so a rebuild reads the same ones.
+_STREAM_RECORDS_SQL: dict[str, Any] = {
+    "File": text("SELECT record_id FROM cur_files WHERE file_id = :id"),
+    "Enrichment": text("SELECT target_id FROM cur_enrichment_value WHERE value_id = :id"),
+    "Action": text(
+        "SELECT record_id FROM cur_action_invocation_target WHERE invocation_id = :id "
+        "ORDER BY record_id"
+    ),
+    "Link": text("SELECT from_id, to_id FROM cur_links WHERE link_id = :id"),
+}
 _INSERT_TAG_SQL = text(
     "INSERT INTO cur_feed_tags (tag_row_id, item_id, scope, kind, tag_text, tag_key, namespace, "
     "record_id, start_pos, end_pos, seq) VALUES (:tag_row_id, :item_id, :scope, :kind, "
     ":tag_text, :tag_key, :namespace, :record_id, :start_pos, :end_pos, :seq)"
 )
-_TAG_EXISTS_SQL = text("SELECT 1 FROM cur_feed_tags WHERE tag_row_id = :tag_row_id")
 # The open card of a scope is its newest card (a card opens only after the previous one closed), so
 # the lookup reads the newest card by (scope, first_seq) and looks at its ``open_scope``. It does
 # not search for ``open_scope = :scope``: on Postgres every closed card leaves a dead entry under
@@ -117,9 +129,10 @@ def _tag_params(
     start: int,
     end: int,
     seq: int,
+    row: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "tag_row_id": f"{item_id}|{kind}|{key}|{start}",
+        "tag_row_id": f"{item_id}|{kind}|{key}|{start if row is None else row}",
         "item_id": item_id,
         "scope": scope,
         "kind": kind,
@@ -274,15 +287,17 @@ class FeedProjector:
 
     @staticmethod
     def _subjects(conn: Connection, event: Event) -> list[str]:
-        """The records the card of ``event`` is about: ``subjects_of``, and for a file event that
-        names none (``File.Processed`` and ``File.Rejected`` carry the file, not the record) the
-        record the file belongs to, so that a card about a file of a hidden record is hidden with
-        it (ADR-0016; the P1-I6 security re-check)."""
+        """The records the card of ``event`` is about: ``subjects_of``, and for a file, link,
+        enrichment or action event whose payload names none, the records of the row its stream is
+        (``File.Processed`` carries the file, ``Enrichment.Accepted`` the value, ``Action.Running``
+        the invocation, ``Link.Retracted`` nothing), so that the card is hidden with them
+        (ADR-0016; the P1-I6 security re-check, P2-READY S2)."""
         found = subjects_of(event)
-        if found or not event.event_type.startswith("File."):
+        query = _STREAM_RECORDS_SQL.get(event.event_type.partition(".")[0])
+        if found or query is None:
             return found
-        row = conn.execute(_FILE_RECORD_SQL, {"file_id": event.stream_id}).first()
-        return [str(row.record_id)] if row is not None and row.record_id else []
+        rows = conn.execute(query, {"id": event.stream_id}).all()
+        return list(dict.fromkeys(str(value) for row in rows for value in row if value))
 
     def _cards(self, conn: Connection, event: Event) -> None:
         found = conn.execute(_OPEN_CARD_SQL, {"scope": event.scope, "seq": event.seq}).first()
@@ -358,6 +373,6 @@ class FeedProjector:
                 start=0,
                 end=0,
                 seq=event.seq,
+                row=event.seq,  # one row per card, record and event: readers count per event
             )
-            if conn.execute(_TAG_EXISTS_SQL, {"tag_row_id": params["tag_row_id"]}).first() is None:
-                conn.execute(_INSERT_TAG_SQL, params)
+            conn.execute(_INSERT_TAG_SQL, params)

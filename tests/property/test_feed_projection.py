@@ -197,6 +197,12 @@ def test_feed_projection_rebuild_equals_live_and_cards_follow_the_rules(
                     "FROM cur_feed_items WHERE item_type = 'card' ORDER BY seq"
                 )
             ).all()
+            tagged = conn.execute(
+                text(
+                    "SELECT item_id, record_id, seq, tag_row_id FROM cur_feed_tags "
+                    "WHERE item_id LIKE 'card:%'"
+                )
+            ).all()
     finally:
         engine.dispose()
 
@@ -205,6 +211,10 @@ def test_feed_projection_rebuild_equals_live_and_cards_follow_the_rules(
     for r in found:
         actual.setdefault(r.scope, []).append((r.item_id, r.event_type, r.event_count, r.seq))
     assert actual == {scope: sorted(rows, key=lambda c: c[3]) for scope, rows in expected.items()}
+    # one record tag per (card, record, event): every record event of a card is told apart
+    about = {e.seq: e.stream_id for e in events if e.event_type.startswith("Record.")}
+    assert sorted((r.record_id, r.seq) for r in tagged) == sorted((v, k) for k, v in about.items())
+    assert len({r.tag_row_id for r in tagged}) == len(tagged)
     for scope in SCOPES:
         assert sum(1 for r in found if r.scope == scope and r.open_scope) <= 1
 
