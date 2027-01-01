@@ -70,3 +70,24 @@ Never `tests/confidentiality`: if one of its files writes an id as typed text, g
 
 ## Gate
 Touched test files on both databases, `just check`. The full suite on both databases runs on GitHub.
+
+## Round 3 (security review of 406dad9b5: changes requested)
+The rule is right; its list blocks two legal agent acts and has one way round. Probes of the review: `/tmp/claude-0/rev-s3b.gBX6`.
+| F | Do |
+|---|---|
+| F1 HI | `Step.Recorded`: `("proposal", "id")` is a reference (the server stamps it when a person accepts an agent's `RecordStep`). Then look for every other event field that the SERVER fills with an id and that no test of this branch wrote: run the suites below and read every `model`/payload class of the scanned streams |
+| F2 HI | `CreateFromFragment.fragment`: in `tl_core/typed_ids.py`, for this command and field only, a canonical fragment (`tl_core.locators.fragment`, parse only) passes with the ids of its path, which count as carried for the summary. Free text in its query stays refused. Do NOT touch `packages/tl-modules/models` or `tl_core/viewer` |
+| F3 HI | `numbering` and `options` join the open dictionaries. The rule: inside any open dictionary of a command (`dict[str, Any]`-like field of a command model) nothing is a reference by its name. Add a test that walks every proposable command's model and fails when it holds an open dictionary that is neither in `_TYPED` nor on a short list with a reason |
+| F4 MD | Typed message text: `PostThreadMessage.body` and the text of a dispatch from a thread (person or agent) refuse an id, in the handler, with the same message (ADR-0103 row 20). `record_refs`, cards and server lines stay. A message that arrives from outside (SMS, chat bridge) is never refused or lost: it is stored as it came, as today; say so in the report and the docstring |
+| F5 MD | `packages/tl-web/tests/test_web_step_confirm_register.py:144-145` use `new_ulid()[-12:]`. The report lists every suite that was run |
+| F6 LO | `refuse_record_ids` on the source fields whose text is copied into checked streams: scope item description, document number, crew name, system title, tag title and service, so the author gets the error, not the next person. Only for new text: an unchanged old value never blocks an edit of another field |
+| F7 LO | The technical register's import preview marks a row with an id in its text invalid, with its line number, as other invalid rows |
+| F8 LO | `goal_ref` leaves the intent list |
+| F9 LO | The report says that photo and signature answers are refused in a proposal. `reference_paths` of the forms module answers the same for an unknown template and one the proposer may not read |
+
+Suites, each its own session, SQLite: `packages/tl-mcp/tests`, `packages/tl-modules/models/tests`, route, assign, techreg,
+quality, completions, documents, forms, awp, materials, requisitions, engineering tests, `tests/services`, `tests/kit`,
+`packages/tl-web/tests/test_web_step_confirm*.py`, `test_web_create*.py`, `test_registers.py`; touched files on Postgres too.
+The full run of round 2 is GitHub run 53203452310: read its failed jobs with `gh api` (REST only) when it is done and
+account for each in the report. Allowed paths, added: the files named above, the handlers of F4 and F6, and their tests.
+Mutants: sentinel, and one per F1 to F4 and F6.
