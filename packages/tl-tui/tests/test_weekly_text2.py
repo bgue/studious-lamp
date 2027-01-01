@@ -196,7 +196,7 @@ def test_progress_summary_joins_the_two_kpi_lines_with_a_dot() -> None:
 
 
 def test_a_date_with_a_time_reads_with_a_space() -> None:
-    from tl_tui.awp_text import EMPTY, date_text
+    from tl_tui.awp_text import date_text
 
     assert date_text("2026-11-03") == "2026-11-03"
     assert date_text("2026-11-03T08:00") == "2026-11-03 08:00"
