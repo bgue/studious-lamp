@@ -13,7 +13,7 @@ Model: `pages/correspondence.py`. Class on `WebLog["LookAheadLine"]` (`present.w
 - `weeks`: `request.query_params["weeks"]` if ASCII digits in 1..26, else 4.
 - Schedules: `[s for s in client.list_schedules(project) if s.current_snapshot_number is not None]` (the route
   answers 409 for one with no published snapshot, so it is never asked). `?schedule=` picks by `code`; none given: the
-  first; a code not in that list: the one 404 (raise `tl_core.services.errors.RecordNotFoundError`).
+  first; a code not in that list: the one 404 (raise `tl_api.errors.ApiError(404, ...)`; pages may not import `tl_core.services`).
 - Rows: `body = client.get_awp_look_ahead(project, code, weeks=weeks)`; `look_ahead_lines(body)` (`cast` to
   `LookAheadView`: same attribute names). No schedule: no rows, summary `weekly_text.NO_SCHEDULE`.
 - Columns `LOOK_AHEAD_COLUMNS`, cells `look_ahead_cells`, `row_key` = `line_key(row)`, `row_record` =

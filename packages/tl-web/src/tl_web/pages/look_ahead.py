@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlencode
 
 from fastapi import Request, Response
-from tl_core.services.errors import RecordNotFoundError
+from tl_api.errors import ApiError
 
 from tl_web import present
 from tl_web.log import WebLog, register
@@ -76,7 +76,7 @@ class LookAheadWebLog(WebLog[Line]):
             if code:
                 found = [s for s in listed if s.code == code]
                 if not found:
-                    raise RecordNotFoundError(f"no published schedule {code!r}")
+                    raise ApiError(404, "not_found", "no published schedule with that code")
                 self._picked = found[0]
             else:
                 self._picked = listed[0] if listed else None
