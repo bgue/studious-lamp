@@ -1,0 +1,3 @@
+{% extends "log.html" %}
+{% block nav %}<p class="tl-links">{% for label, url, current in schedules %}<a class="tl-btn" href="{{ url }}"{% if current %} aria-current="true"{% endif %}>{{ label }}</a> {% endfor %}</p>
+<p class="tl-links">{% for label, url, current in spans %}<a class="tl-btn" href="{{ url }}"{% if current %} aria-current="true"{% endif %}>{{ label }}</a> {% endfor %}</p>{% endblock %}
