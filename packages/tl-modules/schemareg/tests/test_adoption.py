@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 from tl_adapters.db import open_uow
 from tl_mod_schemareg import analysis
@@ -18,6 +21,10 @@ from tl_mod_schemareg.testing import (
     add_required_property,
     publish_version,
 )
+
+# the route packages and travelers are shared with test_impact
+sys.path.insert(0, str(Path(__file__).parent))
+import route_travelers as rtr  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 PKG = "co.acme.engineering"
 
@@ -175,3 +182,23 @@ def _required_two(data: dict) -> None:  # type: ignore[type-arg]
         "range": "string",
         "required_in_states": ["Design"],
     }
+
+
+def test_a_digest_from_before_a_new_traveler_is_refused(world: RegistryWorld) -> None:
+    travelers = rtr.started(world, tag=False)
+    travelers.traveler()
+    rtr.publish(world, "1.1.0", rtr.reword, tag=False)
+    read = rtr.impact(world, "1.1.0").digest
+    travelers.traveler()
+    with pytest.raises(ImpactReviewRequiredError) as seen:
+        rtr.adopt(world, "1.1.0", impact_sha256=read)
+    now = rtr.impact(world, "1.1.0").digest
+    assert now != read and now in str(seen.value)
+    assert "open travelers" in str(seen.value) and "since" in str(seen.value)
+    rtr.adopt(world, "1.1.0", impact_sha256=now)
+    assert versions_of(world, rtr.PROJECT, rtr.NAME) == ["1.1.0"]
+
+
+def versions_of(world: RegistryWorld, project: str, package: str) -> list[str]:
+    schema = world.provider.effective(f"project:{project}")
+    return [p.version for p in schema.packages if p.name == package]

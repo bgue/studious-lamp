@@ -8,15 +8,25 @@ make them.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 import pytest
 from docworld import World, forge
 from tl_adapters.db import open_uow
+from tl_core import confidentiality
+from tl_core.ledger import NewEvent
+from tl_core.services.commands import Command
+from tl_core.util import new_ulid
+from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_documents import reports
 from tl_mod_documents.errors import DocumentNotFoundError
 
 SCOPE = "project:P123"
 TODAY = date(2026, 10, 20)
+
+
+class _Cmd(Command):
+    """A command carrier for seeding."""
 
 
 def transmittal_events(
@@ -409,3 +419,71 @@ def test_stale_pins_name_the_document_the_pin_and_what_replaced_it(busy: World) 
     assert first.newer_codes == ["B", "C"] and first.link_status == "stale"
     assert first.linked_type == "core.Record" and first.link_id == pinned
     assert other == []
+
+
+def test_the_register_counts_no_stale_link_from_a_hidden_post(busy: World) -> None:
+    """ADR-0016: a post that tags a restricted record, and its links, are not there (F4)."""
+    doc = busy.document("ISO-1234").id
+    who: dict[str, Any] = {"actor": "user:u", "source": "test", "scope": SCOPE}
+    with confidentiality.system_view(), open_uow(busy.db) as uow:
+        secret = create_item(
+            uow,
+            _Cmd(**who),
+            subject="subject",
+            direction="in",
+            medium="letter",
+            received_via="manual",
+            confidentiality="restricted",
+            received_on=date.today().isoformat(),
+            received=True,
+        ).stream_id
+    post_id, link_id = new_ulid(), new_ulid()
+    tag = {"text": "x", "kind": "record", "start": 0, "end": 2, "record_id": secret}
+    posted = {
+        "post_id": post_id,
+        "body": "#x",
+        "author": "user:u",
+        "importance": "normal",
+        "tags": [tag],
+        "record_ids": [secret],
+    }
+    added = {
+        "link_id": link_id,
+        "from_ref": post_id,
+        "to_ref": doc,
+        "relation": "references",
+        "pin": None,
+        "source": "manual",
+        "note": None,
+    }
+    flagged = {"link_id": link_id, "status": "stale", "reason": "old"}
+    with open_uow(busy.db) as uow:
+        for stream, kind, events in (
+            (post_id, "core.ActivityPost", [NewEvent(event_type="Feed.Posted", payload=posted)]),
+            (
+                link_id,
+                "core.Link",
+                [
+                    NewEvent(event_type="Link.Added", payload=added),
+                    NewEvent(event_type="Link.Flagged", payload=flagged),
+                ],
+            ),
+        ):
+            uow.append(
+                stream_id=stream,
+                stream_type=kind,
+                scope=SCOPE,
+                expected_version=0,
+                events=events,
+                actor="user:u",
+                source="test",
+                correlation_id=new_ulid(),
+            )
+
+    def stale() -> int:
+        with conn_of(busy) as uow:
+            return reports.document_register(uow.conn(), SCOPE)[0].stale_links
+
+    assert stale() == 0
+    with confidentiality.system_view():
+        assert stale() == 1

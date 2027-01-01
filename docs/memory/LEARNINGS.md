@@ -575,3 +575,12 @@ The impact report of a package is stored in an event the whole company can read,
   Two units that each passed review made a fault together: the permit list showed the action form in the panel, apart from its row, and on a
   slow line one permit's Suspend form stood under another's number. Evidence: P2-WEB closing review F1. Do: after the last merge, review
   the whole range once, drive lists with delayed answers in a browser, and let every form name the record it acts on.
+- **L-P2-WEB-4** · 2027-01-01 · tags: web, review
+  A slow-line test with two rows does not cover two buttons of one row: each htmx button has its own queue, so the later press can lose. Everything that fills one panel must share one queue (`hx-sync` on the panel), and only the form's own answer may release what was locked for it.
+  Evidence: P2-WEB B closing review F1 and its second reads; `test_web_weeks_acts.py`. Status: active
+- **L-P2-WEB-5** · 2027-01-01 · tags: web, tests
+  A page can pass its own tests and break the import rules of the web package. Run `test_web_imports.py` on every page branch before its merge; name it in the ticket's gate.
+  Evidence: B-T08 imported `tl_core.services.errors`; found only by the full hosted run. Status: active
+- **L-P2-READY-1** · 2027-01-01 · tags: tests, confidentiality
+  A leak test that looks for a phrase passes without testing anything once the phrase is reworded. Assert too that a reader who may see the text does see it.
+  Evidence: S2, `test_confidentiality_walk.py` looked for "clearancegranted". Status: active

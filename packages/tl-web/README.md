@@ -40,14 +40,24 @@ Path `/web/p/{project}/<slug>`.
 - Site pages (P2-WEB A; `pages/today.py`, `inspections.py`, `permits.py`, `feed.py`):
   - `/web/` goes (303) to `today` of `TL_PROJECT`, and answers 404 without it. `today` has one link per list the
     reader may open. Inspections, permits, the two registers and my work carry the count of the rows of the page they
-    link (`500+` when cut); the others carry none. A list the reader is refused has no entry.
+    link (`500+` when cut; permits also say how many are Active); the others carry none. A list the reader is refused has no entry.
   - `inspections`: `?state=` (a state word), `?mine=true` (the viewer's own), `?day=today` (Scheduled, on or before the
-    site's today; it overrides `state`). Any other value is absent. The panel offers "Record result" when the server does.
+    site's today; it overrides `state`). Any other value is absent. "Record result" is in the action bar when the server offers it.
   - `permits`: the live permits by area (Active, Lapsed, Suspended). `?view=all` lists the whole list (at most 500).
     The summary says "as of" the clock, in UTC. The panel's Suspend needs no version; Resume needs `version` and `gas`
     (the version and the gas tests its form showed) and is refused without them (422), or when the version is stale.
   - `feed`: read only. `?type=post|card` and `?before=<seq>` (an older page); any other value is as if absent.
   - A record key of the project (`records/<KEY>`) goes (303) to the id address; a form distribution goes to `my forms`.
+- Office pages (P2-WEB B; `proposals.py`, `weeks.py`, `look_ahead.py`, `commercial.py`, `submissions.py`, `tags.py`):
+  - `proposals`: the open proposals, read only: a person decides them on the command line. The read takes the oldest
+    500 filed and then drops what the reader may not see, so the page says "from the oldest 500 filed".
+  - `weeks`, `weeks/<week>/do/<command>`: the weekly plans with their acts (Open this week, Commit, Done, Missed, Close
+    week). Every form but Open carries the plan version it showed, and a stale one is refused; Commit, Done
+    and Missed ask for the IWP.
+  - `look-ahead`: `?schedule=` and `?weeks=`; a schedule that is unknown or not published is the one 404.
+  - `commercial`: the commercial register, for readers the register lets in; `submissions`: sent forms and their answers.
+  - `tags`: the tag register. Tags, schedules and activities carry no confidentiality class, as in the terminal; both
+    pages say so.
 - Registers of kit modules (`docs/build-spec/module-kit.md`): `registers` lists them, `registers/<slug>` is the log.
   `pages/registers.py` serves every one from its declaration; a new kit module adds no page, action or create form here.
 - Twins of the register screens, one line each:
@@ -81,7 +91,7 @@ Path `/web/p/{project}/<slug>`.
    Hooks that are not in the list: `HIDE_FORBIDDEN = True` (a refused word is the one 404 page, not a 403; the permit
    and inspection logs set it); `kept_query()` (the page's own recognised values, which panels and the filter box keep);
    `row_version()` (the version a panel command takes; a Resume without one is refused, so a log that offers Resume
-   returns it); `panel_links()` (links under the panel, such as a bound form); `webroute.page_now()` (the one clock seam:
+   returns it); `panel_links()` (links in the action bar, such as a bound form); `webroute.page_now()` (the one clock seam:
    read it before the rows of a page that says "as of").
 3. Route `@router.get("/p/{project}/<slug>")` returns `<Log>.page(request, project, q=, sel=, mode=)`.
 4. Add a `MIRRORS` row in `reads.py` for each read the page needs. A read the client lacks is a stop, not a new query.

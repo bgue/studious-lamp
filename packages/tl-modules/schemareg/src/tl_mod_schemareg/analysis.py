@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -20,6 +20,7 @@ from tl_core.forms.message import message_problems, numbering_code_problem
 from tl_core.forms.registry import UNCHECKED_STEP_KINDS
 from tl_core.forms.rules import validate_questions
 from tl_core.forms.types import FORMAT_3
+from tl_core.modules import load_modules
 from tl_core.numbering.config import get_numbering
 from tl_core.routes import condition_problems
 from tl_core.schema_provider import DirectorySchemaProvider, get_provider
@@ -32,11 +33,26 @@ from tl_schema.registry import PackageError, PackageRegistry, parse_package
 
 from tl_mod_schemareg.errors import InvalidSchemaPackageError
 from tl_mod_schemareg.impact import impact_report
-from tl_mod_schemareg.impact_types import ImpactFacts, ImpactReport, Reference
+from tl_mod_schemareg.impact_types import ImpactFacts, ImpactReport, Reference, RouteReach
 from tl_mod_schemareg.limits import MAX_CONTENT_BYTES, MAX_PROJECT, WAIVER_MAX_DAYS
 
 _PROJECT = re.compile(r"[A-Za-z0-9_.-]+")
 _PATH = re.compile(r"psets\.[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+")
+#: The codes of ``classify`` for a route change that reaches travelers already made.
+_ROUTE_CODES = frozenset({"route_changed", "route_removed", "route_version_added"})
+#: The open travelers of a scope, by the route they are on, that ``due`` of
+#: ``tl_mod_route.reconfigure_reads`` would take: read from its tables, as schemareg does not
+#: depend on the route module. Not of an issue or a system, and not long.
+_TRAVELERS = (
+    "SELECT t.route_package, t.route_id, t.route_version, COUNT(*) AS n "
+    "FROM cur_route_traveler t JOIN cur_core_record r ON r.id = t.id "
+    "LEFT JOIN cur_core_subject ss ON ss.id = t.subject_id "
+    "LEFT JOIN cur_core_record up ON up.id = ss.subject_id "
+    "WHERE r.scope = :scope AND r.voided = :no "
+    "AND COALESCE(r.status, 'Open') IN ('Open', 'In progress') "
+    "AND t.subject_type NOT IN ('quality.Issue', 'completions.System') AND up.id IS NULL "
+    "AND {visible} GROUP BY t.route_package, t.route_id, t.route_version"
+)
 
 
 @dataclass(frozen=True)
@@ -381,6 +397,55 @@ def find_references(conn: Connection, wanted: set[str]) -> list[Reference]:
     return found
 
 
+def route_reaches(
+    conn: Connection, scope: str, old: PackageDoc, new: PackageDoc
+) -> list[RouteReach]:
+    """The route versions that moving ``scope`` from ``old`` to ``new`` (two editions of one
+    package, in either order) changes, removes or adds where work follows, each with the open
+    travelers it reaches. Empty without the route module.
+
+    A new version reaches the travelers below it; a changed or removed one those on it. A
+    traveler already on ``new`` is not reached. As in ``gather_facts``, only travelers the lowest
+    reader may read are counted (ADR-0016)."""
+    if old.version == new.version or all(spec.name != "route" for spec in load_modules()):
+        return []
+    # classify takes the higher version second; for a move down, only the number is made higher
+    compared = new
+    if version_tuple(new.version) < version_tuple(old.version):
+        major = version_tuple(old.version)[0] + 1
+        compared = new.model_copy(update={"version": f"{major}.0.0"})
+    changed = {
+        c.path: c.code for c in classify_packages(old, compared).changes if c.code in _ROUTE_CODES
+    }
+    if not changed:
+        return []
+    clause, params = confidentiality.not_hidden("t.id", confidentiality.LOWEST)
+    rows = conn.execute(
+        text(_TRAVELERS.format(visible=clause)), {**params, "scope": scope, "no": False}
+    )
+    travelers = [
+        (str(r.route_id), int(r.route_version), int(r.n))
+        for r in rows
+        if str(r.route_package).partition("@")[0] == new.package
+        and str(r.route_package) != new.key()
+    ]
+    found: list[RouteReach] = []
+    for route in {(r.id, r.version) for r in (*old.routes, *new.routes)}:
+        route_id, version = route
+        target = f"routes.{route_id}.v{version}"
+        code = changed.get(target)
+        if code is None:
+            continue
+        added = code == "route_version_added"
+        count = sum(
+            n
+            for name, on, n in travelers
+            if name == route_id and (on < version if added else on == version)
+        )
+        found.append(RouteReach(target, code, count))
+    return sorted(found, key=lambda reach: reach.target)
+
+
 def analyse(conn: Connection, doc: PackageDoc) -> Analysis:
     """Classification against the version below, and the impact on the scope's records."""
     before, after, scope = trial_schemas(doc)
@@ -418,6 +483,11 @@ def project_impact(
     except (PackageError, SchemaCompileError) as exc:
         raise InvalidSchemaPackageError(f"{package}@{version} does not compose: {exc}") from exc
     facts = gather_facts(conn, scope, before, after)
+    in_force = {ref.name: ref.version for ref in before.packages}.get(package)
+    if in_force is not None:
+        registry = held.registry()
+        old, new = registry.get(package, in_force), registry.get(package, version)
+        facts = replace(facts, route_reaches=route_reaches(conn, scope, old, new))
     return impact_report(before, after, facts), before, after
 
 

@@ -117,7 +117,9 @@ def test_seven_regions_the_summary_and_the_look_ahead_columns(look: LookWeb, htm
     doc = htmlkit.parse(page.text)
     assert doc.regions() == list(htmlkit.LOG_REGIONS)
     assert doc.status().startswith("4 weeks, ")
-    assert doc.status().endswith(" · schedule MAIN")
+    assert doc.status().endswith(
+        " · schedule MAIN · schedules and activities carry no confidentiality class"
+    )
     assert doc.headers("log-table")[0] == "Activity"
 
 

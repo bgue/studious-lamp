@@ -34,6 +34,7 @@ MAX_WEEKS = 26
 SPAN_WEEKS = (4, 8, 13, 26)
 #: The most IWPs one list asks for (the route's own maximum).
 IWP_LIMIT = 500
+ACTIVITIES_NOTE = "schedules and activities carry no confidentiality class"
 IWP_CUT = " · IWPs past the first 500 by number are not joined"
 
 Line = present.weekly_text.LookAheadLine
@@ -101,7 +102,7 @@ class LookAheadWebLog(WebLog[Line]):
         summary = present.weekly_text.look_ahead_summary(view) + f" · schedule {schedule.code}"
         if len(self.client.list_iwps(self.project, limit=IWP_LIMIT)) == IWP_LIMIT:
             summary += IWP_CUT
-        self._summary = summary
+        self._summary = f"{summary} · {ACTIVITIES_NOTE}"
         return present.weekly_text.look_ahead_lines(view)
 
     def row_key(self, row: Line) -> str:

@@ -712,8 +712,9 @@ def hidden_event_streams(
     """The ids among ``(stream_id, stream_type)`` pairs whose events the viewer must not read.
 
     A stream is hidden when it is a hidden record, a link with a hidden end, a file of a hidden
-    record, or a feed item about a hidden record. Account, webhook, proposal and setting streams
-    are not records and are never hidden here.
+    record, or a feed item about a hidden record. An end of a link that is such a feed item is a
+    hidden end. Account, webhook, proposal and setting streams are not records and are never
+    hidden here.
     """
     who = viewer if viewer is not None else current_viewer()
     ids = sorted({stream for stream, _ in streams if stream})
@@ -734,6 +735,7 @@ def hidden_event_streams(
     # inside each statement: Postgres planned the inlined chain again for every one (P2-UX2-TW1).
     # A NULL column names nothing, as ``col IN (...)`` never matched it.
     about: dict[str, set[str]] = {}  # record id -> the streams that are about it
+    ends: dict[str, set[str]] = {}  # end of a link -> the links that have it
     for start in range(0, len(ids), 500):
         chunk = ids[start : start + 500]
         queries = (
@@ -754,6 +756,20 @@ def hidden_event_streams(
                 for record in row[1:]:
                     if record is not None:
                         about.setdefault(str(record), set()).add(str(row[0]))
+                        if query == queries[0]:  # the links: an end may be a post
+                            ends.setdefault(str(record), set()).add(str(row[0]))
+    # A link from or to a post is about the records the post tags (P2-READY S7). The tags are
+    # read once for each end, however many links share it: a join of links and tags would give a
+    # row for every pair.
+    tags = text(
+        "SELECT t.item_id, t.record_id FROM cur_feed_tags t "
+        "WHERE t.item_id IN :_cf_ids AND t.kind = 'record'"
+    ).bindparams(bindparam("_cf_ids", expanding=True))
+    items = sorted(ends)
+    for start in range(0, len(items), 500):
+        for item, record in conn.execute(tags, {"_cf_ids": items[start : start + 500]}):
+            if record is not None:
+                about.setdefault(str(record), set()).update(ends[str(item)])
     for record in hidden_among(conn, sorted(about), who):
         hidden.update(about[record])
     return hidden
