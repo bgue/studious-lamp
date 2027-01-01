@@ -6,17 +6,18 @@ Worktree `/home/user/wt/web-b-t03`
 
 ## Goal
 `/web/p/{project}/weeks` lists the weekly plans, latest first; the panel shows one week with its commitments and PPC.
-No button (B-S2 adds the acts). Keep the POST stub `week_act` of the module as it is.
+No button (B-S2 adds the acts). Keep the stubs `week_form` and `week_act` of the module as they are.
 
 ## Interfaces
 Model: `pages/requisitions.py`. `LOG_NAME = "Weekly plans"`, `HIDE_FORBIDDEN = True`, `register("weeks", ...)`,
 `LABEL_TYPES = ("awp.IWP",)` if the labels load; else leave the default.
-Rows: `client.list_weekly_plans(project)` (`WeekRow`: `id, key, week, state, ppc`). Columns
+Rows: `client.list_weekly_plans(project, limit=520)` (`WeekRow`: `id, key, week, state, ppc`). Columns
 `present.weekly_text.WEEK_COLUMNS`, cells `week_cells(row)`, `row_key` = `row.id`, `row_record` =
 `(row.week, f"Week {row.week}")`, so the panel address is `.../weeks/panel/2026-W45`.
 Panel: `detail = client.get_weekly_plan(project, row.week)` once; lines of `weekly_text.commitment_summary(detail)`,
 then `plan_panel(detail)`, then per commitment `commitment_panel(c, labels=self.labels)`. `actions_for` returns `[]`.
-A commitment whose IWP the reader may not read is already left out by the read: add no filter.
+A commitment whose IWP the reader may not read is already left out by the read, with the note "some commitments not
+shown": add no filter, show the note.
 
 ## Context (read these, nothing else)
 - `src/tl_web/pages/requisitions.py`, `src/tl_web/log.py` (class `WebLog`)

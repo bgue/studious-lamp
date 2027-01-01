@@ -19,7 +19,8 @@ Agent and `decided_by` go through `present.display.actor_label(self.labels, ...)
 Panel lines: `P<seq> · <summary>`, state, agent, what (`command_type` split into words), `decided by`, `reason`, intent
 when set, and "Accept or reject it with the command line." for a pending one. In `self.technical` only, add
 `proposal_id`, `tool` and the command fields as `name: value`.
-`kept_query()` returns `{"status": "all"}` when asked. Summary: `N proposals`, `+ " · first 500 shown"` at 500.
+`kept_query()` returns `{"status": "all"}` when asked. Summary: `N proposals · from the oldest 500 filed` (the
+read cuts before its class filter, so the page cannot know whether it was cut).
 
 ## Context (read these, nothing else)
 - `src/tl_web/pages/requisitions.py`, `src/tl_web/log.py` (class `WebLog`), `tests/test_web_requisition_log.py`

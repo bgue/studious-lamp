@@ -1,10 +1,10 @@
 # B-T01: read mirrors for the office pages
 
-Status: ready | Tier: ticket (cheapest) | review: full | Labels: tui, tests | Depends on: nothing
+Status: ready | Tier: builder | **merged only after the owner's yes to B-G1 (dependencies)** | review: full | Labels: tui, tests | Depends on: nothing
 Branch `p2/register-web-b-t01` off `p2/register` | Worktree `/home/user/wt/web-b-t01`
 
 ## Goal
-`WebReadClient` has twelve more reads, each calling the JSON route function, and `present` re-exports four text modules.
+`WebReadClient` has eleven more reads, each calling the JSON route function, and `present` re-exports four text modules.
 
 ## Interfaces
 Each method is `self._call(<route module>.<function>, ...)` with **every** route parameter passed (a `Query` default is not
@@ -22,15 +22,15 @@ a value). Names and parameters match `tl_tui/client.py`; `MIRRORS` maps method n
 | `list_tags(project, *, ...)` as the client protocol; `class_code`, `status`, `mnemonic`, `area`, `number_status`, `include_ended`, `limit`, `offset` | `engineering` | `list_tags` |
 | `get_tag(project, number)` | `engineering` | `get_tag` |
 | `list_schedules(project)` | `schedule` | `list_schedules` |
-| `get_schedule(project, code, *, limit, offset)` with the protocol's defaults | `schedule` | `get_schedule` |
 `present.py`: add `commercial_text`, `schedule_text`, `tag_text`, `weekly_text` to the `from tl_tui import (...)` list and
 `__all__` (checked 2027-01-01: none imports Textual).
 `pyproject.toml`: add `tl-mod-awp`, `tl-mod-correspondence`, `tl-mod-engineering`, `tl-mod-schedule`; `uv lock`.
 `get_awp_look_ahead` returns the route's body model; return it unchanged and annotate it so.
 
 ## Steps
-1. `reads.py` methods and twelve `MIRRORS` rows. 2. `present.py`. 3. `pyproject.toml`, `uv lock`.
-4. `tests/test_web_reads_mirror.py`: `len(MIRRORS) == 84` becomes 96; `ABSENT` gains the reads of one record the seeded
+1. `reads.py` methods and eleven `MIRRORS` rows. 2. `present.py`. 3. `pyproject.toml`, `uv lock`, `uv sync --all-packages -q`;
+`tests/test_declared_dependencies.py`: `KNOWN_UNDECLARED = {"tl-mod-documents", "tl-mod-materials"}`.
+4. `tests/test_web_reads_mirror.py`: `len(MIRRORS) == 84` becomes 95; `test_any_other_read_raises_unsupported_read` names `get_tag`: use an unmirrored read; `ABSENT` gains the reads of one record the seeded
 world does not hold; one comparison case per method as the file does for the others.
 
 ## Context (read these, nothing else)
@@ -38,7 +38,7 @@ world does not hold; one comparison case per method as the file does for the oth
 - `tests/test_web_reads_mirror.py`; the named functions only in `tl_api/routes/{proposals,awp_weeks,correspondence,engineering,schedule}.py`
 
 ## Allowed paths
-- `packages/tl-web/src/tl_web/{reads.py,present.py}`, `packages/tl-web/tests/test_web_reads_mirror.py`,
+- `packages/tl-web/src/tl_web/{reads.py,present.py}`, `packages/tl-web/tests/{test_web_reads_mirror.py,test_declared_dependencies.py}`,
   `packages/tl-web/pyproject.toml`, `uv.lock`, `docs/reports/P2-WEB/B-T01.md`
 
 ## Acceptance

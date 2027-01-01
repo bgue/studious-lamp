@@ -2,23 +2,24 @@
 
 ## BOARD
 B-T00 t todo f - stubs, walk; held B-G1
-B-T01 t todo f - read mirrors; W0
+B-T01 p todo f - read mirrors; W0, held B-G1
 B-S1 p todo f - demo red; W0
 B-T02 t todo f - proposals; W1 on t00
 B-T03 t todo f - weeks; W1 on t00
 B-T04 t todo f - commercial; W1 on t00
-B-T05 t todo f - submissions; W2, spec unwritten
-B-T06 t todo f - tags; W2, spec unwritten
-B-T07 t todo f - schedules; W2, spec unwritten
-B-T08 t todo f - look-ahead; W3, spec unwritten
-B-S2 p todo f - week acts; W3, spec unwritten
-B-T09 t todo f - today entries; W4, spec unwritten
+B-T05 t todo f - submissions; W1, spec unwritten
+B-T06 t todo f - tags; W1, spec unwritten
+B-T07 t abn - - folded into B-T08
+B-T08 t todo f - look-ahead; W2, spec unwritten
+B-S2 p todo f - week acts; W2, spec unwritten
+B-T09 t todo f - today entries; W3, spec unwritten
 
 ## DEC
 D1 2027-01-01 12 units; intake, evidence trail, certified, checklists, toolcrib dropped; README table
 D2 2027-01-01 read pages offer no action in list or panel; acts stay on the record page; README
 D3 2027-01-01 proposals and form decisions held (B-S3) until B1/B2; README
 D4 2027-01-01 week acts need their own POST route; its walk row is in B-G1; README
+D5 2027-01-01 plan check: all 15 accepted; README Plan check, rules for B-S2
 
 ## SEC
 

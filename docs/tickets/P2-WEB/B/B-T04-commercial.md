@@ -11,10 +11,11 @@ No button: the item's acts stay on its record page (the Open link).
 ## Interfaces
 Model: `pages/correspondence.py`. `LOG_NAME = "Commercial register"`, `HIDE_FORBIDDEN = True`,
 `LABEL_TYPES = ("correspondence.Correspondence",)`, `register("commercial", ...)`.
-Read: `register = client.list_commercial(project, only_open=..., time_bars_only=..., limit=500)`; rows are
+Read: `register = client.list_commercial(project, only_open=..., time_bars_only=..., limit=5000)`; rows are
 `register.lines`. `present.commercial_text`: `COMMERCIAL_COLUMNS`, `COMMERCIAL_DROP`,
 `commercial_cells(line, labels, technical=self.technical)`, `commercial_summary(register, only_open=, time_bars_only=)`,
-plus ` | as of <register.as_of>`, plus ` | first 500 shown` at 500.
+plus ` | as of <register.as_of>`, plus ` | of the newest 5000` at 5000 (the time bar
+filter and the totals run after the cut).
 `row_key` = `line.id`, `row_record` = `(line.number, line.subject)`, `actions_for` returns `[]`.
 Panel: `panel_page(row)` returns `commercial_text.commercial_page(client.get_commercial(project, row.number), self.labels,
 technical=self.technical, client=present.as_client(self.client))`.

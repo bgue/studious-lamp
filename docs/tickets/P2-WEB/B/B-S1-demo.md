@@ -16,11 +16,11 @@ Server start, cookie jar, Postgres create and drop: copy `dev/demos/P2-WEB-A.sh`
 | Clause | Records |
 |---|---|
 | 1 | two proposals filed by an agent token (`tests/test_api_proposals.py` `propose_create` shows the shape), one on a restricted record |
-| 2, 7 | a week opened with two Issued IWPs; commit, outcome and close by the web forms of B-S2 (post them as the page renders them) |
+| 2, 7 | a week opened with two Issued IWPs; commit and outcome by a plain user, close by a controller, by the web forms of B-S2 (post them as the page renders them) |
 | 3 | a seed commercial item, else one made and assessed through `/commands` |
 | 4 | one sent general form by a plain user, one draft of another account |
 | 5, 6 | seed tags, schedules and snapshots |
-| 8 | `/web/p/P200/today` links `proposals, weeks, commercial, submissions, tags, schedules`, only those the reader may open |
+| 8 | `/web/p/P200/today` links `proposals, weeks, look-ahead, commercial, submissions, tags`, only those the reader may open |
 Assert on page text, region ids and links, never on a CSS class. Page addresses: `/web/p/P200/<slug>`, panel
 `/web/p/P200/<slug>/panel/<number>`, `?sel=<number>`. Week act: `POST /web/p/P200/weeks/<week>/do/<command>` with the
 CSRF token and the hidden fields of the form on the page.
