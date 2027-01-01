@@ -370,7 +370,12 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
             ),
         ],
         route_package: Annotated[
-            str, Field(min_length=1, max_length=MAX_PACKAGE, description="`name@version`.")
+            str,
+            Field(
+                min_length=1,
+                max_length=MAX_PACKAGE,
+                description="The name of the route package, without a version.",
+            ),
         ],
         route_id: Annotated[str, Field(min_length=1, max_length=MAX_KEY)],
         route_version: Annotated[int, Field(ge=1)],

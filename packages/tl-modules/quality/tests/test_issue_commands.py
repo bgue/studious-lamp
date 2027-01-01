@@ -266,7 +266,11 @@ def test_the_word_alone_raises_no_inspection_word_is_asked(
 def test_the_route_commands_neither_make_nor_void_an_issues_traveler(world: RtWorld) -> None:
     issue = raise_issue(world)
     traveler = traveler_of(world, issue)
-    fields = {"route_package": PACKAGE, "route_id": "issue-ncr", "route_version": 1}
+    fields = {
+        "route_package": PACKAGE.partition("@")[0],
+        "route_id": "issue-ncr",
+        "route_version": 1,
+    }
     before = counts(world)
     for subject in (issue,):
         refused(
@@ -604,3 +608,15 @@ def test_the_void_of_its_traveler_voids_the_issue(
     assert _snapshot(world) == live
     rebuild_projections(world.db)
     assert _snapshot(world) == live
+
+
+def test_a_version_adopted_during_the_act_raises_no_issue(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = counts(world)
+    other = PACKAGE.partition("@")[0] + "@9.9.9"
+    monkeypatch.setattr(create, "adopted_package", lambda scope, name: other)
+    refused(
+        lambda: raise_issue(world), route_errors.RouteRuleError, route_errors.MSG_ROUTE_NOT_IN_FORCE
+    )
+    assert counts(world) == before

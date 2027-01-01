@@ -44,7 +44,6 @@ PROJECT = R.PROJECT
 Site = R.Site
 publish = R.publish
 DUE = f"{P}/reconfiguration-due"
-PACKAGE_V2 = "co.acme.routes@1.1.0"
 LINK = re.compile(rf'href="{P}/travelers/[^"]+/reconfiguration">([^<]+)</a>')
 MORE = re.compile(r'<a href="([^"]+)">More</a>')
 EMPTY = "No traveler is due."
@@ -169,7 +168,7 @@ def test_a_newer_version_and_a_changed_value_are_said_in_words(
     publish(schema_dir, 2)
     item = world.scope_item()
     world.set_class(item, "internal")  # a new item is hidden from everyone until it has a class
-    on_two = world.traveler("uma", item, route_package=PACKAGE_V2, route_version=2)
+    on_two = world.traveler("uma", item, route_package="co.acme.routes", route_version=2)
     world.set_psets(item, {"site": {"cold_weather": True}})  # the cold step is now part of it
     text = site.who("dora").get(DUE).text
     assert f">{world.key(on_two)}</a>" in text and CHANGED in text

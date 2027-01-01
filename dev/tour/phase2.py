@@ -231,7 +231,8 @@ def form_runner(ws: Workspace) -> None:
         app.push_screen(FormsLogScreen(app.client, PROJECT))
         await tk.until(pilot, lambda: len(app.screen.rows) > 0, "the form submissions")
         await pilot.press("2")
-        await tk.until(pilot, lambda: TOOLBOX_TALK in tk.screen_text(app), "the templates")
+        # the list is longer than the screen: wait for its count, not for the row
+        await tk.until(pilot, lambda: "form templates" in tk.screen_text(app), "the templates")
         table = app.screen.query_one("#log-table", DataTable)
         table.move_cursor(row=row_index(table, TOOLBOX_TALK))
         await tk.settle(pilot, 3)

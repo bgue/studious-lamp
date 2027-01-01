@@ -265,7 +265,7 @@ def travelers(world: World) -> str:
     status, got = api.command(
         "CreateTraveler",
         subject_id=weld,
-        route_package=f"{PACKAGE}@1.1.0",
+        route_package=PACKAGE,
         route_id="cs-butt-weld",
         route_version=1,
     )
@@ -543,7 +543,7 @@ def renew(world: World) -> str:
     made = lead.ok(
         "CreateTraveler",
         subject_id=world.item(FLAGGED),
-        route_package=f"{PACKAGE}@1.1.0",
+        route_package=PACKAGE,
         route_id="cs-butt-weld",
         route_version=1,
     )

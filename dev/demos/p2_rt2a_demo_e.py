@@ -325,7 +325,7 @@ def table(doors: Doors, at: Setup, mcp: Mcp) -> list[Surface]:
         ("get_traveler", t, "traveler", lambda v: {"key": v}),
         ("list_travelers", w, "weld", lambda v: {"subject_key": v}),
         ("propose_traveler", w, "weld", lambda v: {
-            "subject_key": v, "route_package": "co.acme.techreg.piping@1.1.0",
+            "subject_key": v, "route_package": "co.acme.techreg.piping",
             "route_id": "cs-butt-weld", "route_version": 1,
         }),
         ("propose_step_record", t, "traveler",
