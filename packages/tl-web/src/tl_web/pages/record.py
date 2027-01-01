@@ -55,8 +55,6 @@ from tl_web.webroute import not_found_page, web_router
 router = web_router()
 
 PERMIT_TYPE = "permits.Permit"
-#: The state line of a permit whose state the reader may not read.
-STATE_NOT_SHOWN = "state not shown"
 #: A form distribution has no page of its own: its notice ("the form is due") means my forms.
 DISTRIBUTION_TYPE = "forms.Distribution"
 
@@ -247,8 +245,8 @@ def _permit_status(client: WebReadClient, project: str, key: str) -> tuple[str, 
     except Exception as exc:
         if body_for(exc) is None:
             raise
-        return "", STATE_NOT_SHOWN
-    return state, f"{state} · as of {at:%Y-%m-%d %H:%M} UTC"
+        return "", present.permit_text.STATE_NOT_SHOWN
+    return state, present.permit_text.state_as_of(state, at)
 
 
 def _badges(client: WebReadClient, record_id: str, *, since: bool = True) -> str:
@@ -321,8 +319,8 @@ def record_page(
     suffix = f"&mode={TECHNICAL}" if technical else ""
     permit = record["type"] == PERMIT_TYPE
     state, status = _permit_status(client, project, str(record["key"])) if permit else ("", "")
-    # "since" dates the stored state: beside a derived Lapsed, or no word, it would mislead
-    badges = _badges(client, record["id"], since=not permit or state not in ("", "Lapsed"))
+    since = not permit or present.permit_text.dates_stored_state(state)
+    badges = _badges(client, record["id"], since=since)
     parts = present.record_text.header_parts(record, badges, technical=technical)
     if permit:
         parts = replace(parts, status=status)

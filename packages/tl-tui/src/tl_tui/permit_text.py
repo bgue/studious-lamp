@@ -33,6 +33,8 @@ PERMIT_RIGHT: tuple[str, ...] = ()
 STOP_TEXT: Final[Mapping[str, str]] = {LAPSED: "STOP, revalidate", SUSPENDED: "STOP"}
 #: A lapsed permit that time no longer lets anyone revalidate (``PermitDetail.renewable``).
 NOT_RENEWABLE_LAPSED: Final = "STOP, request a new one"
+#: The state line of a permit whose state the reader may not read.
+STATE_NOT_SHOWN: Final = "state not shown"
 
 NOUN = "permit"
 WHERE = "Where"
@@ -81,6 +83,18 @@ def _utc(value: datetime) -> datetime:
 def _clock(value: datetime) -> str:
     """``18:00 UTC``."""
     return _utc(value).strftime("%H:%M UTC")
+
+
+def state_as_of(state: str, at: datetime) -> str:
+    """A record screen's state of a permit, ``Lapsed · as of 2026-03-04 05:06 UTC``. ``at`` is the
+    clock read before the state, so a permit that lapses in between never reads Active later."""
+    return f"{state} · as of {_utc(at):%Y-%m-%d %H:%M} UTC"
+
+
+def dates_stored_state(state: str) -> bool:
+    """Whether ``since <time>`` may stand beside the shown ``state``. It dates the stored state, so
+    not beside a derived Lapsed, or beside no state (``""``)."""
+    return state not in ("", LAPSED)
 
 
 def permit_count(total: int) -> str:
