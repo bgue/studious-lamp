@@ -3,7 +3,7 @@
 ## BOARD
 S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
 S7 p mrg f e5bf07a10 links of hidden posts
-S3 p gr f 406dad9b5 S3b built; review and full run; one protected line (ADR-0103)
+S3 p disp f 406dad9b5 review: 3 HI 2 MD; round 3 building; one protected line (ADR-0103)
 S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
