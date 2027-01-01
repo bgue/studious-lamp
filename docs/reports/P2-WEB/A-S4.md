@@ -47,3 +47,8 @@ form shows the oldest test. No survivors.
 - A gas tester with no name in the project labels reads `someone`, and the gas line gives the time
   but not the date (`permit_text`).
 - Demo clause 4 was not run in this piece.
+
+## Re-check after the rulings: 2 MD, fixed by the orchestrator
+- F4: a gas test line had a time but no date, so an old Pass read as today's. Fixed in `permit_text` (every screen shows the day).
+- F5: a failed test recorded late with an earlier time was missed. `gas=` is now a mark of the whole set of tests, and the form lists the newest
+  five. New test: `test_a_failed_test_recorded_late_with_an_earlier_time_stops_the_resume`.

@@ -241,11 +241,11 @@ def test_the_resume_form_shows_what_it_lifts(site: Site) -> None:
     world.call("uma", "SuspendPermit", permit=permit, reason="gas <b>alarm</b>")
     sue = site.person("sue")
     form, url = form_of(sue, permit, "ResumePermit")
-    assert "Newest gas test: none taken" in form.text()
+    assert "Gas test (UTC): none taken" in form.text()
     assert form.get("hx-post").endswith("&gas=none")
 
     world.gas_test(permit, result="fail", at=world.at - timedelta(hours=1))
-    newest = world.gas_test(permit, result="pass")
+    world.gas_test(permit, result="pass")
     form = sue.doc(url).root.find("form")
     shown = [li.text() for li in form.find_all("li")]
     until = datetime.fromisoformat(str(world.row(permit)["valid_until"]))
@@ -254,12 +254,13 @@ def test_the_resume_form_shows_what_it_lifts(site: Site) -> None:
         "Holder: Rob",
         "Location: Pump <i>room</i>",
         f"Valid until: {until:%Y-%m-%d %H:%M} UTC",
-        f"Newest gas test: Pass {world.at:%H:%M} by someone UTC",  # no project member to name
+        # the day is on each line: an old Pass must not read as today's (no member to name)
+        f"Gas test (UTC): Pass {world.at:%Y-%m-%d %H:%M} by someone",
+        f"Gas test (UTC): Fail {world.at - timedelta(hours=1):%Y-%m-%d %H:%M} by someone",
         "Valid to the end of this shift at most",
     ]
     assert "<b>alarm" not in sue.get(url).text and "<i>room" not in sue.get(url).text
-    key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=newest))
-    assert form.get("hx-post").endswith(f"&gas={key}")
+    assert not form.get("hx-post").endswith("&gas=none")
     done = sue.post(form.get("hx-post"))
     assert done.status_code == 200 and world.state(permit) == "Active"
 
@@ -276,6 +277,20 @@ def test_a_gas_test_since_the_form_was_shown_stops_the_resume(site: Site) -> Non
         refused = sue.post(old)
         assert refused.status_code == 409 and web_actions.NEW_GAS_TEST in said(refused)
         assert (world.count(), world.state(permit)) == (events, "Suspended")
+
+
+def test_a_failed_test_recorded_late_with_an_earlier_time_stops_the_resume(site: Site) -> None:
+    world = site.world
+    permit = suspended(site)
+    world.gas_test(permit, result="pass")
+    sue = site.person("sue")
+    old = form_of(sue, permit, "ResumePermit")[0].get("hx-post")
+    world.gas_test(permit, result="fail", at=world.at - timedelta(minutes=5))  # not the newest
+    events = world.count()
+    refused = sue.post(old)
+    assert refused.status_code == 409 and web_actions.NEW_GAS_TEST in said(refused)
+    assert (world.count(), world.state(permit)) == (events, "Suspended")
+    assert "Fail" in form_of(sue, permit, "ResumePermit")[0].text()  # the new form shows it
 
 
 def test_no_resume_form_for_an_old_version_or_a_refused_read(

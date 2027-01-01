@@ -20,16 +20,17 @@ answers the command's own conflict), and its ``record`` fields are picked from
 The web's own commands suspend and resume a permit. Stop wins: ``SuspendPermit`` is sent with no
 version, so a stale page never refuses it (the state guard still does). ``ResumePermit`` is refused
 without a readable ``?version=`` (its command model would take ``None`` as "do not check") and
-without ``?gas=``, the newest gas test its form showed (``none`` when there was none). The form
-shows what the resume lifts, and no form opens for a version that is not current; a gas test
-recorded since then stops the command, compared inside the command's own unit of work.
+without ``?gas=``, the mark of the gas tests its form was made from (``none`` when there was none).
+The form shows what the resume lifts, and no form opens for a version that is not current; a gas
+test recorded since then, of whatever time, stops the command, compared inside the command's own
+unit of work.
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -50,6 +51,7 @@ from tl_web.webroute import not_found_page, status_fragment, web_router
 if TYPE_CHECKING:
     from tl_core.services.commands import Command
     from tl_core.uow import UnitOfWork
+    from tl_mod_permits.iso_views import GasRow
 
 router = web_router()
 
@@ -187,7 +189,16 @@ def _answers(
 
 
 class _NewGasTest(Exception):
-    """The newest gas test is not the one the Resume form showed."""
+    """The permit's gas tests are not those the Resume form was made from."""
+
+
+def _gas_mark(tests: Sequence[GasRow]) -> str:
+    """One short mark of a permit's whole set of gas tests. The newest alone is not enough: a
+    failed test can be recorded later with an earlier time."""
+    if not tests:
+        return NO_GAS_TEST
+    keys = "\n".join(sorted(test.key for test in tests))
+    return hashlib.sha256(keys.encode()).hexdigest()[:16]
 
 
 def _shown_version(request: Request) -> int | None:
@@ -199,7 +210,7 @@ def _shown_version(request: Request) -> int | None:
 
 def _resume_facts(request: Request, project: str, record_id: str) -> tuple[list[str], str] | str:
     """``(lines, query)``: what the Resume would lift, read as the person, and the form's query
-    (the version and the newest gas test of those lines). A message instead when the permit
+    (the version and the mark of its gas tests). A message instead when the permit
     cannot be read or is not at ``?version=``."""
     client = WebReadClient(
         request.app.state.ctx, request.scope[PRINCIPAL_KEY], path=request.url.path
@@ -221,19 +232,17 @@ def _resume_facts(request: Request, project: str, record_id: str) -> tuple[list[
     )
     text = present.permit_text
     cells = dict(zip(text.PERMIT_COLUMNS, text.permit_cells(detail.row, labels), strict=True))
-    page = text.permit_page(detail, tests[:1], labels)
+    page = text.permit_page(detail, tests, labels)
     gas = next(s for s in page.sections if s.heading == text.GAS_TESTS)
-    newest = f"{gas.items[0]} UTC" if tests else text.NO_GAS_TESTS
     lines = [
         f"Suspend reason: {detail.suspend_reason or present.layout.EMPTY}",
         f"Holder: {cells['Holder']}",
         f"Location: {detail.location_text or present.layout.EMPTY}",
         f"Valid until: {cells['Valid until']}",
-        f"Newest gas test: {newest}",
+        *(f"Gas test (UTC): {line}" for line in gas.items or (text.NO_GAS_TESTS,)),
         SHIFT_LIMIT,
     ]
-    key = tests[0].key if tests else NO_GAS_TEST
-    return lines, f"?version={detail.version}&gas={quote(key, safe='')}"
+    return lines, f"?version={detail.version}&gas={_gas_mark(tests)}"
 
 
 def _run(
@@ -267,7 +276,7 @@ def _run(
 
     def same_gas_test(uow: UnitOfWork, _: Command) -> None:
         tests = gas_tests_for(uow.conn(), record_id, viewer=viewer_for(principal))
-        if (tests[0].key if tests else NO_GAS_TEST) != gas:
+        if _gas_mark(tests) != gas:
             raise _NewGasTest
 
     try:
