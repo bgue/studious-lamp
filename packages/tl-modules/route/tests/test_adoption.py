@@ -237,9 +237,10 @@ def test_a_running_traveler_keeps_its_version_and_still_runs(
         "con", "WaiveStep", traveler_id=traveler, step_key="embeds", attempt=1, reason="none here"
     )
     assert stored(world, traveler) == FIRST
-    if held == "older":  # Q24: with nothing adopted a reconfigure stays on the pinned package
-        act(world, traveler)
-        assert stored(world, traveler) == SECOND
+    # Q24: with nothing adopted a reconfigure stays on the pinned package
+    older = held == "older"
+    act(world, traveler, target=2 if older else 1)
+    assert stored(world, traveler) == (SECOND if older else FIRST)
     result_on_gate(world, traveler)  # the hold step is done by its inspection
     world.call("con", "VerifyInspection", inspection=world.gate_inspection(traveler))
     for key in ("rebar", "pour", "cure", "slump"):

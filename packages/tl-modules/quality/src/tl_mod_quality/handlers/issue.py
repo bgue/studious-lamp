@@ -280,6 +280,7 @@ def handle_raise_issue(uow: UnitOfWork, cmd: RaiseIssue) -> CommandResult:
             route_version=route.version,
         ),
         plan=plan_for_issue,
+        planned_package=package,
     )
     events.extend(traveler.events)
     version = raised.new_version

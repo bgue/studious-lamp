@@ -175,6 +175,7 @@ def handle_create_travelers(uow: UnitOfWork, cmd: CreateTravelers) -> CommandRes
                     route_id=one.route_id,
                     route_version=one.route_version,
                 ),
+                planned_package=one.package,
             )
         except ServiceError as exc:  # the same refusal, naming the item (the actor reads it)
             exc.args = (f"{one.key}: {exc}",)

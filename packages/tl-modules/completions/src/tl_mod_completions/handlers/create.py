@@ -132,6 +132,7 @@ def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
                 route_id=route.id,
                 route_version=route.version,
             ),
+            planned_package=package,
             plan=_no_gate,  # the internal part of this command, which owns the subject
         )
         events.extend(traveler.events)

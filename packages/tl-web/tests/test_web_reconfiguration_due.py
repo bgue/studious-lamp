@@ -44,7 +44,6 @@ PROJECT = R.PROJECT
 Site = R.Site
 publish = R.publish
 DUE = f"{P}/reconfiguration-due"
-PACKAGE_V2 = "co.acme.routes@1.1.0"
 LINK = re.compile(rf'href="{P}/travelers/[^"]+/reconfiguration">([^<]+)</a>')
 MORE = re.compile(r'<a href="([^"]+)">More</a>')
 EMPTY = "No traveler is due."

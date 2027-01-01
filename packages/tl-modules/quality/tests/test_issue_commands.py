@@ -608,3 +608,15 @@ def test_the_void_of_its_traveler_voids_the_issue(
     assert _snapshot(world) == live
     rebuild_projections(world.db)
     assert _snapshot(world) == live
+
+
+def test_a_version_adopted_during_the_act_raises_no_issue(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = counts(world)
+    other = PACKAGE.partition("@")[0] + "@9.9.9"
+    monkeypatch.setattr(create, "adopted_package", lambda scope, name: other)
+    refused(
+        lambda: raise_issue(world), route_errors.RouteRuleError, route_errors.MSG_ROUTE_NOT_IN_FORCE
+    )
+    assert counts(world) == before

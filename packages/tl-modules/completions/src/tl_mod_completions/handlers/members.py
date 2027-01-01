@@ -177,7 +177,7 @@ def handle_generate_itrs(uow: UnitOfWork, cmd: GenerateItrs) -> CommandResult:
             route_version=route.version,
         )
         try:
-            events.extend(handle_create_traveler(uow, traveler).events)
+            events.extend(handle_create_traveler(uow, traveler, planned_package=package).events)
         except RecordNotFoundError:  # a live traveler the actor may not read: name no tag
             raise
         except ServiceError as exc:

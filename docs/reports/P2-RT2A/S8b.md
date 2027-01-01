@@ -1,12 +1,11 @@
 # P2-RT2A S8b: `CreateTraveler` takes the route package by name
 Status: built, parked for the owner gate (G6). No approval recorded. Not pushed, not merged.
 ## Deviations
-- **`just demo P2-QUAL` is red at clause 8 as committed.** `dev/demos/p2_qual_demo.py` expects the agent's issue and step tools
-  to be `["propose_issue"]`; S7b (merged) added `propose_step_record`. Not caused by this piece (no tool name changes) and not
-  fixed here: it is a check on agent access. With that one list edited locally, clauses 1 to 9 pass on both databases; the edit
-  was reverted and is not committed.
-- Bulk commands do not resolve once per run: each `CreateTraveler` part resolves the name, as it already read the version in
-  force per item. Once per run needs a new argument through the route handler.
+- Commands of modules resolve the package when they plan and again for each traveler. They hand over the version they planned with
+  (`planned_package`), and a different one is refused, as before this piece: found by the review (F1), fixed by the orchestrator, one test for
+  each of the four commands.
+- Files outside the spec's allowed paths: `route_source.py`, `tl_mod_route/tools.py`, the route README, the runbook, `DEFERRED.md`.
+- A proposal takes the version in force when it is accepted, not when it was filed.
 - Test rules that changed, not only senders: `test_traveler_subjects` (a scope item no longer takes any published version),
   three tests of techreg `test_travelers` (the name takes the version in force; a weld whose adopted pack has no route now
   answers `that route is not published`), `test_create_traveler` (an unknown name answers "not in force").
@@ -38,6 +37,8 @@ Owner edits (`tests/confidentiality`, the sent value only): `test_rt1_walk.py` (
 Docs: route README, runbook `route-and-assign.md` (refusal rows), DEFERRED row "Package adoption by scope for a route" removed.
 
 ## Gates
+Before `p2/register` was merged in; for the head see the hosted run in `docs/reports/P2-RT2A.md`.
+
 | Gate | Result |
 |---|---|
 | route, assign, completions, techreg, quality | 2227 passed, 3 skipped, 2 failed (techreg `test_travelers`, fixed after) |
@@ -49,7 +50,6 @@ Docs: route README, runbook `route-and-assign.md` (refusal rows), DEFERRED row "
 | `just pins` | 254 passed |
 | `just check` | pass |
 | demos P2-RT1, P2-RT2A, P2-REGISTER, P2-COMPLETIONS, sqlite and postgres | all clauses pass |
-| demo P2-QUAL | see deviations |
 
 ## Mutants (`test_adoption.py`)
 | Mutant | Result |
