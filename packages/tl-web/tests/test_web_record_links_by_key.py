@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ from tl_api.tokens import TokenStore
 from tl_core.auth import module_roles
 from tl_core.schema_provider import use_provider
 from tl_core.settings.service import set_setting
+from tl_mod_permits import routes as permit_routes
 from tl_mod_permits.handlers import common as common_handlers
 from tl_mod_permits.handlers import permit as permit_handlers
 from tl_testkit.permits.permit_world import PASSWORD, World, shared_provider
@@ -170,7 +171,30 @@ def test_a_reader_without_the_permits_word_reads_no_state_word(
     assert page.status_code == 200
     assert not re.search(r"\b(Active|Lapsed|Status|as of)\b", page.text)
     assert "since " not in site.header(page.text)
-    assert "·  ·" not in site.header(page.text) and not site.header(page.text).startswith("·")
+    # the conformance mark must not stand alone: on a permit "✓ ok" would read as a live permit
+    assert site.header(page.text).startswith("state not shown · ")
+
+
+def test_a_permit_that_lapses_during_the_read_is_not_active_at_a_later_time(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    permit = lapsed_permit(site)
+    ends = datetime.fromisoformat(
+        str(site.world.scalar("SELECT valid_until FROM cur_permits_permit WHERE id = :i", i=permit))
+    )
+    ends = ends if ends.tzinfo else ends.replace(tzinfo=UTC)
+    first, second = ends - timedelta(milliseconds=5), ends + timedelta(milliseconds=5)
+    ticks: list[datetime] = []
+
+    def clock() -> datetime:
+        ticks.append(second if ticks else first)
+        return ticks[-1]
+
+    monkeypatch.setattr(permit_routes, "utcnow", clock)
+    monkeypatch.setattr(webroute, "page_now", clock)
+    header = site.header(site.person("sue").get(url(permit)).text)
+    assert len(ticks) >= 2
+    assert header.startswith(f"Lapsed · as of {first:%Y-%m-%d %H:%M} UTC")
 
 
 def test_a_failure_the_api_does_not_map_is_not_swallowed(

@@ -32,3 +32,9 @@ Sentinel (state line says Active) killed; 5/5 killed: other-project scope test, 
 
 ## Outside this piece
 - The terminal's record view still prints the stored state (ticket A-S7).
+
+## Security review (@ac02444db): 1 MD, 3 LO
+- F1 MD fixed: the clock is read before the state, so a permit that lapses in between never shows Active at a later time (new test, fails on
+  the old order).
+- F2 LO fixed: a refused state read says `state not shown`; the conformance mark no longer stands alone.
+- F3 LO: a key that holds `/` still answers 404 (fails closed): DEFERRED. F4 LO: one more statement for a hidden key, as in the API: accepted.

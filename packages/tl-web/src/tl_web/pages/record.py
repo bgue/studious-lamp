@@ -10,7 +10,7 @@ not visible, is the one 404 page, before any tab reads anything (ADR-0016: hidde
 The path takes the record's id or its key (notices link the key): a key of this project answers
 with a redirect to the id page. A form distribution goes to the person's forms instead. A permit's
 stored workflow state is never printed: the state line is the permit view's shown state (Lapsed once
-its validity has passed) with the time it was read, or no state word when that read is refused.
+its validity has passed) with the time it was read, or ``state not shown`` when that read is refused.
 
 Tabs are a registry. This module registers Details, Properties and History; every other tab is a
 module listed in ``TAB_MODULES`` that calls ``tab(Tab(...))`` at import and edits nothing else.
@@ -55,6 +55,8 @@ from tl_web.webroute import not_found_page, web_router
 router = web_router()
 
 PERMIT_TYPE = "permits.Permit"
+#: The state line of a permit whose state the reader may not read.
+STATE_NOT_SHOWN = "state not shown"
 #: A form distribution has no page of its own: its notice ("the form is due") means my forms.
 DISTRIBUTION_TYPE = "forms.Distribution"
 
@@ -236,15 +238,17 @@ tab(Tab("history", "History", "history.html", _history))
 
 
 def _permit_status(client: WebReadClient, project: str, key: str) -> tuple[str, str]:
-    """The permit's shown state and the state line's text for it, with the time it was read;
-    both empty when the read is refused (no status without the permits word)."""
+    """The permit's shown state and the state line's text for it, with the time of the read. A
+    refused read gives no state and says so: nothing beside it may look like a live permit. The
+    clock is read first, so a permit that lapses in between never shows as Active at a later time."""
+    at = webroute.page_now()
     try:
         state = client.get_permit(project, key).row.state
     except Exception as exc:
         if body_for(exc) is None:
             raise
-        return "", ""
-    return state, f"{state} · as of {webroute.page_now():%Y-%m-%d %H:%M} UTC"
+        return "", STATE_NOT_SHOWN
+    return state, f"{state} · as of {at:%Y-%m-%d %H:%M} UTC"
 
 
 def _badges(client: WebReadClient, record_id: str, *, since: bool = True) -> str:
