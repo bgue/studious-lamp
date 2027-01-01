@@ -195,6 +195,17 @@ main:has(.tl-sign-in) button[type="submit"] { width: 100%; justify-content: cent
   body:has(.tl-viewer) .tl-log { margin-right: 40px; }
 }
 
+/* Feed page: one bordered block for each post or card; the text keeps its lines and never scrolls the page */
+.tl-feed-item { margin: 0 0 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.tl-feed-item p { margin: 2px 0; }
+.tl-feed-item .tl-feed-head, .tl-feed-item .tl-feed-reactions { font-size: 13px; color: var(--muted); }
+.tl-feed-item .tl-feed-head strong { color: var(--text); }
+.tl-feed-item .tl-feed-high { color: var(--bad); font-weight: 600; }
+.tl-feed-item .tl-feed-text { white-space: pre-wrap; }
+.tl-feed-item .tl-feed-retracted { color: var(--muted); font-style: italic; }
+.tl-feed-item .tl-feed-links { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.tl-feed-item .tl-feed-links a { display: inline-flex; align-items: center; min-height: 32px; }
+
 /* Scan page: a phone-width card; the banner word is always printed, the tone only adds colour */
 .tl-scan { max-width: 480px; margin: 0 auto; padding: 16px; }
 .tl-scan h1 { margin: 8px 0 4px; font-size: 20px; font-weight: 600; }
