@@ -47,3 +47,15 @@ World: `tl_testkit.permits.permit_world.World` (as `packages/tl-modules/permits/
 
 ## Demo
 Clause 4 (the acts).
+
+## Rulings after the security review (orchestrator, 2027-01-01; they win over the text above)
+1. **Resume shows what it lifts** (F1). `action_form` for `ResumePermit` reads `get_permit` and `list_gas_tests` as the person. A refused
+   read, or `detail.version` other than `?version=`, answers a 409 status line and no form. Else the form shows the suspend reason,
+   location, holder, valid until, the newest gas test with its result, and "Valid to the end of this shift at most".
+2. **A gas test recorded since the form was shown stops the Resume** (F1): the form's URL also carries `gas=<key of the newest test, or
+   none>`; `_run` compares it with the newest test now and answers 409 "a gas test was recorded since this was shown; look again".
+   A missing `gas` is refused like a missing version.
+3. **Stop work is never refused for a stale page** (F2; stop wins): Suspend sends `expected_version=None` and needs no `?version=`. The state
+   guard still refuses a Suspend that no longer applies. Resume alone requires the version.
+4. A test pins the read order of the record page (F3): a resume and a new suspension between the version read and the state read leave the
+   old version on the button, and its POST is 409.

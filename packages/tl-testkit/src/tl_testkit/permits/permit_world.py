@@ -65,6 +65,9 @@ START = datetime(2026, 12, 1, 7, 0, tzinfo=UTC)
 #: The default first day of a window. On the default site zone ``START`` is 02:00 on 1 December, in
 #: the night shift of 30 November, and a permit is not issued before its first day's shifts start.
 FIRST_DAY = "2026-11-30"
+#: The default last day. Some users of this world run on the real clock, so the window has no near
+#: end: with a date of this year their permits stopped being issued on the day after it.
+LAST_DAY = "2099-12-31"
 ALL_TICKS = {
     "hot_work": ["fire_watch", "extinguisher", "combustibles_cleared", "spark_containment"],
     "general": ["jha_attached"],
@@ -272,7 +275,7 @@ class World:
             "work_description": "Weld repair, rack 12",
             "holder": "Rob",
             "needed_from": FIRST_DAY,
-            "needed_until": "2026-12-31",
+            "needed_until": LAST_DAY,
         }
         return str(self.call(who, "RequestPermit", **{**fields, **more}).stream_id)
 
@@ -430,7 +433,7 @@ class World:
                     "location_text": "Yard",
                     "holder": "Rob",
                     "needed_from": FIRST_DAY,
-                    "needed_until": "2026-12-31",
+                    "needed_until": LAST_DAY,
                 }
                 issued = {
                     "record_id": probe.stream_id,

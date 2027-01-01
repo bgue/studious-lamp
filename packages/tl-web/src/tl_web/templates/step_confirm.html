@@ -10,7 +10,7 @@
 <h2>{{ step.name }}</h2>
 <p>attempt {{ step.attempt }}; done by {{ step.recorders }}</p>
 {% if step.quantity %}<p>Quantity {{ step.quantity }}{% if step.unit %} {{ step.unit }}{% endif %}</p>{% endif %}
-<p>Done at {{ step.done_at or "" }}</p>
+<p>Done at {{ done_at }}</p>
 {% if step.disagrees %}<p class="tl-note">the facts disagree</p>{% endif %}
 {% if step.inspection_key %}<p>Inspection {{ step.inspection_key }}</p>{% endif %}
 {% if step.assignment_key %}<p>Assignment {{ step.assignment_key }}</p>{% endif %}

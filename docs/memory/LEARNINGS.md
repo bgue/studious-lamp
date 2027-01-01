@@ -563,3 +563,9 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-RT2A-2** · 2027-01-01 · tags: handlers, packages
   When a handler works out a version by itself, an internal caller that planned with a version of its own must hand that version over, and the handler refuses when they differ. Otherwise an adoption in the middle of a batch gives mixed versions.
   Evidence: S8b F1, `planned_package` of `create_traveler`. Status: active
+
+### L-P2-WEB-1 | tests | active
+A shared test world gave every permit a window that ended 2026-12-31. Users that patch the clock never noticed; those on the real clock went
+red on 2027-01-01 (tl-mcp and awp readiness, ten tests). A default date in a shared world has no near end (2099), and `just clock-ahead 60`
+runs before a year or a phase turns.
+Evidence: hosted run 53134476350, shards 1 and 7; `LAST_DAY` in `tl_testkit/permits/permit_world.py`.
