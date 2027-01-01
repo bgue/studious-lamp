@@ -5,35 +5,45 @@ Deviations: the spec's web gate was replaced, on the orchestrator's instruction,
 
 ## Built
 - `tl_tui/action_ui.py`: `WEB_ACTION_UI` (Suspend with a reason, Resume with a confirm), apart
-  from `ACTION_UI`; both builds send the shown version as `expected_version`.
-- `present.web_rows()`; `offered_actions` and `_gate` use it.
-- `actions.py`: a `WEB_ACTION_UI` command with no readable `?version=` answers `BAD_VERSION` (422);
-  the form keeps the query on its URL and asks no register options.
+  from `ACTION_UI`. `present.web_rows()`; `offered_actions` and `_gate` use it.
+- `actions.py`, as the four rulings after the security review:
+  - the Resume form is built from `get_permit` and `list_gas_tests` read as the person (suspend
+    reason, holder, location, valid until, newest gas test, the end-of-shift line), texts from
+    `permit_text`; a refused read or a version other than `?version=` is a 409 with no form;
+  - its URL carries `gas=<key or none>`; a Resume without `version` or `gas` is a 422;
+  - Suspend sends no version, so a stale page never refuses it; the offer and state guards stay.
 
-## The version check
-`require_version` runs in the handler, inside the command's unit of work. That unit is one write
-transaction, serialised (SQLite `BEGIN IMMEDIATE`, Postgres advisory ledger lock), so no write
-falls between the compare and the append. The record page reads the version before the offers,
-so a change in between leaves an old version, which is refused.
+## Checks on Resume
+`require_version` runs in the handler, inside the command's unit of work, which is one serialised
+write transaction. The gas test is compared in the same unit (`run_command`'s `before` hook), so
+no test can be recorded between the compare and the append.
+
+## Read order (ruling 4)
+`pages/record.py` already reads the version before the state and the offers, so it is unchanged.
+`test_the_record_page_reads_the_version_before_the_state` pins it.
 
 ## Without the word
-No patching needed: `vera` (permits viewer) has neither act; `uma` (user) may suspend
-(`permits.suspend`) and may not resume (`permits.resume`).
+`vera` (permits viewer) has neither act; `uma` (user) may suspend (`permits.suspend`) and may not
+resume (`permits.resume`).
 
 ## Gate
 - `just check`: passed.
-- tl-web: every test file naming actions, `do/`, `ACTION_UI` or registers, including the new one,
-  `test_web_imports.py` and `test_web_confidentiality_walk.py`: 544 passed.
+- tl-web: every test file naming actions, `do/`, `ACTION_UI` or registers, and
+  `test_web_record*.py`: 660 passed, 1 failed (`test_web_imports.py`: two `tl_core` imports in
+  `actions.py`). Both are now under `TYPE_CHECKING`; after that, `just check` passed and
+  `test_web_imports.py`, the new file, `test_web_actions.py` and `test_registers.py`: 68 passed.
 - tl-tui `test_action_ui_pure.py` and `test_plain_walk.py`: 13 passed.
-- Not run here: Postgres, the full suite.
+- The new file with `--adapters postgres`: 12 passed.
+- Not run here: the full suite.
 
 ## Mutants (new test file)
-Sentinel (build drops the version) killed. Killed 5/5: no missing-version refusal; guard on Resume only;
-offer check removed; gate looks up `ACTION_UI` only; actions bar looks up `ACTION_UI` only.
-No survivors.
+First build: sentinel and 5/5 killed. Rulings: sentinel (gas compare always refuses) killed; 5/5
+killed: Suspend needs a version; missing gas allowed; no gas compare; form ignores the version;
+form shows the oldest test. No survivors.
 
 ## Open
-- `WebLog.row_version` answers `None` by default. A permit log built on the default `actions_for`
-  must also return the row's version, or both buttons answer `BAD_VERSION` (refused, not run).
-  The log's `row_version` is outside this piece.
+- `WebLog.row_version` answers `None` by default. A permit log on the default `actions_for` must
+  return the row's version, or Resume answers a 409 (refused, not run). Suspend works without it.
+- A gas tester with no name in the project labels reads `someone`, and the gas line gives the time
+  but not the date (`permit_text`).
 - Demo clause 4 was not run in this piece.
