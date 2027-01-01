@@ -47,6 +47,7 @@ from urllib.parse import quote
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
 from tl_web import present
@@ -138,6 +139,7 @@ class WebLog[Row]:
     LABEL_TYPES: ClassVar[tuple[str, ...]] = ("core.Record",)  # types whose code lists are wanted
     OWN_KEYS: ClassVar[frozenset[str]] = frozenset()  # action keys the log binds itself
     TEMPLATE: ClassVar[str] = "log.html"
+    HIDE_FORBIDDEN: ClassVar[bool] = False  # True: a ForbiddenError answers as the one 404 page
 
     def __init__(self, request: Request, project: str, *, technical: bool = False) -> None:
         self.request = request
@@ -223,6 +225,10 @@ class WebLog[Row]:
         """The version of the record the row shows, for a register's commands."""
         return None
 
+    def panel_links(self, row: Row) -> list[tuple[str, str]]:
+        """The links (url, label) under the panel of ``row``; none by default."""
+        return []
+
     def page_context(self) -> dict[str, Any]:
         """What ``TEMPLATE`` uses beyond the log's own regions (read after ``load_rows``)."""
         return {}
@@ -293,6 +299,7 @@ class WebLog[Row]:
             lines = self.panel_text(row)
         else:
             lines = present.plain_lines(page)
+        links = [] if row is None else self.panel_links(row)
         return {
             "crumb": crumb,
             "panel": lines,
@@ -306,6 +313,7 @@ class WebLog[Row]:
             else self._action_views(self.row_key(row), actions, self.row_version(row)),
             "creates": self._create_views(),
             "open_url": self._open_url(row) if row is not None else "",
+            "panel_links": links,
         }
 
     # --- the two answers ----------------------------------------------------------------------
@@ -318,7 +326,12 @@ class WebLog[Row]:
         if not PROJECT_ID.fullmatch(project):
             return not_found_page(request)
         log, notice = cls.for_request(request, project, mode)
-        return log._render_page(q, sel, notice)
+        try:
+            return log._render_page(q, sel, notice)
+        except ForbiddenError:
+            if not cls.HIDE_FORBIDDEN:
+                raise
+            return not_found_page(request)
 
     def _render_page(self, q: str, sel: str, notice: str | None) -> Response:
         rows = list(self.load_rows())
@@ -426,4 +439,9 @@ def panel(request: Request, project: str, log: str, number: str, mode: str = "")
     if cls is None or not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
     instance, notice = cls.for_request(request, project, mode)
-    return instance.panel_response(number, notice)
+    try:
+        return instance.panel_response(number, notice)
+    except ForbiddenError:
+        if not cls.HIDE_FORBIDDEN:
+            raise
+        return not_found_page(request)

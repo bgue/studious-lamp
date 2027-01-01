@@ -10,6 +10,7 @@ is not caught: it reaches the app's handlers as before (a 403 ``csrf_refused`` s
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
@@ -37,6 +38,11 @@ def status_fragment(
 def not_found_page(request: Request) -> HTMLResponse:
     """The one 404 page, for a hidden record and an unknown one alike."""
     return render(request, "not_found.html", 404)
+
+
+def page_now() -> datetime:
+    """The instant a page prints as "as of": one seam, so a byte-equality walk can hold it."""
+    return datetime.now(UTC)
 
 
 class WebRoute(APIRoute):
