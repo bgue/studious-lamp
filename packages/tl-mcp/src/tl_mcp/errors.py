@@ -124,6 +124,8 @@ def guarded(
     """
     try:
         check_parts(parts)
+        if "%00" in resource:  # the quoted form of a NUL: refused before the hook
+            raise ValueError("a name must not hold a null character")
         ctx.authorize(ctx.actor, f"mcp.{tool}", resource)
         # The viewer is the actor's (ADR-0016 section 3): built after the hook, on every call, never
         # cached; an agent or unknown actor reads as the lowest clearance.

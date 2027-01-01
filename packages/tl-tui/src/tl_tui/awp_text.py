@@ -72,8 +72,10 @@ def hours_text(value: Decimal | None) -> str:
 
 
 def date_text(value: str | None) -> str:
-    """``2026-11-03`` as it is; ``—`` for none."""
-    return value if value else EMPTY
+    """``2026-11-03`` as it is; ``2026-11-03T08:00`` with a space for the ``T``; ``—`` for none."""
+    if not value:
+        return EMPTY
+    return f"{value[:10]} {value[11:]}" if value[10:11] == "T" else value
 
 
 def _hours_with_unit(value: Decimal | None) -> str:

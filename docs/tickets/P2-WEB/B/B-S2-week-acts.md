@@ -16,28 +16,33 @@ Success: `status_fragment(..., "<label>: done", error=False)` with `HX-Refresh: 
 
 ## Buttons
 - Override `_action_views(record_id, actions, version)`; `actions_for` stays `[]`. Closed week: none. Else: `Commit`,
-  `Close week` (only if the viewer holds the word), and per commitment shown `Done <IWP>` and `Missed <IWP>`.
+  `Close week` (only if the viewer holds the word), and, when the week shows a commitment, ONE `Done` and ONE `Missed`
+  (never a button per commitment: the bar is sticky on a phone).
   Dict keys as `actions.action_views` (`key=""`, `asks=True`); `form_url` =
-  `/web/p/{project}/weeks/{week}/do/{command}/form?version=N[&iwp=KEY&outcome=done|missed]`.
+  `/web/p/{project}/weeks/{week}/do/{command}/form?version=N[&outcome=done|missed]`.
 - Word check for Close: `module, word = command_index()["CloseWeek"]`, then `holds_word(conn,
   holder_for_principal(principal), scope=, module=, word=)` (as `uploads.py` line 117). Hiding is not the control:
   the POST is refused by `run_command`.
 - Open: a button in `templates/weeks.html` (`extends "log.html"`, block `nav`, `hx-get` form into `#log-panel`), shown
-  only when no listed week is not `Closed`. A project with no week has no row, so it cannot be in the action bar.
+  only when no listed week is not `Closed` and this week is not listed. A project with no week has no row, so it
+  cannot be in the action bar.
 
 ## Form and POST
-Forms use `action_form.html`: `about` = `Week <week>[ · <IWP>]`, `hidden` = `version`, and `iwp`, `outcome` where they
-apply, `fields` from `actions.field_views`. Confirm texts: Open `Open week W? It cannot be undone.`; Commit
-`A commitment cannot be withdrawn.`; Close as the terminal's. Done is a form too (it names week and IWP).
+Forms use `action_form.html`: `about` = `Week <week>`, `hidden` = `version`, and `outcome` where it applies, `fields`
+from `actions.field_views`. Confirm texts: Open `Open week W? It cannot be undone.`; Commit
+`A commitment cannot be withdrawn.`; Close as the terminal's. Done is a form too.
+- Done and Missed ask the IWP: a `record` field, blank start, options `(iwp_key, "iwp_key · state or outcome")` of
+  `plan.commitments`. The POST body carries `iwp` and every POST check below stays; the form GET takes no `iwp`.
 - Commit asks IWP (required), hours, foreman (optional line). IWP is a `record` field whose options are
   `(number, "number · title")` of `client.list_iwps(project, state=s, limit=500)` for `Issued` and `In progress`,
-  less those whose number is an `iwp_key` of the shown commitments.
+  less those whose number is an `iwp_key` of the shown commitments. Foreman label:
+  `Foreman (user:name; empty: the IWP's own)`.
 - Missed asks the reason: a `record` field, options `(key, humanized label)` of `client.list_miss_reasons` (use
   `weekly_text.reason_labels`). Done sends no reason.
 POST order, the form GET the same (a GET takes the values from the query):
 1. project name, command name, `week` matching `\d{4}-W\d{2}` ASCII and `date.fromisocalendar(y, w, 1)` valid: else 404.
-2. Open: `week` must be `iso_week(site_today(ctx, project))[1]` (`tl_mod_awp.handlers.week`), else status 409
-   `look at the page again`; any listed week not `Closed`: 409 `A week is open already.` `week_start` = that Monday.
+2. Open: read `list_weekly_plans` first (no view word: the 404 for every week); `week` must be `iso_week(site_today(ctx, project))[1]` (`tl_mod_awp.handlers.week`), else status 409
+   `look at the page again`; `week` listed and `Closed`: 409 `This week is closed already.`; any listed week not `Closed`: 409 `A week is open already.` `week_start` = that Monday.
 3. Others: `plan = client.get_weekly_plan(project, week)` (missing or hidden raises the one 404). Posted `version`
    (ASCII digits, at most `actions.MAX_VERSION_DIGITS`) must equal `plan.version`, else 409 `the week changed since this
    was shown; look again`; send it as `expected_version`.

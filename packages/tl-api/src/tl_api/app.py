@@ -53,6 +53,7 @@ from tl_api.context import ApiContext
 from tl_api.errors import ERROR_TABLE, ApiError, ErrorBody, body_for, headers_for
 from tl_api.feed import FeedHub
 from tl_api.inbound import InboundMiddleware
+from tl_api.nul_guard import NulGuard
 from tl_api.ratelimit import RateLimitMiddleware, SourceLimiter
 from tl_api.routes import (
     actions,
@@ -342,6 +343,7 @@ def create_app(
             snapshot_attach.configure(files_service, object_store)
     install_error_handlers(app)
     web_mount = _web_mount()
+    app.add_middleware(NulGuard)  # inside the authentication below: an unsigned request is a 401
     app.add_middleware(AuthenticationMiddleware, resolver=resolver, web_paths=web_mount is not None)
     app.add_middleware(  # the limit applies before anything reads
         BodyLimitMiddleware,

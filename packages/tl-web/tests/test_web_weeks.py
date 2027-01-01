@@ -161,12 +161,18 @@ def test_an_unknown_week_and_a_reader_without_the_view_word_get_the_same_404(wk:
     assert panel.content == listing.content == unknown.content
 
 
-def test_no_button_in_the_panel_or_the_action_bar(wk: WeekWeb, htmlkit: Any) -> None:
+def test_a_closed_week_has_no_button_in_the_panel_or_the_action_bar(
+    wk: WeekWeb, htmlkit: Any
+) -> None:
+    """The buttons of an open week are the week acts (``test_web_weeks_acts.py``)."""
     bob = wk.world.web("bob").client
-    doc = htmlkit.parse(bob.get(PAGE).text)
-    for ident in ("log-panel", "log-actions"):
-        region = doc.by_id(ident)
-        assert region is not None, ident
-        assert region.find_all("button") == [], ident
     partial = bob.get(f"{PAGE}/panel/{CLOSED}")
+    assert partial.status_code == 200
+    doc = htmlkit.parse(partial.text)
+    bar = doc.by_id("log-actions")
+    assert bar is not None and bar.find_all("button") == []
     assert "<button" not in partial.text
+    page = htmlkit.parse(bob.get(PAGE).text)
+    panel = page.by_id("log-panel")
+    assert panel is not None and panel.find_all("button") == []
+    assert page.root.find_all("button", **{"data-command": "OpenWeeklyPlan"}) == []

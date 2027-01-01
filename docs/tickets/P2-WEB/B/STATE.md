@@ -10,9 +10,9 @@ B-T04 t mrg f - commercial; W1 on t00
 B-T05 t mrg f - submissions; W1, spec ready
 B-T06 t mrg f 865014097 tags; W1, spec ready
 B-T07 t abn - - folded into B-T08
-B-T08 t todo f - look-ahead; W2, spec ready
-B-S2 p todo f - week acts; W2, spec ready
-B-T09 t todo f - today entries; W3, spec ready
+B-T08 t mrg f ecaafbd39 look-ahead; W2, spec ready
+B-S2 p mrg f 4498d59c5 week acts; W2, spec ready
+B-T09 t mrg f 167ec4b94 today links; W3
 B-T10 p todo f - rough spots; after S2, T09
 
 ## DEC
