@@ -42,6 +42,7 @@ from tl_mod_correspondence.handlers.technical_flow import (
     ReviewTechnicalAnswer,
 )
 from tl_mod_engineering.handlers.tags import ReclassifyTag, RenameTag
+from tl_mod_permits.commands import ResumePermit, SuspendPermit
 
 
 @dataclass(frozen=True)
@@ -270,6 +271,28 @@ ACTION_UI: Mapping[str, ActionUi] = {
     ),
     # Not here, because the command needs something a form cannot ask for without a picker:
     # MergeTags (the other tags) and RecordResponse (the response item).
+}
+
+
+def _permit(model: type[Command], **more: Callable[[dict[str, str]], Any]) -> Build:
+    """A build for a permit state command: the record id is ``permit``, the version the person was
+    shown is ``expected_version``."""
+
+    def build(values: dict[str, str], record_id: str, version: int | None) -> Command:
+        extras = {name: pick(values) for name, pick in more.items()}
+        base = {**ENVELOPE, "permit": record_id, "expected_version": version}
+        return model.model_validate({**base, **extras})
+
+    return build
+
+
+#: The web's own rows, never merged into ``ACTION_UI``: the terminal does not offer them. A row
+#: with no key is a button. A command here runs only with the version the person was shown.
+WEB_ACTION_UI: Mapping[str, ActionUi] = {
+    "SuspendPermit": ActionUi(
+        "", (_reason(),), build=_permit(SuspendPermit, reason=lambda v: v["reason"])
+    ),
+    "ResumePermit": ActionUi("", confirm="Resume this permit?", build=_permit(ResumePermit)),
 }
 
 

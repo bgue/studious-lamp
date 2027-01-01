@@ -76,15 +76,15 @@ class WebAction:
 
 
 def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list[WebAction]:
-    """One ``WebAction`` per offer that has a row (``ACTION_UI``, or a register's own, through
-    ``kit_ui.find_action``), in the order the server gave.
+    """One ``WebAction`` per offer that has a row (``present.web_rows``, or a register's own,
+    through ``kit_ui.find_action``), in the order the server gave.
 
     Like ``log_actions`` and ``usable_actions`` of the terminal: an offer without an entry is left
     out, a key the log binds itself (``own_keys``) that meets a table key raises ``ValueError``,
     and of two offers that share a key (``VoidDraft`` and ``VoidCorrespondence``) the first wins.
     A register's row with no key left is kept, unbound.
     """
-    ui = present.without_keys(present.ACTION_UI, own_keys)
+    ui = present.without_keys(present.web_rows(), own_keys)
     seen: set[str] = set()
     found: list[WebAction] = []
     for offer in offers.actions:
@@ -109,8 +109,9 @@ def action_views(
     project: str, record_id: str, actions: Sequence[WebAction], version: int | None = None
 ) -> list[dict[str, Any]]:
     """The actions bar's buttons for ``actions.html``: key, label, command and the URLs of the POST
-    route (``tl_web.actions``) that runs it and of its question form. A register's command (one with
-    no ``ACTION_UI`` row) carries ``version``, the one the person was shown."""
+    route (``tl_web.actions``) that runs it and of its question form. A command with no
+    ``ACTION_UI`` row (a register's, or one of ``WEB_ACTION_UI``) carries ``version``, the one the
+    person was shown."""
     base = f"/web/p/{project}/records/{quote(record_id, safe='')}/do"
     views: list[dict[str, Any]] = []
     for a in actions:
@@ -213,8 +214,8 @@ class WebLog[Row]:
         return []
 
     def actions_for(self, row: Row) -> Sequence[WebAction]:
-        """What the viewer may do to ``row`` now: the server's ``allowed_actions``, as ``ACTION_UI``
-        presents them."""
+        """What the viewer may do to ``row`` now: the server's ``allowed_actions``, as
+        ``present.web_rows`` presents them."""
         return offered_actions(self.client.allowed_actions(self.row_key(row)), self.OWN_KEYS)
 
     def summary_text(self) -> str:

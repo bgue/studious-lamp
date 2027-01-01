@@ -1,0 +1,276 @@
+"""Suspend and resume a permit on the web (P2-WEB A-S4).
+
+The record page offers ``SuspendPermit`` and ``ResumePermit`` when the server does, and sends the
+version the person was shown. ``uma`` is a user (may suspend, may not resume), ``sue`` and ``pam``
+are permits superusers (both), ``vera`` views only (neither). Every account reads permits.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+from html import unescape
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from tl_adapters.backend import open_backend
+from tl_adapters.db import create_schema, open_uow
+from tl_api.app import create_app
+from tl_api.settings import ApiSettings
+from tl_api.tokens import TokenStore
+from tl_core.schema_provider import use_provider
+from tl_core.settings.service import set_setting
+from tl_mod_permits.handlers import common as common_handlers
+from tl_mod_permits.handlers import permit as permit_handlers
+from tl_testkit.permits.permit_world import PASSWORD, World, shared_provider
+from tl_tui.action_ui import ACTION_UI, WEB_ACTION_UI
+from tl_web import actions as web_actions
+
+P = "P123"
+OWN = "http://127.0.0.1"
+ACTS = ("SuspendPermit", "ResumePermit")
+REASON = {"reason": "wind"}
+
+
+@dataclass
+class Person:
+    client: TestClient
+    csrf: str
+    htmlkit: Any
+
+    def get(self, url: str) -> Any:
+        return self.client.get(url)
+
+    def post(self, url: str, data: dict[str, str] | None = None) -> Any:
+        headers = {"Origin": OWN, "X-CSRF-Token": self.csrf}
+        return self.client.post(url, data=data or {}, headers=headers)
+
+    def doc(self, url: str) -> Any:
+        answer = self.get(url)
+        assert answer.status_code == 200, (url, answer.status_code, answer.text)
+        return self.htmlkit.parse(answer.text)
+
+
+@dataclass
+class Site:
+    app: Any
+    world: World
+    k: Any
+    htmlkit: Any
+
+    def person(self, name: str) -> Person:
+        client = TestClient(self.app, base_url=OWN, follow_redirects=False)
+        answer = client.post(
+            "/web/sign-in",
+            data={"username": name, "password": PASSWORD},
+            headers={"Origin": OWN},
+        )
+        token = answer.headers["set-cookie"].split(";")[0].partition("=")[2]
+        client.headers["Cookie"] = f"tl_session={token}"
+        return Person(client, self.k.expected_csrf(token), self.htmlkit)
+
+
+@pytest.fixture(autouse=True)
+def kinds() -> Iterator[None]:
+    with use_provider(shared_provider()):
+        yield
+
+
+@pytest.fixture
+def site(tmp_path: Path, k: Any, htmlkit: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Site]:
+    db = tmp_path / "permits.db"
+    create_schema(db)
+    world = World(db)
+    world.people()
+    with open_uow(db) as uow:
+        set_setting(
+            uow, key="project.time_zone", layer="company", value="UTC",
+            actor="user:sue", source="test", reason="test",
+        )  # fmt: skip
+    monkeypatch.setattr(permit_handlers, "now", lambda: world.at)
+    monkeypatch.setattr(common_handlers, "now", lambda: world.at)
+    factory = open_backend(db)
+    tokens = tmp_path / "tokens.json"
+    app = create_app(
+        factory, settings=ApiSettings(db_path=db, tokens_path=tokens), tokens=TokenStore(tokens)
+    )
+    try:
+        yield Site(app, world, k, htmlkit)
+    finally:
+        factory.close()
+
+
+def page(record: str) -> str:
+    return f"/web/p/{P}/records/{record}"
+
+
+def do(record: str, command: str) -> str:
+    return f"{page(record)}/do/{command}"
+
+
+def buttons(person: Person, record: str) -> dict[str, Any]:
+    """The action buttons of the record page by command."""
+    found = person.doc(page(record)).root.find(id="log-actions")
+    assert found is not None
+    return {b.get("data-command"): b for b in found.find_all("button") if b.get("data-command")}
+
+
+def form_of(person: Person, record: str, command: str) -> Any:
+    """The question form behind the page's button of ``command``: ``(form element, its URL)``."""
+    button = buttons(person, record)[command]
+    url = button.get("hx-get")
+    assert url, command
+    form = person.doc(url).root.find("form")
+    assert form is not None
+    return form, url
+
+
+def said(answer: Any) -> str:
+    return unescape(re.sub(r"<[^>]+>", " ", answer.text)).strip()
+
+
+def suspended(site: Site) -> str:
+    permit = site.world.active()
+    site.world.call("uma", "SuspendPermit", permit=permit, reason="gas alarm")
+    return permit
+
+
+def test_the_web_table_is_apart_from_the_terminal_table() -> None:
+    assert sorted(WEB_ACTION_UI) == sorted(ACTS)
+    assert set(WEB_ACTION_UI) & set(ACTION_UI) == set()
+    assert [entry.key for entry in WEB_ACTION_UI.values()] == ["", ""]
+    assert [f.name for f in WEB_ACTION_UI["SuspendPermit"].fields] == ["reason"]
+    assert WEB_ACTION_UI["ResumePermit"].fields == ()
+    assert WEB_ACTION_UI["ResumePermit"].confirm == "Resume this permit?"
+
+
+def test_the_acts_are_offered_only_in_the_states_that_take_them(site: Site) -> None:
+    world = site.world
+    sue = site.person("sue")
+
+    def offered(permit: str) -> list[str]:
+        found = buttons(sue, permit)
+        labels = {b.text().strip() for b in found.values()}
+        assert not labels & {"Approve", "Issue", "Revalidate"}, labels
+        return sorted(set(found) & set(ACTS))
+
+    permit = world.request()
+    assert offered(permit) == []
+    world.call("sue", "ApprovePermit", permit=permit)
+    assert offered(permit) == []
+    world.issue(permit)
+    assert offered(permit) == ["SuspendPermit"]
+    world.call("uma", "SuspendPermit", permit=permit, reason="wind")
+    assert offered(permit) == ["ResumePermit"]
+    world.call("sue", "HandBackPermit", permit=permit, handback_note="safe")
+    assert offered(permit) == []
+
+
+def test_both_forms_open_with_the_shown_version_and_run(site: Site) -> None:
+    permit = site.world.active()
+    sue = site.person("sue")
+
+    shown = site.world.version(permit)
+    form, url = form_of(sue, permit, "SuspendPermit")
+    assert url == f"{do(permit, 'SuspendPermit')}/form?version={shown}"
+    assert form.get("hx-post") == f"{do(permit, 'SuspendPermit')}?version={shown}"
+    assert form.find("input", name="reason") is not None
+    done = sue.post(form.get("hx-post"), {"reason": "high wind"})
+    assert done.status_code == 200 and "Suspend: done" in said(done)
+    assert site.world.state(permit) == "Suspended"
+
+    shown = site.world.version(permit)
+    form, url = form_of(sue, permit, "ResumePermit")
+    assert url == f"{do(permit, 'ResumePermit')}/form?version={shown}"
+    assert form.get("hx-post") == f"{do(permit, 'ResumePermit')}?version={shown}"
+    assert "Resume this permit?" in sue.get(url).text
+    assert form.find("input", name="reason") is None
+    done = sue.post(form.get("hx-post"))
+    assert done.status_code == 200 and "Resume: done" in said(done)
+    assert site.world.state(permit) == "Active"
+
+
+def test_a_stale_resume_is_refused(site: Site) -> None:
+    world = site.world
+    permit = suspended(site)
+    sue = site.person("sue")
+    old = form_of(sue, permit, "ResumePermit")[0].get("hx-post")
+
+    world.call("pam", "ResumePermit", permit=permit)
+    world.call("uma", "SuspendPermit", permit=permit, reason="a newer danger")
+    events = world.count()
+
+    stale = sue.post(old)
+    assert stale.status_code == 409, stale.text
+    assert said(stale).startswith("!")
+    assert (world.count(), world.state(permit)) == (events, "Suspended")
+
+    bare = old.partition("?")[0]
+    assert bare != old
+    unreadable = ("", "?version=", "?version=x", "?version=-1", "?version=1.0", "?version=%C2%B2")
+    for query in (*unreadable, "?version=" + "9" * 19):
+        refused = sue.post(bare + query)
+        assert refused.status_code == 422, (query, refused.text)
+        assert web_actions.BAD_VERSION in said(refused), query
+        assert (world.count(), world.state(permit)) == (events, "Suspended"), query
+    zero = sue.post(bare + "?version=0")
+    assert zero.status_code == 422 and said(zero).startswith("!")
+    assert (world.count(), world.state(permit)) == (events, "Suspended")
+
+
+def test_a_suspend_without_a_version_is_refused(site: Site) -> None:
+    permit = site.world.active()
+    sue = site.person("sue")
+    events = site.world.count()
+    refused = sue.post(do(permit, "SuspendPermit"), REASON)
+    assert refused.status_code == 422 and web_actions.BAD_VERSION in said(refused)
+    assert (site.world.count(), site.world.state(permit)) == (events, "Active")
+
+
+def test_without_the_word_none_is_offered_and_a_forged_post_writes_nothing(site: Site) -> None:
+    world = site.world
+    active = world.active()
+    held = suspended(site)
+    # vera views only; uma may suspend (permits.suspend) and may not resume (permits.resume)
+    for name, record, command in (
+        ("vera", active, "SuspendPermit"),
+        ("vera", held, "ResumePermit"),
+        ("uma", held, "ResumePermit"),
+    ):
+        person = site.person(name)
+        assert command not in buttons(person, record), (name, command)
+        events = world.count()
+        url = f"{do(record, command)}?version={world.version(record)}"
+        forged = person.post(url, REASON)
+        assert forged.status_code == 409 and web_actions.NOT_OFFERED in said(forged), name
+        form = person.get(f"{do(record, command)}/form?version={world.version(record)}")
+        assert form.status_code == 409 and web_actions.NOT_OFFERED in said(form), name
+        assert world.count() == events, (name, command)
+    assert (world.state(active), world.state(held)) == ("Active", "Suspended")
+    assert "SuspendPermit" in buttons(site.person("uma"), active)
+
+
+def test_a_hidden_record_is_the_one_404(site: Site) -> None:
+    world = site.world
+    world.person("dot", ("user", "document_controller"), grant="superuser")
+    permit = world.request("dora", for_record_id=world.hidden_record())
+    world.call("dot", "ApprovePermit", permit=permit)
+    world.issue(permit, who="dot")
+    assert "SuspendPermit" in buttons(site.person("dora"), permit)
+
+    uma = site.person("uma")
+    unknown = uma.get("/web/nowhere")
+    assert unknown.status_code == 404
+    events = world.count()
+    version = world.version(permit)
+    for command in ACTS:
+        url = do(permit, command)
+        for answer in (
+            uma.get(f"{url}/form?version={version}"),
+            uma.post(f"{url}?version={version}", REASON),
+        ):
+            assert answer.status_code == 404 and answer.content == unknown.content, command
+    assert world.count() == events
