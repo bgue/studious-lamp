@@ -131,6 +131,13 @@ def action_views(
     return views
 
 
+def panel_path(number: str) -> str:
+    """``number`` as the end of a panel address. A ``.`` or ``..`` between slashes would be
+    resolved by the browser and lead to another page, so the slashes of such a number are quoted."""
+    dotted = {".", ".."}.intersection(number.split("/"))
+    return quote(number, safe="" if dotted else "/")
+
+
 class WebLog[Row]:
     """The base of every web log. One instance serves one request."""
 
@@ -264,7 +271,7 @@ class WebLog[Row]:
         return f"/web/p/{self.project}/{self.SLUG}"
 
     def _panel_url(self, number: str) -> str:
-        quoted = quote(number, safe="/")
+        quoted = panel_path(number)
         query = self.kept_query() | ({"mode": TECHNICAL} if self.technical else {})
         return f"{self.page_url()}/panel/{quoted}" + (f"?{urlencode(query)}" if query else "")
 

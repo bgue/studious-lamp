@@ -624,3 +624,45 @@ def test_on_a_phone_twelve_commitments_leave_the_refusal_and_the_rows_on_screen(
     out = in_browser(acts, _PHONE_JS, "ctl", FIRST, SECOND)
     assert out["bar"] < 150, out
     assert out["seen"] == [True, True], out
+
+
+_TWO_BUTTONS = """
+const { chromium } = require('playwright');
+const [base, token, list, week, width] = process.argv.slice(1);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: Number(width), height: 800 } });
+  await context.addCookies([{ name: 'tl_session', value: token, url: base + '/web/' }]);
+  const page = await context.newPage();
+  const asked = [];
+  const posted = [];
+  page.on('request', (r) => { if (r.method() === 'POST') posted.push(r.url()); });
+  await page.route(/CloseWeek\\/form/, async (route) => {
+    asked.push(route.request().url());
+    await sleep(1200);
+    return route.continue().catch(() => {});  // the page may have dropped the request
+  });
+  await page.goto(base + list + '?sel=' + week);
+  await page.click('#log-actions button[data-command=CloseWeek]');
+  await page.click('#log-actions button[data-command=RecordWeekOutcome]');  // the first: Done
+  await page.waitForSelector('.tl-action-form [name=iwp]');
+  const first = await page.getAttribute('.tl-action-form', 'hx-post');
+  await sleep(1600);
+  const then = await page.getAttribute('.tl-action-form', 'hx-post');
+  console.log(JSON.stringify({ asked: asked.length, first, then, posted: posted.length }));
+  await browser.close();
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+
+
+@_browser
+@pytest.mark.parametrize("width", ["390", "1360"])
+def test_a_late_form_never_replaces_the_form_asked_for_after_it(acts: Acts, width: str) -> None:
+    """Close week is pressed, its form is slow, then Done is pressed: Done's form stays."""
+    plan = acts.week("2026-11-02", "ok")
+    acts.ww.outcome(plan, acts.iwp["ok"], "done")
+    out = in_browser(acts, _TWO_BUTTONS, "ctl", FIRST, width)
+    assert out["asked"] == 1, out  # the slow form was on its way
+    assert "RecordWeekOutcome" in out["first"] and out["then"] == out["first"], out
+    assert out["posted"] == 0, out
