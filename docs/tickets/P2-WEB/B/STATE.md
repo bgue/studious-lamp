@@ -8,7 +8,7 @@ B-T02 t mrg f - proposals; W1 on t00
 B-T03 t mrg f - weeks; W1 on t00
 B-T04 t mrg f - commercial; W1 on t00
 B-T05 t mrg f - submissions; W1, spec ready
-B-T06 t todo f - tags; W1, spec ready
+B-T06 t mrg f 865014097 tags; W1, spec ready
 B-T07 t abn - - folded into B-T08
 B-T08 t todo f - look-ahead; W2, spec ready
 B-S2 p todo f - week acts; W2, spec ready
