@@ -133,7 +133,8 @@ def action_views(
 
 def panel_path(number: str) -> str:
     """``number`` as the end of a panel address. A ``.`` or ``..`` between slashes would be
-    resolved by the browser and lead to another page, so the slashes of such a number are quoted."""
+    resolved by the browser and lead to another page, so the slashes of such a number are quoted.
+    A number that is only ``.`` or ``..`` cannot be quoted: its row answers "Not found"."""
     dotted = {".", ".."}.intersection(number.split("/"))
     return quote(number, safe="" if dotted else "/")
 

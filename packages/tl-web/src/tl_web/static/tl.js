@@ -77,7 +77,9 @@ document.addEventListener("dblclick", (event) => {
 // From the moment a row is asked for until its panel is there, the panel and the buttons are still
 // those of the row before: they take no input, so no act goes to a record that is not the marked
 // one. If the row's panel never comes they stay that way. While an act is being sent the list takes
-// no input, so its answer (a refusal above all) still stands beside the record it was for.
+// no input, so its answer (a refusal above all) still stands beside the record it was for; a form
+// being sent from the panel also holds the buttons, and nothing replaces it before its answer.
+let sending = null; // the panel's form that is on its way
 document.body.addEventListener("htmx:beforeRequest", (event) => {
   const from = event.detail.elt;
   if (!(from instanceof Element)) return;
@@ -87,11 +89,21 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
   }
   const acts = event.detail.requestConfig.verb === "post" && from.closest("#log-panel, #log-actions");
   if (acts && table()) table().inert = true;
+  if (acts && from.closest("#log-panel")) {
+    sending = from;
+    const buttons = document.querySelector("#log-actions");
+    if (buttons) buttons.inert = true;
+  }
   if (!from.matches("tr[data-number]")) return;
   for (const part of document.querySelectorAll("#log-panel, #log-actions")) part.inert = true;
 });
 document.body.addEventListener("htmx:afterRequest", (event) => {
-  if (event.detail.requestConfig.verb === "post" && table()) table().inert = false;
+  if (event.detail.requestConfig.verb !== "post") return;
+  if (table()) table().inert = false;
+  if (sending === null || event.detail.requestConfig.elt !== sending) return;
+  sending = null;
+  const buttons = document.querySelector("#log-actions");
+  if (buttons) buttons.inert = false;
 });
 document.body.addEventListener("htmx:sendError", () => {
   const status = document.querySelector("#log-status");
@@ -105,6 +117,10 @@ document.body.addEventListener("htmx:beforeSwap", (event) => {
   const detail = event.detail;
   const from = detail.requestConfig && detail.requestConfig.elt;
   if (from instanceof Element && from.matches("tr[data-number]") && from.getAttribute("aria-selected") !== "true") {
+    detail.shouldSwap = false;
+    return;
+  }
+  if (sending !== null && from !== sending && detail.target.id === "log-panel") {
     detail.shouldSwap = false;
     return;
   }

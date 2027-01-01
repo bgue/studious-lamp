@@ -52,7 +52,8 @@ Path `/web/p/{project}/<slug>`.
   - `proposals`: the open proposals, read only: a person decides them on the command line. The read takes the oldest
     500 filed and then drops what the reader may not see, so the page says "from the oldest 500 filed".
   - `weeks`, `weeks/<week>/do/<command>`: the weekly plans with their acts (Open this week, Commit, Done, Missed, Close
-    week). Every form carries the IWP key and the plan version it showed; a stale one is refused.
+    week). Every form but Open carries the plan version it showed, and a stale one is refused; Commit, Done
+    and Missed ask for the IWP.
   - `look-ahead`: `?schedule=` and `?weeks=`; a schedule that is unknown or not published is the one 404.
   - `commercial`: the commercial register, for readers the register lets in; `submissions`: sent forms and their answers.
   - `tags`: the tag register. Tags, schedules and activities carry no confidentiality class, as in the terminal; both

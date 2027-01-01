@@ -666,3 +666,86 @@ def test_a_late_form_never_replaces_the_form_asked_for_after_it(acts: Acts, widt
     assert out["asked"] == 1, out  # the slow form was on its way
     assert "RecordWeekOutcome" in out["first"] and out["then"] == out["first"], out
     assert out["posted"] == 0, out
+
+
+_HEAD = """
+const { chromium } = require('playwright');
+const [base, token, list, week] = process.argv.slice(1);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  await context.addCookies([{ name: 'tl_session', value: token, url: base + '/web/' }]);
+  const page = await context.newPage();
+  const slow = (what, ms) => page.route(what, async (route) => {
+    await sleep(ms);
+    return route.continue().catch(() => {});
+  });
+  const form = () => page.locator('.tl-action-form');
+  const inert = () => page.evaluate(() => ['#log-table', '#log-panel', '#log-actions']
+    .map((s) => document.querySelector(s).inert));
+  const row = `#log-table tr[data-number="${week}"]`;
+  const out = {};
+"""
+_TAIL = """
+  console.log(JSON.stringify(out));
+  await browser.close();
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+
+_OPEN_AND_ROW = """
+  await slow(/OpenWeeklyPlan\\/form/, 900);
+  await page.goto(base + list);
+  const open = 'button[data-command=OpenWeeklyPlan]';
+  await page.click(open);
+  await page.click(row);
+  await sleep(1500);
+  out.row = [await form().count(), await page.textContent('#log-crumb'), await inert()];
+
+  await page.unroute(/OpenWeeklyPlan\\/form/);
+  await slow(/\\/panel\\//, 900);
+  await page.click(row);
+  await page.click(open);
+  await page.waitForSelector('.tl-action-form');
+  out.open = [await form().getAttribute('hx-post'), await inert()];
+"""
+
+
+@_browser
+def test_open_this_week_and_a_row_do_not_overtake_each_other(acts: Acts) -> None:
+    plan = acts.week("2026-11-02", "ok")
+    acts.ww.outcome(plan, acts.iwp["ok"], "done")
+    acts.ww.close(plan)  # no open week is left, so the page offers Open
+    out = in_browser(acts, _HEAD + _OPEN_AND_ROW + _TAIL, "ctl", FIRST)
+    assert out["row"][0] == 0 and FIRST in out["row"][1], out  # the row's panel, not the form
+    assert out["row"][2] == [False, False, False], out
+    assert "OpenWeeklyPlan" in out["open"][0] and out["open"][1] == [False, False, False], out
+
+
+_REFUSED = """
+  await page.goto(base + list + '?sel=' + week);
+  const judge = '#log-actions button[data-command=RecordWeekOutcome]';
+  await page.click(judge);
+  await page.waitForSelector('.tl-action-form [name=iwp]');
+  await page.selectOption('.tl-action-form [name=iwp]', { index: 1 });
+  await page.evaluate(() => {  // a stale version: the server refuses
+    document.querySelector('.tl-action-form [name=version]').value = '1';
+  });
+  await slow(/do\\/RecordWeekOutcome$/, 900);
+  await page.click('.tl-action-form button[type=submit]');
+  out.sent = await inert();
+  await page.evaluate((s) => document.querySelectorAll(s)[1].click(), judge);  // Missed, too early
+  await sleep(1800);
+  out.forms = await form().count();
+  out.status = await page.textContent('#log-status');
+  out.after = await inert();
+"""
+
+
+@_browser
+def test_a_refusal_shows_though_another_button_was_pressed_meanwhile(acts: Acts) -> None:
+    acts.week("2026-11-02", "ok", "more")
+    out = in_browser(acts, _HEAD + _REFUSED + _TAIL, "ctl", FIRST)
+    assert out["sent"] == [True, False, True], out
+    assert out["status"].strip().startswith("!") and out["forms"] == 1, out
+    assert out["after"] == [False, False, False], out
