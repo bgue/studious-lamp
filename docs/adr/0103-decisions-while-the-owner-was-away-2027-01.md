@@ -27,6 +27,8 @@ Take the safer reading where the default was open, keep what the owner allowed b
 | 10 | The start check of the lapsed-permit hook | A wrong hook reference fails at the first read, not at start-up | Gate G1 lists the lines of `modules.py` exactly; a start check would be one more | Ask for the extra line, move the check |
 | 11 | Sent forms on the web: answers that point to a record | The record's key as the reader may see it, never the stored id; no Open link | An id of a hidden record would be told | `pages/submissions.py` |
 | 12 | Weekly plan forms | "Done" also asks once; the lists of IWPs and reasons start blank | No act on a wrong line by one tap | `pages/weeks.py` |
+| 13 | Weekly plan buttons on a phone | One `Done` and one `Missed` button; the form asks which IWP | Two buttons per IWP filled a phone screen from about eight IWPs | `pages/weeks.py` |
+| 14 | An older gap: the events of a link from a hidden post are readable, with the post's id, author and time | Fixed now as its own piece (P2-READY S7), with a check that open posts lose nothing | It tells a reader of a restricted post; found by the S2 security review | Drop the piece |
 
 ## Not decided here: waits for the owner
 - A merge to `main`, a release, publishing anything, the event baseline (`just compat-update`), deleting remote branches.
@@ -36,6 +38,8 @@ Take the safer reading where the default was open, keep what the owner allowed b
 | Unit | What it needs | State |
 |---|---|---|
 | P2-READY S6 part B: restricting an item is refused to a person who could not read it afterwards | `tests/confidentiality/test_techreg_rows.py`, `test_an_actor_who_cannot_read_the_replaced_item_gets_no_new_answer`: line 1188 restricts as `con`, who is now refused; the test would expect that refusal. Also a cleared actor for the module kit's conformance suite (`tl_testkit`, not protected) | Built on the local branch `p2/ready-s6b`, held. Until then an account without the document controller role can restrict an item and not see it again; an admin can lower it |
+| P2-READY S2: a feed card tells each reader only what they may read. Security review passed | Two expectations of `tests/confidentiality` that pin the old feed. (1) `test_rt1_walk.py`, lines 394 to 396: a card goes only when **all** its records are hidden, so the condition becomes `if not i["record_ids"] or not all(cf.is_hidden(conn, rid, READERS[reader]) for rid in i["record_ids"])`, and its docstring says so. (2) `twin_channels.py`: the entry `"feed-card-group"` of `LEAKS` goes, as the leak it excuses is closed; the walk then checks the feed without that excuse | Built, branch `p2/register-ready-s2`, held. Until then a card with one hidden event is missing as a whole for that reader |
+| The feed's `event_count` field (S2, finding F6) | One line each in `tl_core/feed/types.py`, `schema/core/feed.yaml` and `openapi.json`: the number counts only the events the reader may read | Wording of a released field; goes with S2 |
 
 ## Consequences
 - Contracts changed: none beyond the gates named above.

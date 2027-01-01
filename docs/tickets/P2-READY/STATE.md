@@ -1,7 +1,8 @@
 # P2-READY STATE  r=2 base=b78c5ab05 C=C0 ck=- gate=n/a wt=/home/user/wt/site-ready-plan
 
 ## BOARD
-S2 p todo f - feed cards
+S2 p blk f 88bf9708d review passed; held, two protected test lines (ADR-0103)
+S7 p todo f - links of hidden posts; spec ready, off p2/register
 S3 p todo f - free text rules
 S5 p todo f - impact counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
@@ -22,7 +23,7 @@ D6 2027-01-01 S1: hook check in shown_state.py, modules.py gets G1 lines only; S
 D7 2027-01-01 T4 is a builder piece (size); T4 spec
 
 ## SEC
-(none yet; Sec1..Sec6 in README)
+S2: F1 HI F2 HI F3 MD F4 MD F5 LO fixed@88bf9708d; F6 LO owner row; F7 MD F8 LO open -> S7 (older faults)
 
 ## OPEN
 (G1 approved by the owner 2027-01-01; Q1 to Q6 go on with the defaults)
