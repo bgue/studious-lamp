@@ -7,7 +7,8 @@ commitment of the week the viewer may read (a commitment whose IWP the viewer ma
 out by the read, and the panel says so).
 
 The week acts (B-S2) are the terminal's: open this week, commit an IWP, judge it done or missed,
-close. Every form and POST carries the week, the IWP by its number and the plan version shown. A
+close. Every form names the week and holds the plan version shown; every POST of a commit or an
+outcome names the IWP by its number, chosen in the form. A
 number is resolved to an id only among what the viewer reads for that act (the commitments of that
 week; for a commit, the picker's list), and the command runs through ``run_command`` with
 ``expected_version``. Hiding a button is never the control.
@@ -64,6 +65,7 @@ WEEK = re.compile(r"[0-9]{4}-W[0-9]{2}")
 STALE = "the week changed since this was shown; look again"
 LOOK_AGAIN = "look at the page again"
 ALREADY_OPEN = "A week is open already."
+THIS_WEEK_CLOSED = "This week is closed already."
 
 
 class WeekWebLog(WebLog["week_views.WeekRow"]):
@@ -132,10 +134,9 @@ class WeekWebLog(WebLog["week_views.WeekRow"]):
         views = [self._button(plan, COMMIT, "Commit")]
         if self._may_close():
             views.append(self._button(plan, CLOSE, "Close week"))
-        for commitment in plan.commitments:
+        if plan.commitments:  # one button each, however many: the form asks the IWP
             for outcome, word in OUTCOMES.items():
-                asked = {"iwp": commitment.iwp_key, "outcome": outcome}
-                views.append(self._button(plan, OUTCOME, f"{word} {commitment.iwp_key}", asked))
+                views.append(self._button(plan, OUTCOME, word, {"outcome": outcome}))
         return views
 
     def _button(
@@ -169,10 +170,11 @@ class WeekWebLog(WebLog["week_views.WeekRow"]):
             )
 
     def page_context(self) -> dict[str, Any]:
-        """The "Open this week" button of the page, when no listed week is open."""
-        if any(row.state != WEEK_CLOSED_STATE for row in self._listed):
-            return {"open_week_url": ""}
+        """The "Open this week" button of the page, when no listed week is open and this week has
+        no plan yet (a closed one is final)."""
         week = iso_week(site_today(self.request.app.state.ctx, self.project))[1]
+        if any(row.week == week or row.state != WEEK_CLOSED_STATE for row in self._listed):
+            return {"open_week_url": ""}
         return {"open_week_url": f"{_act_url(self.project, week, OPEN)}/form"}
 
     def summary_text(self) -> str:
@@ -240,7 +242,7 @@ def _checked(
     sent: bool,
 ) -> _Act | Response:
     """The act asked for, or the answer that refuses it. ``sent``: the POST, which names the IWP
-    of a commit (its form only asks for it)."""
+    of a commit or an outcome (their forms only ask for it)."""
     monday = _monday(week)
     if not PROJECT_ID.fullmatch(project) or command not in COMMANDS or monday is None:
         return not_found_page(request)
@@ -249,9 +251,12 @@ def _checked(
     act = _Act(client, monday)
     try:
         if command == OPEN:
+            # the read first: a reader without the view word gets the 404 for every week
+            listed = client.list_weekly_plans(project, limit=ROW_LIMIT)
             if week != iso_week(site_today(ctx, project))[1]:
                 return status_fragment(request, LOOK_AGAIN, 409)
-            listed = client.list_weekly_plans(project, limit=ROW_LIMIT)
+            if any(row.week == week and row.state == WEEK_CLOSED_STATE for row in listed):
+                return status_fragment(request, THIS_WEEK_CLOSED, 409)
             if any(row.state != WEEK_CLOSED_STATE for row in listed):
                 return status_fragment(request, ALREADY_OPEN, 409)
             return act
@@ -269,11 +274,15 @@ def _checked(
                     return not_found_page(request)
                 act.iwp_id = ids[key]
         elif command == OUTCOME:
-            ids = {c.iwp_key: c.iwp_id for c in plan.commitments}
-            act.iwp, act.outcome = values.get("iwp", ""), values.get("outcome", "")
-            if act.iwp not in ids or act.outcome not in OUTCOMES:
+            act.outcome = values.get("outcome", "")
+            if act.outcome not in OUTCOMES:
                 return not_found_page(request)
-            act.iwp_id = ids[act.iwp]
+            if sent:
+                ids = {c.iwp_key: c.iwp_id for c in plan.commitments}
+                act.iwp = values.get("iwp", "")
+                if act.iwp not in ids:
+                    return not_found_page(request)
+                act.iwp_id = ids[act.iwp]
     except ForbiddenError:  # a reader without the view word: nothing tells the module is there
         return not_found_page(request)
     return act
@@ -281,7 +290,7 @@ def _checked(
 
 def _label(command: str, act: _Act) -> str:
     if command == OUTCOME:
-        return f"{OUTCOMES[act.outcome]} {act.iwp}"
+        return f"{OUTCOMES[act.outcome]} {act.iwp}".rstrip()
     return {OPEN: "Open this week", COMMIT: "Commit", CLOSE: "Close week"}[command]
 
 
@@ -299,20 +308,30 @@ def _questions(
         fields = [
             field("iwp", "IWP", kind="record"),
             field("hours", "Hours"),
-            field("foreman", "Foreman", required=False),
+            field("foreman", "Foreman (user:name; empty: the IWP's own)", required=False),
         ]
         return "A commitment cannot be withdrawn.", fields, {"iwp": offered}
-    if act.outcome == "done":
-        return "", [], {}
-    labels = present.weekly_text.reason_labels(act.client.list_miss_reasons(project))
-    offered = [(key, label) for label, key in labels.items()]
-    return "", [field("reason", "Reason", kind="record")], {"reason": offered}
+    assert act.plan is not None  # only an open has none
+    fields = [field("iwp", "IWP", kind="record")]
+    picks = {"iwp": [_judged(c) for c in act.plan.commitments]}
+    if act.outcome == "missed":
+        labels = present.weekly_text.reason_labels(act.client.list_miss_reasons(project))
+        fields.append(field("reason", "Reason", kind="record"))
+        picks["reason"] = [(key, label) for label, key in labels.items()]
+    return "", fields, picks
+
+
+def _judged(commitment: week_views.CommitmentRow) -> tuple[str, str]:
+    """A commitment as the picker of Done and Missed offers it: its outcome, else its state."""
+    cells = present.weekly_text.commitment_cells(commitment)  # IWP, state, ..., outcome, reason
+    word = cells[4] if commitment.outcome else cells[1]
+    return commitment.iwp_key, f"{commitment.iwp_key} · {word}"
 
 
 @router.get("/p/{project}/weeks/{week}/do/{command}/form")
 def week_form(request: Request, project: str, week: str, command: str) -> Response:
-    """The form of a week act for the panel. It names its week (and its IWP), and holds the plan
-    version the person was shown."""
+    """The form of a week act for the panel. It names its week and holds the plan version the
+    person was shown."""
     values = dict(request.query_params)
     act = _checked(request, project, week, command, values, sent=False)
     if isinstance(act, Response):
@@ -325,12 +344,12 @@ def week_form(request: Request, project: str, week: str, command: str) -> Respon
     if act.plan is not None:
         hidden.append(("version", str(act.plan.version)))
     if command == OUTCOME:
-        hidden += [("iwp", act.iwp), ("outcome", act.outcome)]
+        hidden.append(("outcome", act.outcome))
     return render(
         request,
         "action_form.html",
         label=_label(command, act),
-        about=f"Week {week}" + (f" · {act.iwp}" if act.iwp else ""),
+        about=f"Week {week}",
         confirm=confirm,
         fields=field_views(fields, options),
         hidden=hidden,
