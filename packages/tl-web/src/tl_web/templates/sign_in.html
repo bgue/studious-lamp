@@ -12,5 +12,6 @@
 {% endif %}<input type="password" id="password" name="password" autocomplete="current-password" required>
 <p><button type="submit">Sign in</button></p>
 </form>
-</div>
+{% if next %}<p><a href="{{ next }}">Already signed in? Open the page</a></p>
+{% endif %}</div>
 {% endblock %}

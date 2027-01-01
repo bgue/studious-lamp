@@ -68,9 +68,22 @@ SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),
 )
-#: The scan area: its own referrer policy, and the one return address a sign-in may carry.
+#: The scan area: its own referrer policy.
 SCAN_AREA = "/web/q"
-SCAN_NEXT = re.compile(r"/web/q/[A-Z0-9]{16}")
+#: The only addresses a sign-in may return to, each a full match (gate A-G2: a closed list).
+_P = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"  # a project id
+_K = _P  # a record key or template id
+NEXT_PATTERNS = (
+    re.compile(r"/web/q/[A-Z0-9]{16}"),
+    re.compile(rf"/web/p/{_P}/records/{_K}"),
+    re.compile(rf"/web/p/{_P}/today"),
+    re.compile(rf"/web/p/{_P}/my-work"),
+    re.compile(rf"/web/p/{_P}/assignments/{_K}"),
+    re.compile(rf"/web/p/{_P}/travelers/{_K}"),
+    re.compile(rf"/web/forms/my\?project={_P}"),
+    re.compile(rf"/web/forms/t/{_K}\?project={_P}(&fill=[0-9a-f]{{20}})?"),
+    re.compile(rf"/web/forms/for/{_K}\?project={_P}(&stage=[a-z_]{{1,32}})?"),
+)
 NO_REFERRER = (b"referrer-policy", b"no-referrer")
 #: A page that hosts a form sends ``strict-origin``: no path or query leaves, and the browser's
 #: POST keeps its real ``Origin`` (under ``no-referrer`` it is ``null``: the origin check refuses).
@@ -118,16 +131,23 @@ def headers_for(
 
 
 def safe_next(value: str) -> str:
-    """``value`` when it is exactly a scan path (``/web/q/`` and 16 upper-case letters or digits),
-    else ``""``: the only return address a sign-in may carry (no open redirect)."""
-    return value if SCAN_NEXT.fullmatch(value) else ""
+    """``value`` when all of it is one of ``NEXT_PATTERNS``, else ``""``: the only return addresses
+    a sign-in may carry (no open redirect)."""
+    return value if any(p.fullmatch(value) for p in NEXT_PATTERNS) else ""
 
 
-def bounce_location(path: str) -> bytes:
-    """Where the sign-in bounce of a scan path goes: the sign-in page, with ``next`` only when the
-    segment typed, upper-cased, is a well-formed code (a malformed one is not echoed)."""
-    segment = path[len(SCAN_AREA) + 1 :]
-    wanted = safe_next(f"{SCAN_AREA}/{segment.upper()}") if segment.isascii() else ""
+def bounce_location(path: str, query: bytes = b"") -> bytes:
+    """Where the sign-in bounce of ``path`` goes: the sign-in page, with ``next`` only when the
+    address is a listed one (nothing else is echoed, and no record is read). A scan path is the
+    segment typed, upper-cased, without its query; any other is the path and its ASCII query."""
+    wanted = ""
+    if is_scan_path(path):
+        segment = path[len(SCAN_AREA) + 1 :]
+        if segment.isascii():
+            wanted = f"{SCAN_AREA}/{segment.upper()}"
+    elif query.isascii():
+        wanted = f"{path}?{query.decode('ascii')}" if query else path
+    wanted = safe_next(wanted)
     if not wanted:
         return WEB_SIGN_IN.encode("ascii")
     return f"{WEB_SIGN_IN}?next={quote(wanted, safe='')}".encode("ascii")
@@ -146,7 +166,6 @@ class WebHeadersMiddleware:
             return
 
         path = scope["path"]
-        scan = is_scan_path(path)
         query, method = scope.get("query_string", b""), scope["method"]
 
         async def with_headers(message: Message) -> None:
@@ -155,11 +174,11 @@ class WebHeadersMiddleware:
                 names = {name for name, _ in ours}
                 headers = [(n, v) for n, v in message["headers"] if n.lower() not in names]
                 headers.extend(ours)
-                if scan and message["status"] == 303:  # the middleware's sign-in bounce
+                if message["status"] == 303:  # the middleware's sign-in bounce
                     headers = [
                         (
                             n,
-                            bounce_location(path)
+                            bounce_location(path, query)
                             if n.lower() == b"location" and v == WEB_SIGN_IN.encode()
                             else v,
                         )
