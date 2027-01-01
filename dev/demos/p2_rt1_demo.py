@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import importlib
 import json
+import re
 import sys
 from collections.abc import Callable
 from datetime import timedelta
@@ -233,12 +234,23 @@ def offer(world: World) -> str:
     return "offered 3 steps; accepted; listed in my work"
 
 
+def seen_fields(web: Web, key: str, step: str) -> list[tuple[str, str]]:
+    """The attempt and the traveler hash the record form of the step renders (P2-RT2A S11)."""
+    path = f"/web/p/{PROJECT}/travelers/{key}"
+    status, page = web.get(path)
+    form = page.decode("utf-8", "replace").split(f'action="{path}/steps/{step}/record"', 1)
+    check(status == 200 and len(form) == 2, f"the page has no record form for {step}")
+    block = form[1].split("</form>", 1)[0]
+    return re.findall(r'name="(attempt|route_hash)" value="([^"]+)"', block)
+
+
 def record_step(world: World, web: Web, key: str, step: str, akey: str, via: str) -> None:
     """Record one step under the assignment by the web form, when it is still ready."""
     if steps_of(world, key)[step]["state"] != "ready":
         ok(f"{step} is already recorded")
         return
-    fields = [("csrf", web.csrf()), ("assignment", akey)]
+    seen = seen_fields(web, key, step)
+    fields = [("csrf", web.csrf()), ("assignment", akey), *seen]
     status, headers, body = web.post(
         f"/web/p/{PROJECT}/travelers/{key}/steps/{step}/record", fields
     )

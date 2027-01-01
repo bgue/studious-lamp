@@ -24,11 +24,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p2_mod3_demo import check, ok  # noqa: E402
-from p2_rt1_demo import run_clause  # noqa: E402
+from p2_rt1_demo import record_step, run_clause  # noqa: E402
 from p2_rt1_demo_b import DOER_TEXT, confirm_post, status_of  # noqa: E402
 from p2_rt1_demo_c import earned  # noqa: E402
 from p2_rt1_world import PROJECT, SCOPE, TODAY, World, steps_of  # noqa: E402
-from p2_rt2a_demo import crew_id, post, record_step, refused_web  # noqa: E402
+from p2_rt2a_demo import crew_id, post, refused_web  # noqa: E402
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role  # noqa: E402
 from tl_core.auth.queries import find_account  # noqa: E402
 
