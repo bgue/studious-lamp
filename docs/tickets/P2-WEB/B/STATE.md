@@ -3,7 +3,7 @@
 ## BOARD
 B-T00 t mrg f - stubs, walk; B-G1 yes
 B-T01 p mrg f - read mirrors; B-G1 yes
-B-S1 p todo f - demo red; W0
+B-S1 p mrg f 2917d07ce demo; green on both databases
 B-T02 t mrg f - proposals; W1 on t00
 B-T03 t mrg f - weeks; W1 on t00
 B-T04 t mrg f - commercial; W1 on t00
