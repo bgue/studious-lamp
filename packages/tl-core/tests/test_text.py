@@ -6,9 +6,11 @@ import pytest
 from tl_core.text import (
     FORBIDDEN_TEXT,
     MESSAGE,
+    MSG_RECORD_ID,
     clean_optional_text,
     clean_text,
     has_forbidden_text,
+    refuse_record_ids,
 )
 
 FORBIDDEN = [
@@ -57,3 +59,40 @@ def test_the_optional_form_lets_none_through() -> None:
 def test_the_pattern_covers_exactly_the_listed_characters() -> None:
     found = [c for c in map(chr, range(0x3000)) if FORBIDDEN_TEXT.search(c)]
     assert sorted(found) == sorted(set(c for c in FORBIDDEN if ord(c) < 0x3000))
+
+
+AN_ID = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        AN_ID,
+        f"see {AN_ID}.",
+        f"https://site.example/web/p/P123/records/{AN_ID}?tab=1",
+        f"rec_{AN_ID}",
+        "0" * 25 + "A",
+        "A" + "0" * 25,
+    ],
+)
+def test_text_that_holds_a_record_id_is_refused_and_not_echoed(text: str) -> None:
+    with pytest.raises(ValueError) as caught:
+        refuse_record_ids(text)
+    assert str(caught.value) == MSG_RECORD_ID
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "0" * 26,  # a barcode: no letter
+        "P123-NCR-0042",
+        "A" * 25,
+        "A" * 27,
+        "0" * 26 + "A",
+        f"x{AN_ID}",
+        f"{AN_ID}9",
+        AN_ID.lower(),  # the hiding scan does not match it either
+    ],
+)
+def test_keys_barcodes_and_longer_words_pass(text: str) -> None:
+    assert refuse_record_ids(text) == text

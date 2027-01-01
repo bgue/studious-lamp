@@ -12,6 +12,7 @@ import threading
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 from tl_adapters.db import DbTarget, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
@@ -23,6 +24,7 @@ from tl_core.kit.common import version_of
 from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError
 from tl_core.services.errors import NoChangesError, RecordNotFoundError
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
+from tl_core.text import MSG_RECORD_ID
 from tl_core.util import new_ulid
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
 from tl_mod_schemareg.handlers.packages import (
@@ -34,6 +36,12 @@ from tl_mod_schemareg.handlers.packages import (
 )
 from tl_mod_schemareg.testing import ADMIN, RegistryWorld
 from tl_mod_techreg import testing
+from tl_mod_techreg.commands import (
+    CreateItem,
+    ReviseRegisterItem,
+    SetItemClass,
+    SupersedeItem,
+)
 from tl_mod_techreg.handlers import classify
 from tl_mod_techreg.names import ITEM_TABLE, T_SUPERSEDE, T_VOID
 from tl_mod_techreg.testing import PACK, ItemWorld
@@ -594,3 +602,23 @@ def test_a_create_running_against_a_raise_ends_restricted(world: ItemWorld) -> N
     assert not other.is_alive()
     assert world.item_row(made[0].stream_id)["class"] == "restricted"
     assert_copied_down(world)
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "rest"),
+    [
+        (SetItemClass, "reason", {"item": "x", "item_class": "restricted"}),
+        (SupersedeItem, "reason", {"item": "x"}),
+        (ReviseRegisterItem, "source_ref", {"item": "x", "revision": "B"}),
+        (CreateItem, "source_ref", {"item_type": LINE, "pack": PACK}),
+    ],
+)
+def test_a_record_id_in_a_register_items_free_text_is_refused_by_the_model(
+    model: Any, field: str, rest: dict[str, str]
+) -> None:
+    base = {"actor": "user:con", "source": "t", "scope": SCOPE, **rest}
+    ident = new_ulid()
+    with pytest.raises(ValidationError) as caught:
+        model.model_validate({**base, field: f"see {ident}"})
+    assert MSG_RECORD_ID in str(caught.value) and ident not in str(caught.value)
+    model.model_validate({**base, field: "0" * 26})

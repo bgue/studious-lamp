@@ -33,6 +33,9 @@ from tl_core.services.links import AddLink
 from tl_core.services.psets import SetPsetValues
 from tl_core.services.records import handle_create_record
 from tl_core.services.workflow import TransitionWorkflow
+from tl_core.text import MSG_RECORD_ID
+from tl_core.threads.dispatch import DispatchFromThread
+from tl_core.util import new_ulid
 from tl_core.workflow.definition import WorkflowDefinition
 from tl_core.workflow.loader import WorkflowRegistry
 from tl_core.workflow.provider import use_workflows
@@ -591,3 +594,118 @@ def test_a_long_line_is_cut_in_its_free_text_and_a_key_never() -> None:
         proposals.program_summary(["k" * (proposals.MAX_SUMMARY + 1)], None)
     with pytest.raises(InvalidProposalError):
         proposals.program_summary(["k" * proposals.MAX_SUMMARY, proposals.Free("abcd")], None)
+
+
+# --- ids and hidden characters in proposed text (P2-READY S3) -----------------------------------
+
+
+def _refusal(world: World, command: Any, tool: str = "create_record", **kw: Any) -> str:
+    before = world.head()
+    with pytest.raises(InvalidProposalError) as caught:
+        world.submit(command, tool, **kw)
+    assert world.head() == before
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("field", ["title", "description", "note", "reason", "summary"])
+def test_a_real_and_a_never_made_id_in_proposed_text_answer_alike(world: World, field: str) -> None:
+    real, made_up = world.create("P123-REC-0001"), new_ulid()
+    said = []
+    for ident in (real, made_up):
+        text_ = f"see /records/{ident}"
+        kw: dict[str, Any] = {}
+        command = create_cmd()
+        if field in ("title", "description"):
+            command = command.model_copy(update={field: text_})
+        elif field == "summary":
+            kw["summary"] = text_
+        else:
+            command = command.model_copy(update={"psets": {"x": {field: text_}}})
+        said.append(_refusal(world, command, **kw))
+    assert said[0] == said[1] == f"{field}: {MSG_RECORD_ID}"
+
+
+def test_propose_itself_refuses_an_id_in_text(world: World) -> None:
+    command = create_cmd().model_copy(update={"title": new_ulid()})
+    with open_uow(world.db) as uow, pytest.raises(InvalidProposalError, match="record's key"):
+        proposals.propose(
+            uow, tool="create_record", agent=AGENT, command=command, summary="a change"
+        )
+
+
+def test_a_summary_may_name_an_id_the_command_carries(world: World) -> None:
+    record = world.create("P123-REC-0001")
+    view = world.submit(psets_cmd(record, 1), "update_psets", summary=f"Set on {record}")
+    assert view.status == "pending"
+
+
+#: zero-width, invisible operator, tag, direction, control
+HIDDEN = [
+    "\u200b",
+    "\u200c",
+    "\u200d",
+    "\u2060",
+    "\u180e",
+    "\u034f",
+    "\U000e0001",
+    "\U000e007f",
+    "\u202e",
+    "\x07",
+]
+BREAKS = ["\n", "\r", "\u2028", "\u2029", "\x85", "\t"]
+
+
+@pytest.mark.parametrize("field", ["title", "description", "note", "reason"])
+@pytest.mark.parametrize("char", HIDDEN, ids=[f"U+{ord(c):04X}" for c in HIDDEN])
+def test_an_agents_text_holds_no_hidden_character(world: World, field: str, char: str) -> None:
+    command = create_cmd()
+    if field in ("title", "description"):
+        command = command.model_copy(update={field: f"ab{char}cd"})
+    else:
+        command = command.model_copy(update={"psets": {"x": {field: f"ab{char}cd"}}})
+    said = _refusal(world, command)
+    assert said.startswith(f"{field}: ") and f"U+{ord(char):04X}" in said
+    assert "ab" not in said.removeprefix(field) and "cd" not in said
+
+
+@pytest.mark.parametrize("field", ["title", "note", "reason"])
+@pytest.mark.parametrize("char", BREAKS, ids=[f"U+{ord(c):04X}" for c in BREAKS])
+def test_an_agents_one_line_field_holds_no_line_break(world: World, field: str, char: str) -> None:
+    command = create_cmd()
+    if field == "title":
+        command = command.model_copy(update={"title": f"a{char}b"})
+    else:
+        command = command.model_copy(update={"psets": {"x": {field: f"a{char}b"}}})
+    assert f"U+{ord(char):04X}" in _refusal(world, command)
+
+
+def test_an_agents_description_keeps_newlines_and_tabs(world: World) -> None:
+    view = world.submit(create_cmd(description="one\n\ttwo"), "create_record")
+    assert view.command["description"] == "one\n\ttwo"
+    for char in ("\r", "\u2028"):
+        other = create_cmd("P123-REC-0043", description=f"a{char}b")
+        assert f"U+{ord(char):04X}" in _refusal(world, other)
+
+
+def test_dispatch_text_may_name_records_and_lines_but_hides_nothing(world: World) -> None:
+    def dispatch(text_: str) -> DispatchFromThread:
+        return DispatchFromThread(
+            actor=AGENT, source="mcp:triage", scope=P1, record_id="r", text=text_, token="a" * 64
+        )
+
+    fine = dispatch(f"/link {new_ulid()}\n\tnote")
+    proposals._check_proposal("propose_dispatch", AGENT, fine, "a change")  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(InvalidProposalError, match="U\\+200B"):
+        proposals._check_proposal(  # pyright: ignore[reportPrivateUsage]
+            "propose_dispatch", AGENT, dispatch("/status\u200b"), "a change"
+        )
+
+
+def test_the_same_text_from_a_person_is_kept(world: World) -> None:
+    title = "Zo\u200d\u200ce \U000e0067"
+    command = create_cmd().model_copy(update={"title": title, "actor": ALICE})
+    proposals._check_proposal("create_record", ALICE, command, "a change")  # pyright: ignore[reportPrivateUsage]
+    with open_uow(world.db) as uow:
+        handle_create_record(uow, command)
+    row = world.record("P123-REC-0042")
+    assert row is not None and row["title"] == title

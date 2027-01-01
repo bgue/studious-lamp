@@ -19,10 +19,21 @@ from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.text import MSG_RECORD_ID
 from tl_mod_assign.testing import PACKAGE, RtWorld
 from tl_mod_assign.walk_world import MISSING_ID, WalkWorld
 from tl_mod_route import errors as e
-from tl_mod_route.commands import AddStep, VoidTraveler, WaiveStep
+from tl_mod_route.commands import (
+    AddStep,
+    CreateTraveler,
+    HoldStep,
+    LiftHold,
+    ReconfigureTraveler,
+    RefuseStep,
+    SetTravelerLocation,
+    VoidTraveler,
+    WaiveStep,
+)
 from tl_mod_route.credit_source import traveler_fraction
 from tl_mod_route.handlers import acts
 from tl_mod_route.readiness import load_row
@@ -622,3 +633,37 @@ def test_a_rebuild_gives_the_same_rows(world: RtWorld) -> None:
     before = [world.rows(q) for q in queries]
     rebuild_projections(world.db)
     assert before == [world.rows(q) for q in queries]
+
+
+# --- record ids in free text (P2-READY S3) -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "rest"),
+    [
+        (RefuseStep, "reason", {"step_key": "a", "attempt": 1}),
+        (HoldStep, "reason", {"step_key": "a"}),
+        (LiftHold, "reason", {"step_key": "a"}),
+        (WaiveStep, "reason", {"step_key": "a", "attempt": 1}),
+        (ReconfigureTraveler, "reason", {"target_version": 2, "delta_hash": "a" * 64}),
+        (SetTravelerLocation, "location_ref", {}),
+        (VoidTraveler, "reason", {}),
+        (CreateTraveler, "location_ref", {}),
+        (CreateTraveler, "activity_ref", {}),
+        (CreateTraveler, "inputs", {}),
+    ],
+)
+def test_a_record_id_in_a_travelers_free_text_is_refused_by_the_model(
+    model: Any, field: str, rest: dict[str, Any]
+) -> None:
+    base: dict[str, Any] = {"actor": "user:con", "source": "t", "scope": SCOPE, **rest}
+    if model is CreateTraveler:
+        base |= {"subject_id": "s", "route_package": "p@1", "route_id": "r", "route_version": 1}
+    else:
+        base["traveler_id"] = "x"
+    text_ = f"see {MISSING_ID}"
+    value: Any = {"note": text_} if field == "inputs" else text_
+    with pytest.raises(ValidationError) as caught:
+        model.model_validate({**base, field: value})
+    assert MSG_RECORD_ID in str(caught.value) and MISSING_ID not in str(caught.value)
+    model.model_validate({**base, field: {"note": "0" * 26} if field == "inputs" else "0" * 26})

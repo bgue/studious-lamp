@@ -10,6 +10,13 @@ and C1
 (``U+007F`` to ``U+009F``), the Arabic letter mark, the left-to-right and right-to-left marks, the
 line and paragraph separators, the embedding and override controls, the isolates and the byte-order
 mark. The message never repeats the value.
+
+Two more checks, for free text that others read (P2-READY S3):
+
+* ``refuse_record_ids``: free text must not hold a record id. An event that names a record is
+  hidden from whoever may not read that record, so a typed id would tell whether it is one.
+* ``agent_refused_character``: what an agent writes also holds no invisible (zero-width, tag)
+  character. Not for a person's text: names and emoji use them.
 """
 
 from __future__ import annotations
@@ -21,6 +28,38 @@ FORBIDDEN_TEXT: Final = re.compile(
     r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]"
 )
 MESSAGE: Final = "text must not hold control, line-break or text-direction characters"
+
+
+#: An id-shaped token (the pattern that hides an event, ``tl_core.confidentiality``) with at least
+#: one letter, so that a barcode of 26 digits passes.
+_RECORD_ID: Final = re.compile(
+    r"(?<![0-9A-Za-z])(?=[0-9]*[A-HJKMNP-TV-Z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Za-z])"
+)
+MSG_RECORD_ID: Final = "use the record's key, not its address or id"
+
+#: Characters that show nothing: zero-width ones, invisible operators and the tag characters.
+_UNSEEN: Final = re.compile(r"[\u034f\u180e\u200b-\u200d\u2060-\u2064\U000e0000-\U000e007f]")
+
+
+def record_ids_in(value: str) -> list[str]:
+    return _RECORD_ID.findall(value)
+
+
+def refuse_record_ids(value: str) -> str:
+    """``value`` unchanged, or ``ValueError`` with a fixed message when it holds a record id."""
+    if _RECORD_ID.search(value) is not None:
+        raise ValueError(MSG_RECORD_ID)
+    return value
+
+
+def agent_refused_character(value: str, *, multi_line: bool) -> str | None:
+    """The first character of ``value`` an agent may not write: a control, direction or unseen
+    one. A multi-line field takes a newline and a tab."""
+    for found in FORBIDDEN_TEXT.finditer(value):
+        if not (multi_line and found[0] in "\n\t"):
+            return found[0]
+    unseen = _UNSEEN.search(value)
+    return None if unseen is None else unseen[0]
 
 
 def has_forbidden_text(value: str) -> bool:
