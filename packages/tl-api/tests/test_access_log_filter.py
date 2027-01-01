@@ -51,6 +51,15 @@ def log(path: str, status: int = 200) -> None:
         (f"/qr/resolve/{CODE}?x=1", "/qr/resolve/<redacted>?x=1"),
         (f"/web/sign-in?next=/web/q/{CODE}", "/web/sign-in?next=/web/q/<redacted>"),
         (f"/web/sign-in?next=%2Fweb%2Fq%2F{CODE}", "/web/sign-in?next=%2Fweb%2Fq%2F<redacted>"),
+        (
+            f"/web/forms/t/T-1?project=P123&fill={CODE}&x=1",
+            "/web/forms/t/T-1?project=P123&fill=<redacted>&x=1",
+        ),
+        (f"/web/forms/t/T-1?fill={CODE}", "/web/forms/t/T-1?fill=<redacted>"),
+        (
+            f"/web/sign-in?next=%2Fweb%2Fforms%2Ft%2FT-1%3Fproject%3DP123%26fill%3D{CODE}",
+            "/web/sign-in?next=%2Fweb%2Fforms%2Ft%2FT-1%3Fproject%3DP123%26fill%3D<redacted>",
+        ),
     ],
 )
 def test_a_code_in_the_path_is_redacted(lines: list[str], path: str, shown: str) -> None:
@@ -68,6 +77,7 @@ def test_a_code_in_the_path_is_redacted(lines: list[str], path: str, shown: str)
         "/health",
         "/web/sign-in",
         "/qr/resolve",
+        "/web/p/P123/log?refill=daily&project=P123",
     ],
 )
 def test_any_other_path_is_untouched_byte_for_byte(lines: list[str], path: str) -> None:

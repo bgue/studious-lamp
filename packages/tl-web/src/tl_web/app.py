@@ -174,7 +174,7 @@ class WebHeadersMiddleware:
                 names = {name for name, _ in ours}
                 headers = [(n, v) for n, v in message["headers"] if n.lower() not in names]
                 headers.extend(ours)
-                if message["status"] == 303:  # the middleware's sign-in bounce
+                if method == "GET" and message["status"] == 303:  # the middleware's sign-in bounce
                     headers = [
                         (
                             n,
