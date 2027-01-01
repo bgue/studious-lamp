@@ -562,7 +562,10 @@ class Dispatcher:
             }
         for link in conn.execute(_LINKS_SQL, {"id": row.subject_id}).mappings():
             found[(link["rel"], link["id"])] = dict(link)
-        hidden = confidentiality.hidden_among(conn, [i["id"] for i in found.values() if i["id"]])
+        # a body with links is no thin one: it names no record the plain reader may not read,
+        # whoever owns the subscription (ADR-0016, section 4: a restricted record goes thin only)
+        ids = [i["id"] for i in found.values() if i["id"]]
+        hidden = confidentiality.hidden_among(conn, ids, confidentiality.LOWEST)
         shown = [item for item in found.values() if item["id"] not in hidden]  # ADR-0016
         return sorted(shown, key=lambda item: (item["rel"], item["id"] or ""))
 

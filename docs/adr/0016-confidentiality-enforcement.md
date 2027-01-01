@@ -34,7 +34,7 @@ The viewer lives in a context variable (`use_viewer`). Its default is the **lowe
 |---|---|
 | `GET /records`, `/records/count`, `/records/lookup`, `/records/{id}` and its `/body`, `/conformance`, `/history`, `/workflow`, `/files`, `/expected-links`; the query language and every list that joins `cur_core_record` | a hidden record is absent: a list leaves it out, a get answers 404 `record_not_found` |
 | `/records/{id}/links`, `/trace`, `/links/counts`, `/links/search`, `/keys/detect` | a link is hidden when either end is; counts leave hidden ends out; key detection does not resolve a hidden key |
-| `/events`, `/stream`, the change feed | an event is hidden when its stream is a hidden record, a link with a hidden end, or a file of a hidden record; cursors are by `seq`, so gaps are normal |
+| `/events`, `/stream`, the change feed | an event is hidden when its stream is a hidden record, a link with a hidden end, or a file of a hidden record; an event of a feed post also when a record tag of its own payload names a hidden record, whatever the post tags today (P2-READY S8; the text of the post is never looked at); cursors are by `seq`, so gaps are normal |
 | `/feed`, `/feed/complete`, `/feed/posts/{id}` | a card or post about a hidden record is hidden; completions do not offer a hidden record |
 | `/files/{id}`, `/files/{id}/content`, uploads and downloads | the file's record decides; a hidden record's file answers 404 |
 | `/projects/{p}/documents`, `/transmittals`, `/derived-*`, `/stale-links`, `/overdue-reviews`, document diffs | the document decides; a revision, rendition, review, derived document or transmittal item of a hidden document is hidden; a transmittal item that names a hidden revision is left out and the count says so |
@@ -42,7 +42,7 @@ The viewer lives in a context variable (`use_viewer`). Its default is the **lowe
 | `/projects/{p}/correspondence`, `/correspondence/{number}`, `/clocks`, `/threads`, the master register | the item decides; a clock, thread entry or register row of a hidden item is hidden |
 | MCP tools and resources | the same functions, the same viewer; an agent holds `internal` only |
 | `lake_query` and the lake sync | the sync leaves out the events and rows of every record that is not `internal` (a reclassification is applied at the next sync and the next lake rebuild; rows copied earlier stay until then) |
-| Webhooks (§18.3) | the delivery policy never sends `privileged` or unknown records, sends `restricted` records as `thin` and only to subscriptions whose owner is cleared for `restricted`, and sends `internal` as the subscription asked |
+| Webhooks (§18.3) | the delivery policy never sends `privileged` or unknown records, sends `restricted` records as `thin` and only to subscriptions whose owner is cleared for `restricted`, and sends `internal` as the subscription asked, without a link to a record that is not `internal` |
 | Bulk and semantic exports (§18.10) | `internal` only; an authorised export definition (Phase 3) can add classes |
 
 A test walks `app.openapi()` and the MCP tool list the way `test_api_reserved_identifiers` walks the API: for every GET route and every read tool it makes a fixture item for each class (and a bogus class), asks as a user, a controller and an agent, and fails when a secret word of a hidden item appears in any answer, or when a route is neither exercised nor on a short, named list of routes that carry no record data. A route added later must be classified or the test fails.

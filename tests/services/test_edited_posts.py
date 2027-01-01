@@ -38,10 +38,15 @@ from tl_core.ledger import Event, NewEvent
 from tl_core.services.feed import EditPost, PostToFeed, handle_edit_post, handle_post
 from tl_core.services.feed_actions import RetractPost, handle_retract_post
 from tl_core.services.idempotency import shown_events
+from tl_core.services.links import AcceptLink, handle_accept_link
 from tl_core.services.queries import record_history
 from tl_core.util import new_ulid
 from tl_lake import LakeConfig, read_snapshot, sync_lake
 from tl_lake.duck import open_lake
+from tl_mod_correspondence.handlers.confidentiality import (
+    SetCorrespondenceConfidentiality,
+    handle_set_confidentiality,
+)
 
 POST = "core.ActivityPost"
 EVERYONE = (*BLIND, *CLEARED, "system")
@@ -146,6 +151,53 @@ def test_the_first_event_of_a_post_edited_away_from_a_restricted_record(db: DbTa
     for event_id, body in bodies:  # the old text goes out thin, to the cleared only
         assert ("SECRETWORD" in body) is False, event_id
     assert any("nothing much" in body for _, body in bodies)
+
+
+def bodies(db: DbTarget, event_id: str) -> list[str]:
+    with open_uow(db, readonly=True) as uow:
+        sql = text("SELECT body FROM wh_delivery WHERE event_id = :e")
+        return [str(r[0]) for r in uow.conn().execute(sql, {"e": event_id})]
+
+
+def test_a_privileged_tag_is_delivered_to_nobody(db: DbTarget) -> None:
+    """Also not to an owner who is named on the record (``RESTRICTED_ONLY``)."""
+    subscribe(db)
+    _, key = open_record(db, 1)
+    secret_id, secret = item(db)
+    cmd = SetCorrespondenceConfidentiality(
+        **{**WHO, "actor": "user:ctl"},
+        stream_id=secret_id,
+        to_class="privileged",
+        reason="test",
+        grant=["user:ctl"],
+    )
+    with cf.use_viewer(viewer(db, "ctl")), open_uow(db) as uow:
+        handle_set_confidentiality(uow, cmd)
+    post_id = say(db, f"#{secret}")
+    edit(db, post_id, f"#{key}")
+    first, second = (e.event_id for e in stream(db, post_id)[:2])
+    with open_uow(db, readonly=True) as uow:
+        assert not cf.is_hidden(uow.conn(), secret_id, viewer(db, "ctl"))
+    dispatch(db)
+    assert bodies(db, first) == [] and bodies(db, second) != []
+
+
+def test_a_delivery_with_links_names_no_restricted_record(db: DbTarget) -> None:
+    subscribe(db)
+    _, key = open_record(db, 1)
+    secret_id, secret = item(db, "restricted")
+    with cf.system_view(), open_uow(db) as uow:
+        made = handle_post(uow, PostToFeed(**WHO, body=f"#{secret} and #{key}"))
+        for e in made.events:
+            if e.event_type == "Link.Suggested":
+                handle_accept_link(uow, AcceptLink(**WHO, link_id=e.stream_id))
+    edit(db, made.stream_id, f"about #{key}")
+    edited = [e for e in stream(db, made.stream_id) if e.event_type == "Feed.Edited"]
+    dispatch(db)
+    sent = bodies(db, edited[0].event_id)
+    assert len(sent) == 8  # four owners, two modes
+    assert any(key in b for b in sent)  # the link to the open record is there
+    assert not any(secret in b or secret_id in b for b in sent)
 
 
 def test_only_the_middle_event_of_a_post_that_was_restricted_for_a_while(db: DbTarget) -> None:
