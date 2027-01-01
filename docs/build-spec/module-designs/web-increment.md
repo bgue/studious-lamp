@@ -8,6 +8,19 @@ The plan is `docs/tickets/P2-WEB/README.md`. Brief §10.5, §16 ("Web readiness"
 (hidden equals missing), ADR-0031 (forms engine, outbox), ADR-0030 (QR), ADR-0034 (no legacy), the package rules in
 `packages/tl-web/README.md`, owner decision 3 of 2026-10-30 (new modules ship terminal and web together).
 
+## Note 2027-01-01: what below is out of date
+The tree moved (`7a5ef3ef4`); the plan for increment A is `docs/tickets/P2-WEB/README.md`. False lines below:
+- Section 2: trunk and counts are old. "Terminal-only logs" no longer holds for punch's successor (Issue), the scaffold register,
+  instruments, systems, technical items or crews: the module kit gives each `/web/p/{project}/registers/<slug>`.
+  P2-FIELD is merged. "Navigation: none" still holds, except the registers list.
+- Sections 1 (4, 5) and 3 rows 1, 2, 6: no `tl_web/nav.py` table, no `/web/go`, no scaffold page. A has a `today` page, one "Today"
+  link, and the record page takes a key. A notice link carries a key and is a 404 today.
+- Section 3 "Punch: the page is P2-QUAL ticket t14": Issues have the kit register; punch keeps its own engine, no punch page.
+- Section 4 "Act rows": the A rows are a web-only table (`WEB_ACTION_UI`), so the terminal does not change; scaffold acts come from
+  the kit. The "notice and label link builder of the channel module" is `tl_core/channels/notify/send.py` and stays unchanged.
+- Decision 3 "by default only SuspendPermit and ResumePermit": the web already offers other controller acts (list in the plan).
+- Sections 7 and 10: sizes and prerequisites are replaced by the plan (A: 5 pieces, 7 tickets; B and C not refreshed).
+
 ## 1. The seven decisions
 
 1. **Order by who stands where.** First the pages a person uses on a phone in the field (today, inspections,
