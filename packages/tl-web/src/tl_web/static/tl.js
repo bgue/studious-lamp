@@ -93,6 +93,13 @@ document.body.addEventListener("htmx:beforeSwap", (event) => {
   }
 });
 
+// On a phone the panel stands above the list: bring it into view when a tap or a form fills it.
+document.body.addEventListener("htmx:afterSwap", (event) => {
+  const panel = event.detail.target;
+  if (!(panel instanceof Element) || panel.id !== "log-panel") return;
+  if (window.matchMedia("(max-width: 599px)").matches) panel.scrollIntoView({ block: "start" });
+});
+
 // Every htmx request carries the CSRF token of the session (the server checks it on unsafe methods).
 document.body.addEventListener("htmx:configRequest", (event) => {
   const meta = document.querySelector('meta[name="csrf-token"]');
