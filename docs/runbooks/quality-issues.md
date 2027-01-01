@@ -83,6 +83,8 @@ The routes of edition 1.2.0:
 5. What is due: `uv run tl quality due-instruments --project P200`.
 6. It failed: `uv run tl quality fail-calibration P200-INST-0002 --project P200 --failed-on 2026-12-20 --reason "Reads 4 percent high" --severity major`.
    It asks first (`--yes` answers) and raises a calibration issue. A failure date cannot be corrected later.
+   When the project has no route that fits the issue, the failure and the block are recorded without one: raise it by hand
+   (`tl quality raise`).
 7. Which readings are in doubt: `uv run tl insp impact P200-INST-0002 --project P200`; `--failed-on` picks an earlier failure. Nothing is
    changed by itself: a person decides in the calibration issue.
 

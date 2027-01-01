@@ -34,14 +34,23 @@ from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.handlers.acts import void_traveler
 from tl_mod_route.handlers.common import load_traveler
-from tl_mod_route.handlers.create import create_traveler
+from tl_mod_route.handlers.create import (
+    create_traveler,
+    require_applies,
+    require_record_type,
+)
 from tl_mod_route.names import TRAVELER_TABLE
 from tl_mod_route.route_source import route_of, split_package
 from tl_schema.registry import PackageError
 
 from tl_mod_quality import MODULE
 from tl_mod_quality._kit import EditIssue, RaiseIssue, VoidIssue
-from tl_mod_quality.errors import MSG_CATEGORY_A, PunchRuleError, PunchStateError
+from tl_mod_quality.errors import (
+    MSG_CATEGORY_A,
+    InspectionRuleError,
+    PunchRuleError,
+    PunchStateError,
+)
 from tl_mod_quality.handlers.common import (
     MSG_NOT_OPEN as MSG_NOT_OPEN,
 )
@@ -54,7 +63,11 @@ from tl_mod_quality.handlers.common import (
     require_version,
     silent,
 )
-from tl_mod_quality.handlers.inspection import first_of, plan_for_issue
+from tl_mod_quality.handlers.inspection import (
+    first_of,
+    plan_for_issue,
+    require_short_chain,
+)
 from tl_mod_quality.handlers.issue_shown import listed
 from tl_mod_quality.names import (
     INSPECTION,
@@ -163,6 +176,21 @@ def adopted_route(scope: str, issue_type: str) -> tuple[str, RouteDef]:
     if len(found) > 1:
         raise PunchRuleError(MSG_TWO_ROUTES)
     return next(iter(found.items()))
+
+
+def can_raise(uow: UnitOfWork, scope: str, issue_type: str, about_id: str) -> bool:
+    """Whether an issue of ``issue_type`` against ``about_id`` can be raised and its traveler
+    started, asked before anything is written: ``RaiseIssue`` makes the traveler after the
+    issue's own events. The refusals are those of the route in force (none or two), of its record
+    type and subtype or commodity, and of the chain (depth, and short enough for a gate)."""
+    try:
+        _, route = adopted_route(scope, issue_type)
+        require_record_type(route, ISSUE)
+        require_applies(route, ISSUE_SUBJECT, {"issue_type": issue_type})
+        require_short_chain(uow, root_of(uow.conn(), about_id))
+    except (PunchRuleError, RouteRuleError, InspectionRuleError):
+        return False
+    return True
 
 
 def _check_kind(issue_type: str, severity: str | None, category: str | None) -> None:

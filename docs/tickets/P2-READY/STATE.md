@@ -4,7 +4,7 @@
 S2 p todo f - feed cards
 S3 p todo f - free text rules
 S5 p todo f - impact counts travelers
-S6 p todo f - calibration, set-class (Q2 default)
+S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
 T3 t todo f - null character 422
 S4 p todo f - after T2 merged

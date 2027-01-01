@@ -35,6 +35,7 @@ Take the safer reading where the default was open, keep what the owner allowed b
 
 | Unit | What it needs | State |
 |---|---|---|
+| P2-READY S6 part B: restricting an item is refused to a person who could not read it afterwards | `tests/confidentiality/test_techreg_rows.py`, `test_an_actor_who_cannot_read_the_replaced_item_gets_no_new_answer`: line 1188 restricts as `con`, who is now refused; the test would expect that refusal. Also a cleared actor for the module kit's conformance suite (`tl_testkit`, not protected) | Built on the local branch `p2/ready-s6b`, held. Until then an account without the document controller role can restrict an item and not see it again; an admin can lower it |
 
 ## Consequences
 - Contracts changed: none beyond the gates named above.
