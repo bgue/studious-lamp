@@ -3,7 +3,7 @@
 ## BOARD
 S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
 S7 p gr f 95bce606b review round 2 passed (F9 LO deferred); full run going
-S3 p disp f 8853063a6 S3b: evidence done, question answered (ADR-0103 row 16)
+S3 p gr f 406dad9b5 S3b built; review and full run; one protected line (ADR-0103)
 S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
