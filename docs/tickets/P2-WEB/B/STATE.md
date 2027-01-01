@@ -14,6 +14,7 @@ B-T08 t mrg f ecaafbd39 look-ahead; W2, spec ready
 B-S2 p mrg f 4498d59c5 week acts; W2, spec ready
 B-T09 t mrg f 167ec4b94 today links; W3
 B-T10 p mrg f e2d63122e phone and record page polish
+WB-fix p mrg f 4feaa59ed review of the range: F1 F2 F3 and two of the second read fixed
 
 ## DEC
 D1 2027-01-01 12 units; intake, evidence trail, certified, checklists, toolcrib dropped; README table

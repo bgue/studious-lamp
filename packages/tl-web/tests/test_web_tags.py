@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 import pytest
 from tl_core.auth.errors import ForbiddenError
@@ -111,6 +111,18 @@ def test_a_number_with_a_slash_opens_its_panel(tags: Any) -> None:
     response = tags.web("bob").client.get(f"{BASE}/panel/MP/12/FV-1")
     assert response.status_code == 200
     assert "MP/12/FV-1" in response.text
+
+
+def test_a_number_with_dots_between_slashes_opens_its_own_panel(tags: Any) -> None:
+    """A browser resolves ``..`` in an address: the row must not lead to another page's form."""
+    number = "../../weeks/2026-W47/do/OpenWeeklyPlan/form"
+    make(tags, handle_record_tag, RecordTag, number=number, service="Dotted tag")
+    client = tags.web("bob").client
+    page = client.get(f"{BASE}?q=Dotted").text
+    address = page.split('hx-get="', 1)[1].split('"', 1)[0]
+    assert urljoin(BASE, address) == address and address.startswith(f"{BASE}/panel/")
+    answer = client.get(address)
+    assert answer.status_code == 200 and "Dotted tag" in answer.text
 
 
 def test_the_open_link_goes_to_the_tags_record_page(tags: Any, htmlkit: Any) -> None:

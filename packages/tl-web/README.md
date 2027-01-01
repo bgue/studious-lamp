@@ -48,6 +48,16 @@ Path `/web/p/{project}/<slug>`.
     (the version and the gas tests its form showed) and is refused without them (422), or when the version is stale.
   - `feed`: read only. `?type=post|card` and `?before=<seq>` (an older page); any other value is as if absent.
   - A record key of the project (`records/<KEY>`) goes (303) to the id address; a form distribution goes to `my forms`.
+- Office pages (P2-WEB B; `proposals.py`, `weeks.py`, `look_ahead.py`, `commercial.py`, `submissions.py`, `tags.py`):
+  - `proposals`: the open proposals, read only: a person decides them on the command line. The read takes the oldest
+    500 filed and then drops what the reader may not see, so the page says "from the oldest 500 filed".
+  - `weeks`, `weeks/<week>/do/<command>`: the weekly plans with their acts (Open this week, Commit, Done, Missed, Close
+    week). Every form but Open carries the plan version it showed, and a stale one is refused; Commit, Done
+    and Missed ask for the IWP.
+  - `look-ahead`: `?schedule=` and `?weeks=`; a schedule that is unknown or not published is the one 404.
+  - `commercial`: the commercial register, for readers the register lets in; `submissions`: sent forms and their answers.
+  - `tags`: the tag register. Tags, schedules and activities carry no confidentiality class, as in the terminal; both
+    pages say so.
 - Registers of kit modules (`docs/build-spec/module-kit.md`): `registers` lists them, `registers/<slug>` is the log.
   `pages/registers.py` serves every one from its declaration; a new kit module adds no page, action or create form here.
 - Twins of the register screens, one line each:
