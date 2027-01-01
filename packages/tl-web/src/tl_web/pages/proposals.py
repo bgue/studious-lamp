@@ -30,6 +30,7 @@ router = web_router()
 
 LIMIT = 500
 ALL = "all"
+NOT_AVAILABLE = "not available"  # the words of ``tl_core.intent`` for a hidden reference
 COLUMNS = ("Number", "Summary", "State", "Agent")
 
 
@@ -71,6 +72,21 @@ class ProposalWebLog(WebLog["ProposalView"]):
             present.display.actor_label(self.labels, row.agent),
         )
 
+    def _names(self, row: ProposalView) -> dict[str, str]:
+        """The keys of the records the intent names, as the viewer may read them. The read has put
+        "not available" for a hidden one; an id with no key to show reads the same."""
+        if row.intent is None:
+            return {}
+        targets = [step.target for step in row.intent.next if step.target]
+        if row.intent.toward is not None:
+            targets.append(row.intent.toward.target)
+        names: dict[str, str] = {}
+        for target in targets:
+            if target not in names:
+                found = self.client.get_record_by_id(target)
+                names[target] = str((found or {}).get("key") or NOT_AVAILABLE)
+        return names
+
     def panel_text(self, row: ProposalView | None) -> list[str]:
         if row is None:
             return ["Nothing here."]
@@ -85,12 +101,11 @@ class ProposalWebLog(WebLog["ProposalView"]):
             f"Decided by: {decided}",
             f"Reason: {row.reason or '-'}",
         ]
-        if row.intent is not None:
-            if row.intent.why:
-                lines.append(f"Intent: {row.intent.why}")
-            for step in row.intent.next:
-                parts = [step.text] if step.text else [step.command, step.target]
-                lines.append("Next: " + " ".join(part for part in parts if part))
+        lines.extend(
+            present.intent_text.intent_lines(
+                row.intent, technical=self.technical, names=self._names(row)
+            )
+        )
         if row.status == "pending":
             lines.append("Accept or reject it with the command line.")
         if self.technical:

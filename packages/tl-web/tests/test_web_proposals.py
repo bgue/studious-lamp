@@ -13,8 +13,10 @@ from typing import Any
 
 import pytest
 from tl_core.auth.errors import ForbiddenError
+from tl_core.intent import Intent, IntentRef, IntentToward
 from tl_core.services import proposals
 from tl_core.services.commands import CreateRecord
+from tl_core.services.records import handle_create_record
 from tl_web import present, routers
 from tl_web.log import LOGS
 
@@ -226,3 +228,48 @@ def test_the_agent_is_401_and_an_empty_project_says_so(world: Any, htmlkit: Any)
 def test_a_bad_project_name_is_the_404_page(world: Any, name: str) -> None:
     bob = world.web("bob").client
     assert bob.get(f"/web/p/{name}/proposals").content == bob.get("/web/nowhere").content
+
+
+def test_the_intent_names_records_by_key_and_a_hidden_one_as_not_available(
+    fresh_world: Any, htmlkit: Any
+) -> None:
+    """The lines are the terminal's; no stored id is printed, of a readable record or a hidden."""
+    w = fresh_world
+    hidden = w.ids["commercial"]
+    made = CreateRecord(
+        actor="user:boss",
+        source="test",
+        scope=SCOPE,
+        record_type="core.Record",
+        title="Seen",
+        key="P123-REC-0078",
+    )
+    with w.backend(False) as uow:
+        seen = str(handle_create_record(uow, made).stream_id)
+    command = CreateRecord(
+        actor="agent:bot",
+        source="mcp:bot",
+        scope=SCOPE,
+        record_type="core.Record",
+        title="Planted",
+        key="P123-REC-0079",
+        intent=Intent(
+            why="the count is off",
+            next=[IntentRef(command="UpdateRecord", target=seen)],
+            toward=IntentToward(target=seen, condition="counted again"),
+        ),
+    )
+    with w.backend(False) as uow:
+        filed = proposals.propose(
+            uow, tool="create_record", agent="agent:bot", command=command, summary="Count it"
+        )
+    row = next(p for p in listed(w, "bob") if p.summary == "Count it")
+    assert filed is not None
+    web = w.web("bob").client
+    panel = htmlkit.parse(web.get(PAGE, params={"sel": f"P{row.seq}"}).text).region_text(
+        "log-panel"
+    )
+    assert "Why: the count is off" in panel
+    assert "Next: UpdateRecord P123-REC-0078" in panel
+    assert "Toward: P123-REC-0078 -> counted again" in panel
+    assert seen not in panel and hidden not in panel
