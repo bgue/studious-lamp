@@ -469,13 +469,23 @@ class Dispatcher:
         if judged is None:
             judged = _judge(conn, [row], [sub.owner])
         owner = judged.owners[sub.owner]
-        if row.stream_type in confidentiality.SCANNED_STREAM_TYPES:  # a counter or a proposal
-            stored = conn.execute(_EVENT_PAYLOAD, {"event_id": row.event_id}).scalar_one_or_none()
-            for who in (owner, confidentiality.RESTRICTED_ONLY):
-                if stored is not None and confidentiality.names_hidden_record(
-                    conn, row.stream_type, stored, who
-                ):
-                    return False
+        # what the event itself names: a counter or a proposal by its stored payload, a post event
+        # by its own tags, whatever the post tags today (the outbox row holds them)
+        judged_payload: Any = None
+        if row.stream_type in confidentiality.SCANNED_STREAM_TYPES:
+            judged_payload = conn.execute(
+                _EVENT_PAYLOAD, {"event_id": row.event_id}
+            ).scalar_one_or_none()
+        elif row.stream_type == confidentiality.POST_STREAM_TYPE:
+            judged_payload = row.data["detail"]
+
+        def names_hidden(who: confidentiality.Viewer) -> bool:
+            return judged_payload is not None and confidentiality.names_hidden_record(
+                conn, row.stream_type, judged_payload, who
+            )
+
+        if names_hidden(owner) or names_hidden(confidentiality.RESTRICTED_ONLY):
+            return False
         if confidentiality.is_hidden(conn, row.subject_id, owner) or confidentiality.is_hidden(
             conn, row.subject_id, confidentiality.RESTRICTED_ONLY
         ):
@@ -485,22 +495,10 @@ class Dispatcher:
         for who in (owner, confidentiality.RESTRICTED_ONLY):
             if judged.stream_hidden(conn, who, row):
                 return False
-        # a post event is also judged by its own tags, whatever the post tags today
-        post = row.stream_type == confidentiality.POST_STREAM_TYPE
-        if post and any(
-            confidentiality.names_hidden_record(conn, row.stream_type, row.data["detail"], who)
-            for who in (owner, confidentiality.RESTRICTED_ONLY)
-        ):
-            return False
         thin = (
             confidentiality.is_hidden(conn, row.subject_id, confidentiality.LOWEST)
             or judged.stream_hidden(conn, confidentiality.LOWEST, row)
-            or (
-                post
-                and confidentiality.names_hidden_record(
-                    conn, row.stream_type, row.data["detail"], confidentiality.LOWEST
-                )
-            )
+            or names_hidden(confidentiality.LOWEST)
         )
         requested = "thin" if thin else sub.payload_mode
         with confidentiality.use_viewer(owner):
@@ -562,10 +560,7 @@ class Dispatcher:
             }
         for link in conn.execute(_LINKS_SQL, {"id": row.subject_id}).mappings():
             found[(link["rel"], link["id"])] = dict(link)
-        # a body with links is no thin one: it names no record the plain reader may not read,
-        # whoever owns the subscription (ADR-0016, section 4: a restricted record goes thin only)
-        ids = [i["id"] for i in found.values() if i["id"]]
-        hidden = confidentiality.hidden_among(conn, ids, confidentiality.LOWEST)
+        hidden = confidentiality.hidden_among(conn, [i["id"] for i in found.values() if i["id"]])
         shown = [item for item in found.values() if item["id"] not in hidden]  # ADR-0016
         return sorted(shown, key=lambda item: (item["rel"], item["id"] or ""))
 
