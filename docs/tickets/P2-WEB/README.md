@@ -140,7 +140,8 @@ access logs) today; `next` adds it to the sign-in page address, which sends `str
 1. Signed-out notice link `/web/p/P/records/<KEY>` bounces with `next`; sign-in lands on the record. The sign-in page with that
    `next` holds a link to it. `//x`, `https://x`, `/web/../x`, `/api/x` give no `next`. A hidden key and an unknown key answer the
    same 404.
-2. `/web/` lands on `today`; each count equals the rows of the page it links; a person without `permits.view` has no permits entry.
+2. `/web/` lands on `today`; each count equals the rows of the page it links; (a person
+   without `permits.view` is not driven: every seed account reads every module; A-S1's tests hold it).
 3. The inspector filters mine and today, opens one, follows "Record result", submits; the state changes. A restricted inspection is
    absent (row, count) for a plain reader.
 4. A lapsed permit's record page says Lapsed and never "Active" (F1). The permit page shows live permits with an "as of" line; the

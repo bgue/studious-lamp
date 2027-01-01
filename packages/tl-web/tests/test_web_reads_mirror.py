@@ -49,6 +49,9 @@ ABSENT = frozenset(
         "preview_reconfiguration",
         "get_assignment",
         "get_register_record",
+        "get_inspection",
+        "get_permit",
+        "list_gas_tests",
     }
 )
 
@@ -84,7 +87,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 77, (
+    assert len(MIRRORS) == 84, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -110,7 +113,12 @@ def test_every_value_is_a_route_function_of_tl_api_routes(world: Any, k: Any) ->
         route = by_operation.get(operation)
         assert route is not None, f"{method}: no route with operation_id {operation}"
         assert route.endpoint.__module__.startswith(
-            ("tl_api.routes.", "tl_mod_forms.routes", "tl_mod_models.routes")
+            (
+                "tl_api.routes.",
+                "tl_mod_forms.routes",
+                "tl_mod_models.routes",
+                "tl_mod_permits.routes",
+            )
         ), (method, route.endpoint)
 
 
@@ -242,6 +250,17 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
             {},
             {"project": P, "slug": "scaffolds", "key": "P123-SCF-9999"},
         ),
+        "list_inspections": ((P,), {}, {"project": P}),
+        "get_inspection": (
+            (P, "P123-INS-9999"),
+            {},
+            {"project": P, "key": "P123-INS-9999"},
+        ),
+        "list_permits": ((P,), {}, {"project": P}),
+        "get_permit_board": ((P,), {}, {"project": P}),
+        "get_permit": ((P, "P123-PTW-9999"), {}, {"project": P, "key": "P123-PTW-9999"}),
+        "list_gas_tests": ((P, "P123-PTW-9999"), {}, {"project": P, "key": "P123-PTW-9999"}),
+        "feed_page": ((SCOPE,), {}, {"scope": SCOPE}),
         "register_options": (
             (P, "RegisterScaffold", "request_id"),
             {},

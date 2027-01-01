@@ -10,6 +10,8 @@ dependencies = [
   "tl-mod-forms",
   "tl-mod-requisitions",
   "tl-mod-models",
+  "tl-mod-permits",
+  "tl-mod-quality",
   "jinja2",
   "python-multipart",
 ]
