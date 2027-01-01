@@ -12,6 +12,10 @@ dependencies = [
   "tl-mod-models",
   "tl-mod-permits",
   "tl-mod-quality",
+  "tl-mod-awp",
+  "tl-mod-correspondence",
+  "tl-mod-engineering",
+  "tl-mod-schedule",
   "jinja2",
   "python-multipart",
 ]

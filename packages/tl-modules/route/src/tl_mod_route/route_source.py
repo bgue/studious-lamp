@@ -69,15 +69,6 @@ def highest_version(package: str, route_id: str) -> int | None:
     return max((r.version for r in doc.routes if r.id == route_id), default=None)
 
 
-def require_in_force(scope: str, package: str) -> None:
-    """``RouteRuleError`` unless ``package`` (``name@version``) is the version ``scope`` has in
-    force. For a new traveler only: a running one keeps the version it was made with."""
-    name, number = split_package(package)
-    adopted = get_provider().effective(scope).packages
-    if not any(ref.name == name and ref.version == number for ref in adopted):
-        raise RouteRuleError(MSG_ROUTE_NOT_IN_FORCE)
-
-
 def adopted_package(scope: str, name: str) -> str:
     """``name@version`` of the package ``name`` as ``scope`` has it in force: the version the
     project adopted, or the one of the schema directory. ``RouteRuleError``

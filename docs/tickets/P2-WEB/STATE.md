@@ -48,7 +48,7 @@ WA-F4 MD, F5 LO (older) fixed in WA: list inert while an act is sent, no request
 Q4 W1..W8 defaults stand unless owner answers needs owner raised r1
 
 ## NEXT
-1. Increment A done; report docs/reports/P2-WEB.md. B and C: refresh their tables, then plan.
+1. Increment A done; report docs/reports/P2-WEB.md. B planned: B/STATE.md. C stays unplanned.
 
 ## REFS
 Specs docs/tickets/P2-WEB/A-*.md; findings PLANCHECK-r1.md. No provided tests or stubs committed (A-T00 makes the stubs).

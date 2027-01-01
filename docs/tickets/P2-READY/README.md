@@ -43,7 +43,7 @@ kit CLI output, certificate and instrument pickers (Q3). Rows "before agents get
 | `S4` | p | check page links to sheet and photos | full | `T2` merged |
 | `S1` | p | core hook "shown state", permits, API, MCP, link and trace reads | full | gate G1; `S2`, `S3` merged |
 | `T1` | t | screens and CLI print the shown state | full | `S1` merged |
-| `T4` | t | demo `dev/demos/P2-READY.sh`, runbooks, DEFERRED rows | full | all |
+| `T4` | p | demo `dev/demos/P2-READY.sh`, runbooks, DEFERRED rows | full | all |
 
 ## Waves (at most 3 agents)
 1. `S2`, `S3`, `T2`+`T3` (one workflow); then `S5`, `S6` as slots free.
@@ -123,4 +123,4 @@ No schema, access word, permission snapshot or walk row changes in this incremen
 
 ## Plan check
 2027-01-01, planner tier, 15 findings, all accepted: F1, F3, F4 gate G1 and Q1 (the shown state goes in `status`); F2 falls away;
-F5 to F8 `S2`; F9 to F11 `S3`; F12 `T3`; F13 `S6`; F14 `S5`; F15 waves. `S1`, `T1`, `T4` get their specs before dispatch.
+F5 to F8 `S2`; F9 to F11 `S3`; F12 `T3`; F13 `S6`; F14 `S5`; F15 waves. `S1`, `T1`, `T4` have specs (T4 is a builder piece, by size).

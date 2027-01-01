@@ -9,8 +9,8 @@ already uploaded). The command is built by name from the command table, as ``pag
 and run by ``run_command``: every refusal reaches the page as the status line ``! <text>``
 (``WebRoute``). The photos are attached to the traveler in the command's own unit of work
 (``photo_attach.evidence_hooks``); when a photo is no longer available the answer also swaps a
-fresh, empty photo field into the step. ``done_on`` (offered on a step that takes photos) is the
-site's wall clock, posted as ``done_at``; left empty, none is.
+fresh, empty photo field into the step. ``done_on`` (offered on every step with a record form)
+is the site's wall clock, posted as ``done_at``; left empty, none is.
 ``recorded_by`` is stamped from the actor; no form value reaches it.
 """
 

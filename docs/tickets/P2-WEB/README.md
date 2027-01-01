@@ -200,7 +200,7 @@ The server decides by words; the web is not a second boundary.
 | W7 | English only for now, French later? | English only |
 | W8 | A shared crew phone: one person per sign-in, Sign out button, 12 hour session, no kiosk mode? | Yes |
 
-## B and C: old tables, **not refreshed** (rebuild before use)
+## B and C: old tables (B is replaced by `B/README.md`; C stays unplanned)
 | Increment | Units (2026-12-20) | Note |
 |---|---|---|
 | B office logs | B-S0 world/walk; B-S1 proposals (route viewer filter, `list_proposals` and `get_proposal`); B-S2 forms review and intake; B-S3 commercial and evidence; B-S4 act rows; B-T01/02 demo; B-T03 certified schedule client; B-T04 mirrors; B-T05..T10 weeks, schedules, schedule views, checklists, tags, toolcrib; B-T11 nav; B-T12 docs | not refreshed; add the A cuts |

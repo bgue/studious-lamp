@@ -16,6 +16,8 @@ from tl_core.services.errors import NoChangesError, RecordNotFoundError
 from tl_mod_completions import members as completions_members
 from tl_mod_completions.handlers import members as handlers
 from tl_mod_completions.members import plan_itrs
+from tl_mod_route.errors import MSG_ROUTE_NOT_IN_FORCE, RouteRuleError
+from tl_mod_route.handlers import create as route_create
 from tl_mod_route.handlers.create import handle_create_traveler
 from tl_mod_route.subject_reads import live_step_states
 
@@ -143,7 +145,7 @@ def test_a_traveler_on_another_route_is_other_route(
         "con",
         "CreateTraveler",
         subject_id=ids["47-P-0001"],
-        route_package=PACKAGE,
+        route_package=PACKAGE.partition("@")[0],
         route_id="itr-pump",
         route_version=1,
     )
@@ -206,11 +208,11 @@ def test_a_refusal_of_one_traveler_names_its_tag_and_undoes_the_act(
     calls: list[str] = []
     error: list[type[Exception]] = [KitRuleError]
 
-    def second_fails(uow: Any, cmd: Any) -> Any:
+    def second_fails(uow: Any, cmd: Any, **more: Any) -> Any:
         calls.append(cmd.subject_id)
         if len(calls) % 2 == 0:
             raise error[0]("no")
-        return real(uow, cmd)
+        return real(uow, cmd, **more)
 
     monkeypatch.setattr(handlers, "handle_create_traveler", second_fails)
     _refused(plant, KitRuleError, "47-P-0002: no", one)
@@ -279,3 +281,13 @@ def test_a_traveler_of_a_former_class_another_package_or_a_lost_route_is_other_r
     ):
         changed = wrong
         assert _states(plant, one) == {"47-P-0001": "other_route"}, wrong
+
+
+def test_a_version_adopted_during_the_act_makes_no_traveler_at_all(
+    plant: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another process adopts between the plan and the second traveler: all or nothing."""
+    one, _ = _subsystem(plant, ("47-P-0001", "Pump"), ("47-P-0002", "Pump"))
+    answers = iter([PACKAGE, "co.acme.completions@1.1.0"])
+    monkeypatch.setattr(route_create, "adopted_package", lambda scope, name: next(answers))
+    _refused(plant, RouteRuleError, f"47-P-0002: {MSG_ROUTE_NOT_IN_FORCE}", one)

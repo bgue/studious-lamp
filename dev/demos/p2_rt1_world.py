@@ -34,6 +34,7 @@ from p2_mod3_demo import Web, check, miss  # noqa: E402
 PROJECT = "P200"
 SCOPE = f"project:{PROJECT}"
 PACKAGE = "co.acme.routes@1.0.0"
+PACKAGE_NAME = PACKAGE.partition("@")[0]  # what a command takes
 ROUTE_ID = "concrete-pour"
 WORK_ITEM = "Driver pour slab"  # the scope item clause 2 makes
 OFFERED = ("formwork", "rebar", "embeds")

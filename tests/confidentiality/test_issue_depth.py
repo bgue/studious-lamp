@@ -158,7 +158,7 @@ WRITERS: dict[str, Writer] = {
     "route.Traveler": _command(
         "CreateTraveler",
         "subject_id",
-        route_package=PACKAGE,
+        route_package=PACKAGE.partition("@")[0],
         route_id="issue-ncr",
         route_version=1,
     ),
