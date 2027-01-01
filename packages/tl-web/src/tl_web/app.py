@@ -314,11 +314,11 @@ def sign_out(
 
 @router.get("/")
 def home(request: Request) -> Response:
-    """To the RFI log of ``TL_PROJECT``; the log page itself arrives with a later piece."""
+    """To the today page of ``TL_PROJECT``."""
     project = os.environ.get("TL_PROJECT", "")
     if not PROJECT_ID.fullmatch(project):
         return not_found(request)
-    return RedirectResponse(f"/web/p/{project}/rfis", status_code=303)
+    return RedirectResponse(f"/web/p/{project}/today", status_code=303)
 
 
 @router.api_route(

@@ -190,7 +190,7 @@ main:has(.tl-sign-in) button[type="submit"] { width: 100%; justify-content: cent
   .tl-log .tl-btn kbd { display: none; }
   .tl-log .tl-actions { order: 2; position: sticky; top: 0; z-index: 4; padding: 6px 0; background: var(--bg); }
   .tl-log .tl-btn, .tl-log .tl-action, .tl-log button, .tl-log select, .tl-today .tl-btn, .tl-home .tl-btn, .tl-links .tl-btn, .tl-record .tl-btn { min-height: 44px; }
-  .tl-today a, .tl-home a, .tl-links a { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; }
+  .tl-today a, .tl-home a, .tl-links a, .tl-log #registers a { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; }
   .tl-record, .tl-record td, .tl-record dd { overflow-wrap: anywhere; white-space: normal; }
   body:has(.tl-viewer) .tl-log { margin-right: 40px; }
 }

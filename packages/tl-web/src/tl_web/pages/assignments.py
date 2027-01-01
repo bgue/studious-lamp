@@ -139,6 +139,7 @@ def my_work_page(request: Request, project: str, today: str = "") -> Response:
     return render(
         request,
         "my_work.html",
+        project=project,
         cards=[_card(detail, project, acts.get(detail.row.key, ())) for detail in found],
     )
 
@@ -182,6 +183,7 @@ def assignment_page(request: Request, project: str, key: str) -> Response:
     return render(
         request,
         "assignment.html",
+        project=project,
         card=_card(detail, project, client.assignment_acts(project, [detail.row]).get(key, ())),
         history=history,
     )

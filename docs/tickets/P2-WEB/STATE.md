@@ -14,7 +14,7 @@ A-S2 p mrg f - next list; A-G2 yes
 A-T03 t mrg f - inspections; on t00
 A-T04 t mrg f - permits; on t00
 A-S3 p mrg f - feed; on t00
-A-S1 p disp f - today; on all others
+A-S1 p mrg f - today; on all others
 
 ## DEC
 D1 2027-01-01 scaffolds, issues: kit registers suffice; README

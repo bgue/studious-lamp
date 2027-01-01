@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}My work - Throughline{% endblock %}
 {% block content %}
+{% include "today_link.html" %}
 <h1>My work</h1>
 <p id="log-status"></p>
 {% for card in cards %}

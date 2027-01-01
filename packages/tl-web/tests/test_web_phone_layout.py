@@ -73,3 +73,16 @@ def test_each_selector_of_the_phone_block_holds_a_log_class() -> None:
 def test_a_hidden_column_stays_hidden_in_the_phone_block() -> None:
     body = phone_block(CSS.read_text(encoding="utf-8"))
     assert re.search(r"\.tl-log \.tl-table \.tl-drop\s*\{\s*display:\s*none;?\s*\}", body)
+
+
+def test_the_navigation_links_are_44px_high_in_the_phone_block() -> None:
+    body = phone_block(CSS.read_text(encoding="utf-8"))
+    tall = [
+        sel.strip()
+        for head, rules in re.findall(r"([^{}]+)\{([^{}]*)\}", body)
+        if "min-height: 44px" in rules and "display: inline-flex" in rules
+        for sel in head.split(",")
+    ]
+    assert {".tl-today a", ".tl-home a", ".tl-links a", ".tl-log #registers a"} <= set(tall)
+    registers = (TEMPLATES / "registers.html").read_text(encoding="utf-8")
+    assert '<ul id="registers" class="tl-links">' in registers
