@@ -13,8 +13,8 @@
 <p>Done at {{ done_at }}</p>
 {% if step.disagrees %}<p class="tl-note">the facts disagree</p>{% endif %}
 {% set links = links|default({}) %}
-{% if links.sheet_url %}<p><a href="{{ links.sheet_url }}">Check sheet {{ step.submission_key }}</a></p>{% endif %}
-{% if links.photos_url %}<p><a href="{{ links.photos_url }}">Photos ({{ step.photos }})</a></p>{% endif %}
+{% for sheet, sheet_url in links.sheets|default([]) %}<p><a href="{{ sheet_url }}">Check sheet {{ sheet }}</a></p>{% endfor %}
+{% if links.files_url %}<p><a href="{{ links.files_url }}">Files ({{ step.files }}), in the traveler's files</a></p>{% endif %}
 {% if links.inspection_url %}<p>Inspection <a href="{{ links.inspection_url }}">{{ step.inspection_key }}</a></p>{% endif %}
 {% if links.assignment_url %}<p>Assignment <a href="{{ links.assignment_url }}">{{ step.assignment_key }}</a></p>{% endif %}
 <form class="tl-form" method="post" action="{{ base }}/confirm" hx-post="{{ base }}/confirm" hx-target="#log-status" hx-swap="outerHTML">

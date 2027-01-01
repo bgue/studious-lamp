@@ -77,7 +77,7 @@ def mode_of(mode: str) -> str:
     return "mode=technical" if mode == "technical" else ""
 
 
-def evidence_links(project: str, key: str, step: Any, mode: str) -> dict[str, str | None]:
+def evidence_links(project: str, key: str, step: Any, mode: str) -> dict[str, Any]:
     """The places what was done on ``step`` of traveler ``key`` opens: ``None`` where the read
     gave the reader nothing."""
     base = f"/web/p/{project}"
@@ -90,10 +90,9 @@ def evidence_links(project: str, key: str, step: Any, mode: str) -> dict[str, st
     def record(found: str | None) -> str | None:
         return url(f"records/{quote(found, safe='')}") if found else None
 
-    sheet = step.submission_key
     return {
-        "sheet_url": url("submissions", urlencode({"q": sheet, "sel": sheet})) if sheet else None,
-        "photos_url": url(f"records/{quote(key, safe='')}", "tab=files") if step.photos else None,
+        "sheets": [(s.key, url("submissions", urlencode({"sel": s.key}))) for s in step.sheets],
+        "files_url": url(f"records/{quote(key, safe='')}", "tab=files") if step.files else None,
         "inspection_url": record(step.inspection_key),
         "assignment_url": record(step.assignment_key),
     }

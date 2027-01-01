@@ -7,8 +7,9 @@ hidden with its scope item (its subject link, ``ModuleSpec.subjects``). Nothing 
 clock, and a list never asks a question for each row:
 the page's travelers, steps, linked inspections and blocking
 constraints are read in a fixed number of statements (at most five a call; a detail whose steps
-cite a sheet or photos asks up to two more) and the pure ``effective_states`` of S3 runs for each
-traveler.
+cite a sheet or photos asks up to four more: the sheets, the files, the ledger facts when a step
+has two recorders, and the fact positions when a cited sheet was ever returned) and the pure
+``effective_states`` of S3 runs for each traveler.
 
 A step's name, instruction and unit come from the route the traveler pinned (the package is read
 once for the page and its hash must equal ``route_hash``); a traveler whose route no longer
@@ -18,7 +19,7 @@ resolves still reads, with the stored step states and the step key for a name.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from sqlalchemy import Connection, bindparam, text
@@ -33,6 +34,7 @@ from tl_core.subject_chain import is_issue_traveler
 from tl_mod_route import readiness
 from tl_mod_route.errors import RouteStateError
 from tl_mod_route.handlers.attest import Attestation, attestation
+from tl_mod_route.handlers.common import attempt_facts, facts_of
 from tl_mod_route.names import (
     CONFIRMED,
     DONE,
@@ -40,6 +42,7 @@ from tl_mod_route.names import (
     NOT_READY,
     OPEN,
     READY,
+    SHEET_STANDS,
     START_PHASE,
     STEP_TABLE,
     SUBMISSION,
@@ -80,6 +83,29 @@ class StepFormNeed:
 
 
 @dataclass(frozen=True)
+class CitedSheet:
+    """A check sheet a fact of the attempt cited, as the viewer may open it."""
+
+    id: str
+    key: str
+
+
+@dataclass(frozen=True)
+class Citation:
+    """What one ``Step.Recorded`` fact cited."""
+
+    fact_id: str
+    submission_id: str | None
+    file_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Cited:
+    sheets: list[CitedSheet]
+    files: int
+
+
+@dataclass(frozen=True)
 class StepRow:
     step_key: str
     name: str
@@ -100,18 +126,10 @@ class StepRow:
     #: The sign code and counts, only in ``traveler_detail``, for a ``done`` signed step a code
     #: covers and no linked record holds. ``None`` too when the code cannot be worked out.
     attest: Attestation | None = None
-    #: What the first fact of this attempt cited, only in ``traveler_detail`` and only as the
-    #: viewer reads it (``cited_evidence``). A hidden sheet or file is as if never cited.
-    submission_id: str | None = None
-    submission_key: str | None = None
-    photos: int = 0  # the cited files the traveler's files list holds
-
-
-@dataclass(frozen=True)
-class Cited:
-    submission_id: str | None = None
-    submission_key: str | None = None
-    photos: int = 0
+    #: What the facts of this attempt cited, only in ``traveler_detail`` and only as the viewer
+    #: reads it (``cited_evidence``). A hidden sheet or file is as if never cited.
+    sheets: list[CitedSheet] = field(default_factory=list["CitedSheet"])  # in the order recorded
+    files: int = 0  # the cited files the traveler's files list holds, each once
 
 
 @dataclass(frozen=True)
@@ -156,7 +174,7 @@ _COLUMNS = (
 _STEPS_SQL = (
     "SELECT s.traveler_id, s.step_key, s.attempt, s.state, s.done_at, s.quantity, "
     "s.recorded_by_json, s.disagrees, s.held_reason, s.refused_reason, ar.key AS assignment_key, "
-    "s.evidence_json "
+    "s.fact_event_ids_json, s.evidence_json "
     f"FROM {STEP_TABLE} s LEFT JOIN cur_core_record ar ON ar.id = s.assignment_id AND {{visible}} "
     "WHERE s.traveler_id IN :ids ORDER BY s.traveler_id, s.step_key, s.attempt"
 )
@@ -205,26 +223,44 @@ def _in_ids(statement: str) -> TextClause:
 def cited_evidence(
     conn: Connection,
     traveler_id: str,
-    evidence: Mapping[str, Mapping[str, Any]],
+    cited: Mapping[str, Sequence[Citation]],
     *,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> dict[str, Cited]:
-    """Per step key of ``evidence`` (the stored ``evidence_json``), what ``viewer`` may open: the
-    cited submission (readable, not voided, with a number) and how many of the cited files are
-    current files of the traveler. At most two statements, none when nothing is cited."""
-    sheets = [str(i) for e in evidence.values() if (i := e.get("submission_id"))]
-    files = [str(i) for e in evidence.values() for i in e.get("file_ids") or ()]
+    """Per step key of ``cited`` (the facts of the attempt, oldest first), what ``viewer`` may
+    open: the cited submissions that are readable, numbered and stand, not returned since the
+    newest fact that cites them, and how many of the cited files are current files of the
+    traveler. At most three statements for any number of steps, none when nothing is cited."""
+    facts = [c for given in cited.values() for c in given]
+    sheets = list({c.submission_id for c in facts if c.submission_id})
+    files = list({i for c in facts for i in c.file_ids})
     keys: dict[str, str] = {}
+    returned: dict[str, int] = {}  # sheet -> the position of its latest return
+    at: dict[str, int] = {}  # fact -> its position
     if sheets:
         visible, extra = confidentiality.not_hidden_each("r.id", viewer)
         found = conn.execute(
-            _in_ids(
-                "SELECT r.id, r.key FROM cur_core_record r WHERE r.id IN :ids "
-                f"AND r.type = :type AND r.voided = :no AND r.key IS NOT NULL AND {visible}"
-            ),
-            {"ids": sheets, "type": SUBMISSION, "no": False, **extra},
+            text(
+                "SELECT r.id, r.key, (SELECT MAX(e.seq) FROM events e WHERE e.stream_id = r.id "
+                "AND e.event_type = 'Submission.Returned') AS returned FROM cur_core_record r "
+                "WHERE r.id IN :ids AND r.type = :type AND r.voided = :no "
+                f"AND r.key IS NOT NULL AND r.status IN :standing AND {visible}"
+            ).bindparams(bindparam("ids", expanding=True), bindparam("standing", expanding=True)),
+            {"ids": sheets, "type": SUBMISSION, "no": False, "standing": SHEET_STANDS, **extra},
         )
-        keys = {str(r[0]): str(r[1]) for r in found}
+        for sheet_id, key, seq in found:
+            keys[str(sheet_id)] = str(key)
+            if seq is not None:
+                returned[str(sheet_id)] = int(seq)
+    if returned:  # sent again since: was that after the fact?
+        asked = [c.fact_id for c in facts if c.submission_id in returned]
+        found = conn.execute(
+            text("SELECT event_id, seq FROM events WHERE event_id IN :ids").bindparams(
+                bindparam("ids", expanding=True)
+            ),
+            {"ids": asked},
+        )
+        at = {str(r[0]): int(r[1]) for r in found}
     listed: set[str] = set()
     if files:
         visible, extra = confidentiality.not_hidden_each("f.record_id", viewer)
@@ -238,13 +274,57 @@ def cited_evidence(
         )
         listed = {str(r[0]) for r in found}
     out: dict[str, Cited] = {}
-    for step_key, given in evidence.items():
-        sheet = str(given.get("submission_id") or "")
+    for step_key, given in cited.items():
+        newest = {c.submission_id: c.fact_id for c in given if c.submission_id}
+        shown: dict[str, CitedSheet] = {}  # in the order recorded, without doubles
+        for c in given:
+            sheet = c.submission_id
+            if sheet is None or sheet not in keys:
+                continue
+            if sheet in returned and returned[sheet] > at[newest[sheet]]:
+                continue
+            shown[sheet] = CitedSheet(sheet, keys[sheet])
         out[step_key] = Cited(
-            submission_id=sheet if sheet in keys else None,
-            submission_key=keys.get(sheet),
-            photos=len(listed.intersection(str(i) for i in given.get("file_ids") or ())),
+            sheets=list(shown.values()),
+            files=len(listed.intersection(i for c in given for i in c.file_ids)),
         )
+    return out
+
+
+def _citations(
+    conn: Connection,
+    traveler_id: str,
+    steps: Sequence[StepRow],
+    latest: Mapping[str, Mapping[str, Any]],
+) -> dict[str, list[Citation]]:
+    """What each step's current attempt cited. One fact: the stored ``evidence_json``. More: the
+    facts of the ledger, as the confirm reads them (``facts_of``), once for all those steps."""
+    out: dict[str, list[Citation]] = {}
+    several: list[StepRow] = []
+    for step in steps:
+        row = latest.get(f"{traveler_id}/{step.step_key}")
+        if row is None:
+            continue
+        fact_ids = readiness.parse_json(row.get("fact_event_ids_json"), [])
+        if len(fact_ids) > 1:
+            several.append(step)
+        elif fact_ids and row.get("evidence_json") is not None:
+            given = readiness.parse_json(row.get("evidence_json"), {})
+            sheet = given.get("submission_id")
+            out[step.step_key] = [
+                Citation(
+                    str(fact_ids[0]),
+                    None if not sheet else str(sheet),
+                    tuple(str(i) for i in given.get("file_ids") or ()),
+                )
+            ]
+    if several:
+        facts = facts_of(conn, traveler_id)
+        for step in several:
+            out[step.step_key] = [
+                Citation(f.event_id, f.submission_id, f.file_ids)
+                for f in attempt_facts(facts, step.step_key, step.attempt)
+            ]
     return out
 
 
@@ -316,20 +396,10 @@ def _with_evidence(
     latest: Mapping[str, Mapping[str, Any]],
     viewer: confidentiality.Viewer,
 ) -> list[StepRow]:
-    given = {
-        s.step_key: readiness.parse_json(row.get("evidence_json"), {})
-        for s in steps
-        if (row := latest.get(f"{traveler_id}/{s.step_key}")) is not None
-        and row.get("evidence_json") is not None
-    }
+    given = _citations(conn, traveler_id, steps, latest)
     found = cited_evidence(conn, traveler_id, given, viewer=viewer)
     return [
-        replace(
-            s,
-            submission_id=c.submission_id,
-            submission_key=c.submission_key,
-            photos=c.photos,
-        )
+        replace(s, sheets=c.sheets, files=c.files)
         if (c := found.get(s.step_key)) is not None
         else s
         for s in steps
@@ -553,7 +623,7 @@ def traveler_detail_for(
         return found
     if is_issue_traveler(conn, found.row.id):
         return None
-    steps = [replace(s, submission_id=None, submission_key=None) for s in found.steps]
+    steps = [replace(s, sheets=[]) for s in found.steps]
     return replace(found, steps=steps)
 
 
@@ -575,7 +645,9 @@ def next_ready_step(
 __all__ = [
     "MAX_LIMIT",
     "Attestation",
+    "Citation",
     "Cited",
+    "CitedSheet",
     "Pinned",
     "StepFormNeed",
     "StepRow",

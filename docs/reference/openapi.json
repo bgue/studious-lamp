@@ -6401,6 +6401,25 @@
         "title": "ChecklistRow",
         "type": "object"
       },
+      "CitedSheet": {
+        "description": "A check sheet a fact of the attempt cited, as the viewer may open it.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key"
+        ],
+        "title": "CitedSheet",
+        "type": "object"
+      },
       "ClassificationReport": {
         "description": "What changed between ``base`` and ``target`` and what the change means.",
         "properties": {
@@ -55797,6 +55816,11 @@
               }
             ]
           },
+          "files": {
+            "default": 0,
+            "title": "Files",
+            "type": "integer"
+          },
           "held_reason": {
             "anyOf": [
               {
@@ -55826,11 +55850,6 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "photos": {
-            "default": 0,
-            "title": "Photos",
-            "type": "integer"
           },
           "quantity": {
             "anyOf": [
@@ -55869,6 +55888,13 @@
             ],
             "title": "Refused Reason"
           },
+          "sheets": {
+            "items": {
+              "$ref": "#/components/schemas/CitedSheet"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
           "state": {
             "title": "State",
             "type": "string"
@@ -55876,28 +55902,6 @@
           "step_key": {
             "title": "Step Key",
             "type": "string"
-          },
-          "submission_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Submission Id"
-          },
-          "submission_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Submission Key"
           },
           "unit": {
             "anyOf": [

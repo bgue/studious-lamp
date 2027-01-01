@@ -436,10 +436,10 @@ def test_the_check_page_links_to_the_sheet_the_photos_and_the_assignment(
     text = dora.get(step_url(world, "formwork")).text
 
     to_sheet = link(text, f"Check sheet {sheet}")
-    assert to_sheet == f"{P}/submissions?q={sheet}&sel={sheet}"
+    assert to_sheet == f"{P}/submissions?sel={sheet}"
     assert f'data-number="{sheet}" data-open="" aria-selected="true"' in follow(dora, to_sheet).text
 
-    to_photos = link(text, "Photos (2)")
+    to_photos = link(text, "Files (2), in the traveler's files")
     assert to_photos == f"{P}/records/{world.key(world.open_traveler)}?tab=files"
     listed = follow(dora, to_photos).text
     assert "a.jpg" in listed and "b.jpg" in listed
@@ -456,7 +456,11 @@ def test_the_links_keep_the_mode(site: Any, world: WalkWorld) -> None:
     check = link(traveler, "Check")
     assert check == f"{step_url(world, 'formwork')}?mode=technical"
     text = ada.get(check).text
-    for words in (f"Check sheet {sheet}", "Photos (1)", world.key(world.open_assignment)):
+    for words in (
+        f"Check sheet {sheet}",
+        "Files (1), in the traveler's files",
+        world.key(world.open_assignment),
+    ):
         for page in (traveler, text):
             url = link(page, words)
             assert url is not None and url.endswith("mode=technical"), words
@@ -472,7 +476,7 @@ def test_a_step_without_evidence_has_no_evidence_link(site: Any, world: WalkWorl
     end_the_assignment(world)
     record(world)
     text = site.who("dora").get(step_url(world, "formwork")).text
-    assert "Check sheet" not in text and "Photos (" not in text
+    assert "Check sheet" not in text and "Files (" not in text
 
 
 def test_a_hidden_sheet_has_no_link_and_is_not_named(
@@ -496,5 +500,24 @@ def test_a_hidden_sheet_has_no_link_and_is_not_named(
     for url in (step_url(world, "formwork"), traveler_url(world)):
         low = site.who("rob").get(url).text  # not the author of the sheet
         assert "Check sheet" not in low and sheet not in low
-        assert link(low, "Photos (1)") is not None
+        assert link(low, "Files (1), in the traveler's files") is not None
         assert link(site.who("dora").get(url).text, f"Check sheet {sheet}") is not None
+
+
+def test_the_check_page_shows_the_evidence_of_both_recorders(site: Any, world: WalkWorld) -> None:
+    end_the_assignment(world)
+    forms = Forms(world.db)
+    template = forms.template()
+    sheets = []
+    for who in ("rob", "ria"):
+        sheet = str(forms.submit("uma", template).stream_id)
+        file_id = attach(site, world.open_traveler, f"{who}.jpg")
+        record(world, who=who, evidence={"submission_id": sheet, "file_ids": [file_id]})
+        sheets.append(world.key(sheet))
+    dora = site.who("dora")
+    for url in (step_url(world, "formwork"), traveler_url(world)):
+        text = dora.get(url).text
+        for key in sheets:
+            assert link(text, f"Check sheet {key}") == f"{P}/submissions?sel={key}", url
+        assert text.index(f"Check sheet {sheets[0]}") < text.index(f"Check sheet {sheets[1]}")
+        assert link(text, "Files (2), in the traveler's files") is not None

@@ -247,7 +247,7 @@ def test_the_inspection_the_sheet_and_the_photos_are_links_only_where_the_read_g
 ) -> None:
     key = world.key(world.open_traveler)
     plain = web.get("controller", detail(key)).text
-    assert "Check sheet" not in plain and "Photos (" not in plain
+    assert "Check sheet" not in plain and "Files (" not in plain
     gate = world.key(world.gate_inspection(world.open_traveler))
     href = f'href="/web/p/{PROJECT}/records/{gate}"'
     assert f"<a {href}>{gate}</a>" in plain
@@ -259,7 +259,7 @@ def test_the_inspection_the_sheet_and_the_photos_are_links_only_where_the_read_g
     world.step("rob", world.open_traveler, "formwork", evidence={"submission_id": sheet})
     after = web.get("controller", detail(key)).text
     name = world.key(sheet)
-    url = f"/web/p/{PROJECT}/submissions?q={name}&amp;sel={name}"
+    url = f"/web/p/{PROJECT}/submissions?sel={name}"
     assert f'<a href="{url}">Check sheet {name}</a>' in after
-    assert "Photos (" not in after  # none was cited
+    assert "Files (" not in after  # none was cited
     assert sheet not in after

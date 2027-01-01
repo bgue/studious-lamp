@@ -223,3 +223,54 @@ def test_a_record_answer_keeps_its_key_when_a_later_version_drops_the_question(
     got = panel(world.web("bob"), str(sent.key))
     assert got.status_code == 200 and "kept" in got.text
     assert subs["iwp_key"] in got.text and subs["iwp_id"] not in got.text
+
+
+# --- a sheet older than the page of rows (P2-READY S4) -------------------------------------------
+
+
+def numbers(htmlkit: Any, answer: Any) -> tuple[list[str], list[str]]:
+    """The numbers of the rows, and of those among them that are selected."""
+    rows = htmlkit.parse(answer.text).log_rows()
+    return (
+        [str(r.get("data-number")) for r in rows],
+        [str(r.get("data-number")) for r in rows if r.get("aria-selected") == "true"],
+    )
+
+
+@pytest.fixture
+def two_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    import tl_web.pages.submissions as mod
+
+    monkeypatch.setattr(mod, "SUBMISSION_LIMIT", 2)
+
+
+def older(htmlkit: Any, bob: Any, subs: dict[str, str]) -> str:
+    """A sheet of bob's that is not among the two rows read."""
+    read, _ = numbers(htmlkit, get(bob, P))
+    assert len(read) == 2
+    return next(subs[k] for k in ("sent_key", "script_key", "looked_key") if subs[k] not in read)
+
+
+def test_a_selected_sheet_older_than_the_rows_read_is_added_and_selected(
+    world: Any, subs: dict[str, str], htmlkit: Any, two_rows: None
+) -> None:
+    bob = world.web("bob")
+    wanted = older(htmlkit, bob, subs)
+    read, selected = numbers(htmlkit, get(bob, f"{P}?sel={wanted}"))
+    assert len(read) == 3 and selected == [wanted]
+    assert panel(bob, wanted).status_code == 200  # and its row opens
+
+
+@pytest.mark.parametrize("which", ["restricted_key", "draft", "unknown", "prefix"])
+def test_a_sel_that_is_not_found_selects_nothing(
+    world: Any, subs: dict[str, str], htmlkit: Any, two_rows: None, which: str
+) -> None:
+    bob = world.web("bob")
+    plain, first = numbers(htmlkit, get(bob, P))
+    assert first == plain[:1]
+    sel = {"unknown": NEVER, "prefix": plain[0][:-1]}.get(which) or subs[which]
+    got = get(bob, f"{P}?sel={sel}")
+    assert got.status_code == 200
+    assert numbers(htmlkit, got) == (plain, [])
+    assert "Nothing here." in got.text
+    assert REST_MARK not in got.text and CTL_DRAFT not in got.text
