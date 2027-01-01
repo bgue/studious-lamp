@@ -7,6 +7,7 @@ from tl_core.text import (
     FORBIDDEN_TEXT,
     MESSAGE,
     MSG_RECORD_ID,
+    agent_refused_character,
     clean_optional_text,
     clean_text,
     has_forbidden_text,
@@ -96,3 +97,23 @@ def test_text_that_holds_a_record_id_is_refused_and_not_echoed(text: str) -> Non
 )
 def test_keys_barcodes_and_longer_words_pass(text: str) -> None:
     assert refuse_record_ids(text) == text
+
+
+#: What S3b adds to the unseen characters (F5).
+MORE_UNSEEN = [
+    "\u00ad", "\u115f", "\u1160", "\u2065", "\u206a", "\u206f", "\u2800", "\u3164", "\uffa0",
+    "\ufff9", "\ufffb", "\ufe00", "\ufe0d", "\U000e0100", "\U000e01ef",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("char", MORE_UNSEEN, ids=[f"U+{ord(c):04X}" for c in MORE_UNSEEN])
+def test_more_unseen_characters(char: str) -> None:
+    assert agent_refused_character(f"a{char}b", multi_line=True) == char
+
+
+@pytest.mark.parametrize("selector", ["\ufe0e", "\ufe0f"])
+def test_one_emoji_selector_passes_after_a_visible_character(selector: str) -> None:
+    for fine in (f"ok \u2764{selector}", f"1{selector}\u20e3"):
+        assert agent_refused_character(fine, multi_line=False) is None
+    for bad in (f"{selector}a", f"a {selector}", f"\u2764{selector}{selector}"):
+        assert agent_refused_character(bad, multi_line=False) == selector

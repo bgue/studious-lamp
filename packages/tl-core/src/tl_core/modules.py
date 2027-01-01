@@ -186,6 +186,9 @@ class ProposableCommand:
     #: ``False`` for a command only a rule proposes (``EscalateTechnical``, ADR-0019): it can be
     #: accepted like any proposal but names no agent tool, so no tool mode is offered for it.
     agent_tool: bool = True
+    #: The dotted paths (``answers.3.value``) that are references in THIS command, read from what
+    #: the module declares (a form's question kind), never from the value (S3b).
+    reference_paths: Callable[[Connection, Command], frozenset[str]] | None = None
 
 
 _SQL_NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")

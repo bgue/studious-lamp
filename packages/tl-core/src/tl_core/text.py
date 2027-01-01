@@ -22,6 +22,7 @@ Two more checks, for free text that others read (P2-READY S3):
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Final
 
 FORBIDDEN_TEXT: Final = re.compile(
@@ -37,8 +38,14 @@ _RECORD_ID: Final = re.compile(
 )
 MSG_RECORD_ID: Final = "use the record's key, not its address or id"
 
-#: Characters that show nothing: zero-width ones, invisible operators and the tag characters.
-_UNSEEN: Final = re.compile(r"[\u034f\u180e\u200b-\u200d\u2060-\u2064\U000e0000-\U000e007f]")
+#: Characters that show nothing: zero-width ones, invisible operators, fillers, the tag characters
+#: and the variation selectors but U+FE0E and U+FE0F.
+UNSEEN: Final = re.compile(
+    r"[\u00ad\u034f\u115f\u1160\u180e\u200b-\u200d\u2060-\u2065\u206a-\u206f\u2800\u3164"
+    r"\ufe00-\ufe0d\uffa0\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
+)
+#: The two selectors an emoji takes: one may follow a visible character.
+_EMOJI_SELECTOR: Final = re.compile(r"[\ufe0e\ufe0f]")
 
 #: The direction marks of ``FORBIDDEN_TEXT``. A proposal's multi-line text keeps them: its line
 #: shows each by its code.
@@ -63,8 +70,15 @@ def agent_refused_character(value: str, *, multi_line: bool) -> str | None:
     for found in FORBIDDEN_TEXT.finditer(value):
         if not (multi_line and (found[0] in "\n\t" or _DIRECTION.match(found[0]))):
             return found[0]
-    unseen = _UNSEEN.search(value)
-    return None if unseen is None else unseen[0]
+    unseen = UNSEEN.search(value)
+    if unseen is not None:
+        return unseen[0]
+    for found in _EMOJI_SELECTOR.finditer(value):
+        before = value[found.start() - 1 : found.start()]
+        # a letter, number, punctuation mark or symbol shows; nothing, a space or a mark does not
+        if not before or unicodedata.category(before)[0] not in "LNPS":
+            return found[0]
+    return None
 
 
 def has_forbidden_text(value: str) -> bool:

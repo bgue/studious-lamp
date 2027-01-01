@@ -718,3 +718,33 @@ def test_the_same_text_from_a_person_is_kept(world: World) -> None:
         handle_create_record(uow, command)
     row = world.record("P123-REC-0042")
     assert row is not None and row["title"] == title
+
+
+def test_a_dispatch_summary_may_name_the_ids_of_its_text(world: World) -> None:
+    ident = new_ulid()
+    command = DispatchFromThread(
+        actor=AGENT, source="mcp:triage", scope=P1, record_id="r", text=f"/link A see {ident}",
+        token="a" * 64,
+    )  # fmt: skip
+    check = proposals._check_proposal  # pyright: ignore[reportPrivateUsage]
+    check("propose_dispatch", AGENT, command, f"link, see {ident}")
+    with pytest.raises(InvalidProposalError, match="summary"):
+        check("propose_dispatch", AGENT, command, f"link, see {new_ulid()}")
+
+
+def test_every_string_of_an_agents_command_and_its_summary_is_checked(world: World) -> None:
+    for command, field in (
+        (create_cmd().model_copy(update={"key": "K\u200b1"}), "key"),
+        (create_cmd().model_copy(update={"psets": {"x": {"a\u3164": "v"}}}), "x"),
+        (create_cmd().model_copy(update={"psets": {"x": {"other": "v\u2800"}}}), "other"),
+    ):
+        assert _refusal(world, command).startswith(f"{field}: ")
+    assert _refusal(world, create_cmd(), summary="a\u00adchange").startswith("summary: ")
+    assert world.submit(create_cmd(), "create_record", summary="fine \u2764\ufe0f").status == (
+        "pending"
+    )
+
+
+def test_a_persons_title_with_a_joiner_does_not_block_a_line() -> None:
+    line = proposals.program_summary(["Submit ", proposals.quoted("a\u200db")], None)
+    assert line == 'Submit "a\\u200db"'
