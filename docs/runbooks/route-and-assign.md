@@ -120,8 +120,8 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
   `that step is on another attempt now; look again`; if the traveler was reconfigured, it fails with `the route of this
   traveler changed; look at it again`, also for a step that was kept. `tl proposal accept` prints only the kind of the
   failure (`RouteStateError: the module refused the command`): look at the traveler. The agent proposes again from it.
-- At the upgrade to this version: reject every pending step record first (`tl proposal ls`). One filed before it holds no hash, so it
-  is not refused after a reconfigure, and its summary may be the agent's words alone.
+- At the upgrade to this version: reject every pending proposal of these four tools first (`tl proposal ls`). The summary of one filed
+  before it may be the agent's words alone, and a step record holds no hash, so it is not refused after a reconfigure.
 - The summary of a proposal of these four tools says first what will be done (keys, places, dates, a quantity with its unit, the route), then
   `· agent says:` and the agent's own text, cut to 300 characters. Only what stands before that mark is the
   program's. Long texts in it are
