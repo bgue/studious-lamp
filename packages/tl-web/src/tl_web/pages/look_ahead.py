@@ -41,7 +41,7 @@ Line = present.weekly_text.LookAheadLine
 
 def weeks_of(raw: str) -> int:
     """``raw`` as a week count: ASCII digits in 1 to 26; anything else is the default (4)."""
-    if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= MAX_WEEKS:
+    if len(raw) <= 2 and raw.isascii() and raw.isdigit() and 1 <= int(raw) <= MAX_WEEKS:
         return int(raw)
     return DEFAULT_WEEKS
 

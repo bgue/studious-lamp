@@ -1,4 +1,5 @@
-"""
+"""The look-ahead page (P2-WEB B-T08).
+
 The awp world (``build_week_world`` of ``tl_testkit.awp.progress_world``) has two issued IWPs, one
 of them restricted. A schedule ``MAIN`` is published from the demo's first XER file, its activity
 ``A1230`` is linked to the open IWP and ``A1240`` to the restricted one. A schedule ``DRAFT`` is
@@ -124,7 +125,9 @@ def test_seven_regions_the_summary_and_the_look_ahead_columns(look: LookWeb, htm
 def test_the_rows_are_the_activities_and_their_iwps_with_the_terminals_cells(
     look: LookWeb, htmlkit: Any, reader: str
 ) -> None:
-    doc = htmlkit.parse(look.world.web(reader).client.get(PAGE).text)
+    page = look.world.web(reader).client.get(PAGE).text
+    assert "2026-08-24 08:00" in page and "2026-08-24T08:00" not in page
+    doc = htmlkit.parse(page)
     lines = lines_of(look, reader)
     keys = [present.weekly_text.line_key(line) for line in lines]
     assert [r.get("data-number") for r in doc.log_rows()] == keys
@@ -170,7 +173,7 @@ def test_a_restricted_iwp_is_absent_for_a_plain_reader_and_its_activity_stays(
     ]
 
 
-@pytest.mark.parametrize("raw", ["0", "27", "x", "", "-1"])
+@pytest.mark.parametrize("raw", ["0", "27", "x", "", "-1", "9" * 5000])
 def test_a_weeks_value_outside_one_to_26_or_not_digits_gives_four(
     look: LookWeb, htmlkit: Any, raw: str
 ) -> None:
