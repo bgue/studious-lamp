@@ -73,9 +73,10 @@ SHIFT_LIMIT = "Valid to the end of this shift at most"
 
 def _gate(
     request: Request, project: str, record_id: str, command: str
-) -> tuple[Response | None, str, present.ActionUi | None]:
-    """``(refusal, label, row)``: a response to send instead of acting, or ``None``, the label and
-    the command's row with what the offer read now shows and carries.
+) -> tuple[Response | None, str, present.ActionUi | None, str]:
+    """``(refusal, label, row, about)``: a response to send instead of acting, or ``None``, the
+    label, the command's row with what the offer read now shows and carries, and the record's
+    ``KEY · title`` as this viewer reads it.
 
     404 page: no row (``present.web_rows`` or a register's), no such command, an unknown project,
     or a record that is hidden,
@@ -84,19 +85,20 @@ def _gate(
     """
     entry = present.web_rows().get(command) or present.kit_ui.find_action(command)
     if entry is None or command_spec(command) is None or not PROJECT_ID.fullmatch(project):
-        return not_found_page(request), "", None
+        return not_found_page(request), "", None, ""
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
     record = client.get_record_by_id(record_id)
     if record is None or record["scope"] != f"project:{project}":
-        return not_found_page(request), "", None
+        return not_found_page(request), "", None, ""
     offers = {o.command: o for o in client.allowed_actions(record_id).actions}
     if command not in offers:
-        return status_fragment(request, NOT_OFFERED, 409), "", None
+        return status_fragment(request, NOT_OFFERED, 409), "", None, ""
     entry = present.offered(entry, offers[command])
     if why := present.carried_unknown(entry.carries, entry.fields):
-        return status_fragment(request, why, 409), "", None
-    return None, offers[command].label, entry
+        return status_fragment(request, why, 409), "", None, ""
+    about = " · ".join(str(v) for v in (record["key"], record.get("title")) if v)
+    return None, offers[command].label, entry, about
 
 
 def field_views(
@@ -248,7 +250,7 @@ def _resume_facts(request: Request, project: str, record_id: str) -> tuple[list[
 def _run(
     request: Request, project: str, record_id: str, command: str, values: dict[str, str]
 ) -> Response:
-    refusal, label, entry = _gate(request, project, record_id, command)
+    refusal, label, entry, _ = _gate(request, project, record_id, command)
     if refusal is not None:
         return refusal
     spec = command_spec(command)
@@ -304,10 +306,12 @@ async def do_command(request: Request, project: str, record_id: str, command: st
 
 @router.get(PATH + "/form")
 def action_form(request: Request, project: str, record_id: str, command: str) -> Response:
-    """The questions of an action as a form for the panel (the POST route asks them again). A
+    """The questions of an action as a form for the panel (the POST route asks them again). Its
+    first line names the record it acts on: in a list the form stands in the panel, apart from its
+    row. A
     carried input is a hidden field: the POST takes it from the form, so it sends what was shown.
     A value the person alters there is only an assertion: the command decides."""
-    refusal, label, entry = _gate(request, project, record_id, command)
+    refusal, label, entry, about = _gate(request, project, record_id, command)
     if refusal is not None:
         return refusal
     assert entry is not None  # _gate checked it
@@ -330,6 +334,7 @@ def action_form(request: Request, project: str, record_id: str, command: str) ->
         request,
         "action_form.html",
         label=label,
+        about=about,
         confirm=entry.confirm,
         fields=field_views(entry.questions, options, find=find),
         shows=shows,

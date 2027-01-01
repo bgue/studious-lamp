@@ -267,6 +267,23 @@ def test_a_cut_list_says_so_in_the_status_line(
     monkeypatch.setattr(WebReadClient, "list_inspections", more_than_the_limit)
     status = htmlkit.parse(iw.world.web("bob").client.get(PAGE).text).status()
     assert status.endswith(" · first 500 shown"), status
+    due = iw.world.web("bob").client.get(PAGE, params={"day": "today"})
+    status = htmlkit.parse(due.text).status()
+    assert status.endswith(" · more than 500 scheduled, some due may be missing"), status
+
+
+def test_a_filled_page_and_panel_hold_nothing_technical_for_a_plain_reader(
+    iw: IW, htmlkit: Any
+) -> None:
+    bob = iw.world.web("bob").client
+    labels = labels_for(iw.world, "bob")
+    for path in (PAGE, f"{PAGE}/panel/{iw.keys['due']}"):
+        plain = bob.get(path)
+        assert iw.keys["due"] in plain.text
+        for answer in (plain, bob.get(path, params={"mode": "technical"})):
+            text = htmlkit.parse(answer.text).visible_text()
+            assert present.find_technical(text, labels) == [], path
+            assert iw.ids["due"] not in text and "user:" not in text, path
 
 
 def test_the_panel_is_the_inspection_page_as_html(iw: IW, htmlkit: Any) -> None:

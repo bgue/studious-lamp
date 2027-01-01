@@ -20,7 +20,7 @@ Spec: `docs/build-spec/specs/web-client-i1.md`.
 | `app.py`, `routers.py` | `mount`, sign-in and sign-out, the `/web/` redirect, the 404 catch-all; `PAGE_MODULES` in match order |
 | `log.py` | `WebLog`, the web twin of the terminal's `LogScreen` hooks and regions |
 | `reads.py` | `WebReadClient` and `MIRRORS` (each read method to its route's `operation_id`) |
-| `present.py` | the only importer of `tl_tui` text modules (`display`, `rfi_text`, `details`, `labels_load`, ...) |
+| `present.py` | re-exports the terminal's pure text modules (`display`, `rfi_text`, `details`, `labels_load`, ...) |
 | `actions.py` | the offered-action form and `POST /p/{project}/records/{record_id}/do/{command}` |
 | `create.py` | the create forms: `POST /p/{project}/new/{command}/form` and `POST /p/{project}/new/{command}` |
 | `csrf.py`, `session.py` | the token and origin checks; the `tl_session` cookie |
@@ -37,6 +37,17 @@ Spec: `docs/build-spec/specs/web-client-i1.md`.
 ## Pages
 Path `/web/p/{project}/<slug>`.
 - Logs: `rfis`, `correspondence`, `documents`.
+- Site pages (P2-WEB A; `pages/today.py`, `inspections.py`, `permits.py`, `feed.py`):
+  - `/web/` goes (303) to `today` of `TL_PROJECT`, and answers 404 without it. `today` has one link per list the
+    reader may open. Inspections, permits, the two registers and my work carry the count of the rows of the page they
+    link (`500+` when cut); the others carry none. A list the reader is refused has no entry.
+  - `inspections`: `?state=` (a state word), `?mine=true` (the viewer's own), `?day=today` (Scheduled, on or before the
+    site's today; it overrides `state`). Any other value is absent. The panel offers "Record result" when the server does.
+  - `permits`: the live permits by area (Active, Lapsed, Suspended). `?view=all` lists the whole list (at most 500).
+    The summary says "as of" the clock, in UTC. The panel's Suspend needs no version; Resume needs `version` and `gas`
+    (the version and the gas tests its form showed) and is refused without them (422), or when the version is stale.
+  - `feed`: read only. `?type=post|card` and `?before=<seq>` (an older page); any other value is as if absent.
+  - A record key of the project (`records/<KEY>`) goes (303) to the id address; a form distribution goes to `my forms`.
 - Registers of kit modules (`docs/build-spec/module-kit.md`): `registers` lists them, `registers/<slug>` is the log.
   `pages/registers.py` serves every one from its declaration; a new kit module adds no page, action or create form here.
 - Twins of the register screens, one line each:
@@ -67,6 +78,11 @@ Path `/web/p/{project}/<slug>`.
 1. The stub `pages/<slug>.py` is named in `PAGE_MODULES`; the page replaces its body.
 2. Subclass `WebLog` with `LOG_NAME`, `columns`, `load_rows` (reads through `self.client`), `row_key`, `row_record`,
    `row_cells`, `panel_text`, `actions_for`, `summary_text`; call `register("<slug>", ...)`.
+   Hooks that are not in the list: `HIDE_FORBIDDEN = True` (a refused word is the one 404 page, not a 403; the permit
+   and inspection logs set it); `kept_query()` (the page's own recognised values, which panels and the filter box keep);
+   `row_version()` (the version a panel command takes; a Resume without one is refused, so a log that offers Resume
+   returns it); `panel_links()` (links under the panel, such as a bound form); `webroute.page_now()` (the one clock seam:
+   read it before the rows of a page that says "as of").
 3. Route `@router.get("/p/{project}/<slug>")` returns `<Log>.page(request, project, q=, sel=, mode=)`.
 4. Add a `MIRRORS` row in `reads.py` for each read the page needs. A read the client lacks is a stop, not a new query.
 5. Add a `WALK` marker in `packages/tl-web/tests/walk.py` and a `test_web_<slug>.py`, modelled on
@@ -147,6 +163,16 @@ from its scan card), in a browser. Page `pages/forms.py`, templates `templates/f
 - **Headers on every `/web` answer:** a strict CSP (no inline script or style), `nosniff`, `Referrer-Policy:
   same-origin`, `Cache-Control: no-store` (bytes and page-1 pictures: `private`).
 - **Plain by default.** `?mode=technical` is honoured for an admin only; it is carried on links, never stored.
+- **Sign-in return addresses are closed.** A sign-in returns to `next` only when the whole of it matches one of
+  `NEXT_PATTERNS` (`app.py`). Any other address is dropped, and the page after sign-in is `/web/` (today). For a
+  listed address the sign-in page also has the link "Already signed in? Open the page". Adding a pattern is an owner gate (A-G2).
+- **A permit's stored state is never printed.** A permit's page and record page show the state the permit view shows
+  (Lapsed once its validity has passed), with the time it was read, or `state not shown` when that read is refused.
+  Read the clock before the state, so a permit that lapses between the two reads never shows Active at a later time.
+- **Phone layout under 600 px.** One `@media (max-width: 599px)` block in `tl.css`. A log reads as cards: each cell
+  carries `data-label` (the column head, printed by CSS), the panel and buttons stand above the list, and buttons and
+  page links are at least 44 px high. Its selectors name the log classes `tl-log`, `tl-today`, `tl-home`, `tl-links`
+  or `tl-record`; `test_web_phone_layout.py` pins that, and that a hidden column stays hidden.
 - **Decisions, stated plainly:**
   - D41: a page whose rows have no record page has no Open link (`row_open_key` returns `None`). Phase 2 follow-up:
     receipts, locations, MTO lines and items carry record ids but have no web record page yet.

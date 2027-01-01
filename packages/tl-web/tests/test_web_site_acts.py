@@ -7,7 +7,13 @@ are permits superusers (both), ``vera`` views only (neither). Every account read
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import subprocess
+import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -16,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from tl_adapters.backend import open_backend
 from tl_adapters.db import DbTarget, create_schema, make_uow_factory, open_uow
@@ -128,6 +135,15 @@ def buttons(person: Person, record: str) -> dict[str, Any]:
     return {b.get("data-command"): b for b in found.find_all("button") if b.get("data-command")}
 
 
+def key_of(site: Site, record: str) -> str:
+    return str(site.world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=record))
+
+
+def about(form: Any) -> str:
+    """The first line of an action form: the record it acts on."""
+    return str(form.find("p").text())
+
+
 def form_of(person: Person, record: str, command: str) -> Any:
     """The question form behind the page's button of ``command``: ``(form element, its URL)``."""
     button = buttons(person, record)[command]
@@ -188,6 +204,7 @@ def test_both_forms_open_with_the_shown_version_and_run(site: Site) -> None:
     assert url == f"{do(permit, 'SuspendPermit')}/form?version={shown}"
     assert form.get("hx-post") == f"{do(permit, 'SuspendPermit')}?version={shown}"
     assert form.find("input", name="reason") is not None
+    assert about(form).startswith(f"{key_of(site, permit)} · ")
     done = sue.post(form.get("hx-post"), {"reason": "high wind"})
     assert done.status_code == 200 and "Suspend: done" in said(done)
     assert site.world.state(permit) == "Suspended"
@@ -198,6 +215,7 @@ def test_both_forms_open_with_the_shown_version_and_run(site: Site) -> None:
     assert form.get("hx-post") == f"{do(permit, 'ResumePermit')}?version={shown}&gas=none"
     assert "Resume this permit?" in sue.get(url).text
     assert form.find("input", name="reason") is None
+    assert about(form).startswith(f"{key_of(site, permit)} · ")
     done = sue.post(form.get("hx-post"))
     assert done.status_code == 200 and "Resume: done" in said(done)
     assert site.world.state(permit) == "Active"
@@ -431,3 +449,146 @@ def test_a_hidden_record_is_the_one_404(site: Site) -> None:
         ):
             assert answer.status_code == 404 and answer.content == unknown.content, command
     assert world.count() == events
+
+
+# --- the list: a form never stands under another permit's number ---------------------------------
+
+_JS = """
+const { chromium } = require('playwright');
+const [base, token, list, first, second] = process.argv.slice(1);
+const row = (key) => `#log-table tr[data-number="${key}"]`;
+const suspend = '#log-actions button[data-command=SuspendPermit]';
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  await context.addCookies([{ name: 'tl_session', value: token, url: base + '/web/' }]);
+  const page = await context.newPage();
+  const asked = [];
+  let gone = false;
+  await page.route(/\\/panel\\//, async (route) => {
+    await sleep(500);
+    if (gone) return route.fulfill({ status: 404, body: 'gone' });
+    return route.continue();
+  });
+  await page.route(/SuspendPermit\\/form/, async (route) => {
+    asked.push(route.request().url());
+    await sleep(1000);
+    return route.continue();
+  });
+  const crumb = () => page.textContent('#log-crumb');
+  const press = () => page
+    .evaluate((s) => document.querySelector(s).getBoundingClientRect(), suspend)
+    .then((box) => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2));
+  const says = (id, words) => page.waitForFunction(
+    ([s, text]) => document.querySelector(s).textContent.includes(text), [id, words]);
+  const open = async (key) => {
+    await page.click(row(key));
+    await says('#log-crumb', key);
+  };
+  const out = {};
+  await page.goto(base + list);
+  await open(first);
+
+  // a button pressed after the tap and before the panel: nothing is asked
+  await page.click(row(second));
+  await page.evaluate(() => scrollTo(0, 0));
+  await press();
+  await says('#log-crumb', second);
+  out.early = asked.length;
+
+  // a form asked for the first, then a tap on the second: the late form is dropped
+  await open(first);
+  await page.click(suspend);
+  await open(second);
+  await sleep(1300);
+  out.late = [asked.length, await page.locator('.tl-action-form').count(), await crumb()];
+
+  // the second's own form names it
+  await page.click(suspend);
+  await page.waitForSelector('.tl-action-form');
+  out.form = [await page.textContent('.tl-form-about'),
+    await page.getAttribute('.tl-action-form', 'hx-post')];
+
+  // an act that is refused while another row is tapped: the row, the form and the refusal stay
+  out.refused = [];
+  for (const wait of [1200, 50]) {  // the answer after, then before, a panel would have come
+    await page.route(/SuspendPermit\\?/, async (route) => {
+      await sleep(wait);
+      return route.fulfill({
+        status: 409,
+        headers: { 'HX-Retarget': '#log-status', 'HX-Reswap': 'outerHTML' },
+        contentType: 'text/html',
+        body: `<div id="log-status">! refused after ${wait}</div>`,
+      });
+    });
+    await page.fill('.tl-action-form [name=reason]', 'wind');
+    await page.click('.tl-action-form button[type=submit]');
+    const box = await page.locator(row(first)).boundingBox();
+    await page.mouse.click(box.x + 20, box.y + 10);
+    await page.keyboard.press('ArrowUp');
+    await sleep(1900);
+    out.refused.push([await page.textContent('#log-status'), (await crumb()).includes(second),
+      await page.locator('.tl-action-form').count(),
+      await page.getAttribute(row(second), 'aria-selected')]);
+    await page.unroute(/SuspendPermit\\?/);
+  }
+
+  // a row whose panel does not come leaves no live button behind
+  gone = true;
+  await page.click(row(first));
+  await says('#log-status', 'Not found');
+  out.dead = await page.evaluate(() => ['#log-panel', '#log-actions']
+    .map((s) => document.querySelector(s).inert));
+  console.log(JSON.stringify(out));
+  await browser.close();
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+_NODE_ENV = {
+    **os.environ,
+    "NODE_PATH": os.environ.get("NODE_PATH") or "/opt/node-tools/node_modules",
+}
+
+
+def _browser_ready() -> bool:
+    if shutil.which("node") is None:
+        return False
+    probe = (
+        "const {chromium}=require('playwright');"
+        "process.exit(require('fs').existsSync(chromium.executablePath())?0:1)"
+    )
+    return subprocess.run(["node", "-e", probe], env=_NODE_ENV, capture_output=True).returncode == 0
+
+
+@pytest.mark.skipif(not _browser_ready(), reason="node, playwright or Chromium missing")
+def test_on_a_slow_line_no_form_stands_under_another_permits_number(site: Site) -> None:
+    permits = [site.world.active(), site.world.active()]
+    first, second = (key_of(site, permit) for permit in permits)
+    token = site.person("sue").client.headers["Cookie"].partition("=")[2]
+    server = uvicorn.Server(uvicorn.Config(site.app, port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert server.started
+        base = f"http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
+        done = subprocess.run(
+            ["node", "-e", _JS, base, token, f"/web/p/{P}/permits?view=all", first, second],
+            env=_NODE_ENV,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+    assert done.returncode == 0, done.stderr[-2000:]
+    out = json.loads(done.stdout)
+    assert out["early"] == 0, out
+    assert out["late"][:2] == [1, 0] and second in out["late"][2], out
+    assert out["form"][0].startswith(f"{second} · ") and permits[1] in out["form"][1], out
+    stays = [True, 1, "true"]
+    assert out["refused"] == [[f"! refused after {ms}", *stays] for ms in (1200, 50)], out
+    assert out["dead"] == [True, True], out
