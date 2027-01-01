@@ -48,6 +48,15 @@ class Reference:
 
 
 @dataclass(frozen=True)
+class RouteReach:
+    """A changed, removed or added route version and the open travelers it reaches."""
+
+    target: str  # ``routes.<id>.v<version>``
+    change: str  # the code of ``tl_schema.classify``: ``route_changed`` and so on
+    count: int  # open travelers, as the lowest reader counts them
+
+
+@dataclass(frozen=True)
 class ImpactFacts:
     """What the ledger says about the paths of a change, gathered before the pure function runs.
 
@@ -55,10 +64,12 @@ class ImpactFacts:
     of records that hold a current value there, in the scope of the report. ``references`` are the
     things that name a path, found by scanning stored mappings, rules, endpoints, enrichers,
     actions and the registered reports. A path with no entry holds no value / is named by nothing.
+    ``route_reaches`` are the route versions the move changes, with the travelers they reach.
     """
 
     value_counts: Mapping[str, int] = field(default_factory=lambda: {})
     references: Sequence[Reference] = ()
+    route_reaches: Sequence[RouteReach] = ()
 
 
 class ImpactEntry(BaseModel):

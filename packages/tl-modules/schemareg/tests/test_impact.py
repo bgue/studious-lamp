@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+from sqlalchemy import text
+from tl_adapters.db import open_uow
+from tl_core.modules import load_modules, use_modules
+from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_schemareg import impact as impact_module
 from tl_mod_schemareg.impact import impact_report
 from tl_mod_schemareg.impact_types import (
@@ -15,10 +21,25 @@ from tl_mod_schemareg.impact_types import (
     ImpactReport,
     Reference,
 )
-from tl_mod_schemareg.testing import fixture_text, next_version
+from tl_mod_schemareg.testing import RegistryWorld, fixture_text, next_version
 from tl_schema.compose import compose
 from tl_schema.effective import EffectiveSchema
 from tl_schema.registry import parse_package
+
+# the route packages and travelers are shared with test_adoption
+sys.path.insert(0, str(Path(__file__).parent))
+from route_travelers import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+    ITEM_ROUTE,
+    add_version,
+    adopt,
+    impact,
+    publish,
+    replace_version,
+    reword,
+    routes_of,
+    started,
+    tag_traveler,
+)
 
 Edit = Callable[[dict[str, Any]], None]
 SIZE = "psets.valve_data.size_in"
@@ -361,3 +382,163 @@ def test_a_property_of_a_dotted_pset_name_reaches_the_tool_schema() -> None:
     r = impact_report(old, new, ImpactFacts())
     assert r.changed_paths == ("psets.prj.shutdown_tie_in.crew",)
     assert entries(r, "mcp_schemas") == [("core.Record tool input schema", "schema_regenerated")]
+
+
+# --- the travelers of a changed or added route (P2-READY S5) -------------------------------------
+
+V1, V2 = f"routes.{ITEM_ROUTE}.v1", f"routes.{ITEM_ROUTE}.v2"
+
+
+def sql(world: RegistryWorld | Any, statement: str, **params: Any) -> None:
+    with open_uow(world.db) as uow:
+        uow.conn().execute(text(statement), params)
+
+
+def test_a_new_version_work_follows_counts_the_travelers_on_the_ones_below(
+    world: RegistryWorld,
+) -> None:
+    travelers = started(world, tag=True)
+    tag_traveler(travelers, 1)
+    second = tag_traveler(travelers, 2)
+    travelers.step("rob", second, "formwork")  # In progress counts as Open does
+    publish(world, "1.1.0", add_version, tag=True)
+    r = impact(world, "1.1.0")
+    assert routes_of(r) == [(V2, "route_version_added", 2)]
+    (entry,) = [e for e in r.entries if e.target == V2]
+    assert entry.section == "records" and r.counts["records"] == 1
+    assert entry.detail == (
+        "2 open traveler(s) are on an earlier version of this route and become due for this one"
+    )
+
+
+def test_a_changed_version_counts_the_travelers_on_it(world: RegistryWorld) -> None:
+    travelers = started(world, tag=False)
+    travelers.traveler()
+    publish(world, "1.1.0", reword, tag=False)
+    r = impact(world, "1.1.0")
+    assert routes_of(r) == [(V1, "route_changed", 1)]
+    (entry,) = [e for e in r.entries if e.target == V1]
+    assert entry.detail == (
+        "1 open traveler(s) are on this version of the route, which the package changes"
+    )
+
+
+def test_a_removed_version_counts_the_travelers_on_it(world: RegistryWorld) -> None:
+    travelers = started(world, tag=True)
+    tag_traveler(travelers, 1)
+    publish(world, "1.1.0", replace_version, tag=True)
+    r = impact(world, "1.1.0")
+    assert routes_of(r) == [(V1, "route_removed", 1), (V2, "route_version_added", 1)]
+    (entry,) = [e for e in r.entries if e.target == V1]
+    assert entry.detail == (
+        "1 open traveler(s) are on this version of the route, which the package no longer carries"
+    )
+
+
+def test_unchanged_routes_and_a_version_that_is_named_add_no_entry(world: RegistryWorld) -> None:
+    travelers = started(world, tag=False)
+    travelers.traveler()
+    publish(world, "1.1.0", tag=False)
+    assert routes_of(impact(world, "1.1.0")) == []
+    publish(world, "1.2.0", add_version, tag=False)  # a scope item names its version
+    assert routes_of(impact(world, "1.2.0")) == []
+
+
+def test_a_change_nobody_is_reached_by_adds_no_entry(world: RegistryWorld) -> None:
+    started(world, tag=False)
+    publish(world, "1.1.0", reword, tag=False)
+    assert routes_of(impact(world, "1.1.0")) == []
+
+
+def test_only_the_open_travelers_of_the_scope_that_a_reconfigure_takes_are_counted(
+    world: RegistryWorld,
+) -> None:
+    travelers = started(world, tag=False)
+    kept, void, flagged, complete, closed, owned, system, long, away, other = (
+        travelers.traveler() for _ in range(10)
+    )
+    travelers.call("con", "VoidTraveler", traveler_id=void, reason="wrong")
+    sql(world, "UPDATE cur_core_record SET voided = :v WHERE id = :i", v=True, i=flagged)
+    status = "UPDATE cur_core_record SET status = :s WHERE id = :i"
+    sql(world, status, s="Complete", i=complete)
+    sql(world, status, s="Closed", i=closed)
+    subject = "UPDATE cur_route_traveler SET subject_type = :s WHERE id = :i"
+    sql(world, subject, s="quality.Issue", i=owned)
+    sql(world, subject, s="completions.System", i=system)
+    sql(
+        world,
+        "UPDATE cur_core_subject SET subject_id = :o WHERE id = "
+        "(SELECT subject_id FROM cur_route_traveler WHERE id = :i)",
+        o=travelers.scope_item(),
+        i=long,
+    )
+    sql(world, "UPDATE cur_core_record SET scope = 'project:P999' WHERE id = :i", i=away)
+    sql(
+        world,
+        "UPDATE cur_route_traveler SET route_package = 'co.other.routes@1.0.0' WHERE id = :i",
+        i=other,
+    )
+    assert kept
+    publish(world, "1.1.0", reword, tag=False)
+    assert routes_of(impact(world, "1.1.0")) == [(V1, "route_changed", 1)]
+
+
+def test_a_downgrade_does_not_count_the_travelers_already_on_that_edition(
+    world: RegistryWorld,
+) -> None:
+    travelers = started(world, tag=True)
+    tag_traveler(travelers, 1)  # on 1.0.0
+    publish(world, "1.1.0", add_version, tag=True)
+    adopt(world, "1.1.0", impact_sha256=impact(world, "1.1.0").digest)
+    tag_traveler(travelers, 2, route_version=2)
+    assert routes_of(impact(world, "1.0.0")) == [(V2, "route_removed", 1)]
+
+
+def test_a_move_back_does_not_count_a_traveler_that_holds_the_target_definition(
+    world: RegistryWorld,
+) -> None:
+    travelers = started(world, tag=False)
+    travelers.traveler()  # on 1.0.0
+    publish(world, "1.1.0", reword, tag=False)
+    adopt(world, "1.1.0", impact_sha256=impact(world, "1.1.0").digest)
+    travelers.traveler()
+    assert routes_of(impact(world, "1.0.0")) == [(V1, "route_changed", 1)]
+
+
+def test_a_version_added_again_does_not_count_the_travelers_already_on_it(
+    world: RegistryWorld,
+) -> None:
+    travelers = started(world, tag=True)
+    tag_traveler(travelers, 1)
+    publish(world, "1.1.0", add_version, tag=True)
+    adopt(world, "1.1.0", impact_sha256=impact(world, "1.1.0").digest)
+    tag_traveler(travelers, 2, route_version=2)
+    adopt(world, "1.0.0", impact_sha256=impact(world, "1.0.0").digest)
+    publish(world, "1.2.0", add_version, tag=True)
+    assert routes_of(impact(world, "1.2.0")) == [(V2, "route_version_added", 1)]
+
+
+def test_a_restricted_traveler_is_not_counted(
+    world: RegistryWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish(world, "1.0.0", tag=False)
+    adopt(world, "1.0.0")
+    walk = WalkWorld(world.db)
+    walk.people()
+    walk.editions()
+    walk.traveler()
+    walk.secret_item = walk.scope_item()
+    walk.traveler(item=walk.secret_item)
+    publish(world, "1.1.0", reword, tag=False)
+    assert routes_of(impact(world, "1.1.0")) == [(V1, "route_changed", 2)]
+    walk.classify(monkeypatch)
+    assert routes_of(impact(world, "1.1.0")) == [(V1, "route_changed", 1)]
+
+
+def test_without_the_route_module_no_travelers_are_counted(world: RegistryWorld) -> None:
+    travelers = started(world, tag=False)
+    travelers.traveler()
+    publish(world, "1.1.0", reword, tag=False)
+    with use_modules([spec for spec in load_modules() if spec.name != "route"]):
+        assert routes_of(impact(world, "1.1.0")) == []
+    assert routes_of(impact(world, "1.1.0")) == [(V1, "route_changed", 1)]

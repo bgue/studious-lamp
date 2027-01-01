@@ -28,6 +28,12 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("definition_changed", ("default", "exact_mappings", "materialize")),
 )
 _MAPPING_KINDS = frozenset({"mapping", "rule", "endpoint", "enricher", "action"})
+#: What follows "N open traveler(s) are on " in the entry of a route version, by change code.
+_ROUTE_DETAIL: dict[str, str] = {
+    "route_changed": "this version of the route, which the package changes",
+    "route_removed": "this version of the route, which the package no longer carries",
+    "route_version_added": "an earlier version of this route and become due for this one",
+}
 
 
 def _properties(schema: EffectiveSchema | None) -> dict[str, tuple[str, EffectiveProperty]]:
@@ -120,6 +126,19 @@ def impact_report(
                     change=hurt[path],
                     count=count,
                     detail=f"{count} record(s) hold a value at {path}; {what}",
+                )
+            )
+
+    # records: open travelers of a changed, removed or added route version
+    for reach in facts.route_reaches:
+        if reach.count > 0:
+            entries.append(
+                ImpactEntry(
+                    section="records",
+                    target=reach.target,
+                    change=reach.change,
+                    count=reach.count,
+                    detail=f"{reach.count} open traveler(s) are on {_ROUTE_DETAIL[reach.change]}",
                 )
             )
 
