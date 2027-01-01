@@ -20,19 +20,31 @@ from tl_core import confidentiality as cf
 from tl_core.auth import accounts
 from tl_core.insights.activity import record_activity
 from tl_core.ledger import NewEvent
+from tl_core.numbering.config import NumberingPattern
+from tl_core.numbering.detect import suggest_chips
 from tl_core.services.commands import Command, CreateRecord
-from tl_core.services.errors import LinkNotFoundError
+from tl_core.services.errors import LinkNotFoundError, RecordNotFoundError
 from tl_core.services.feed import PostToFeed, handle_post
 from tl_core.services.feed_queries import list_feed
 from tl_core.services.links import (
     AcceptLink,
     AddLink,
+    AdminFlagLink,
+    AdminRetractLink,
     DeclineLink,
+    FlagLink,
+    RepinLink,
     RetractLink,
+    VerifyLink,
     handle_accept_link,
     handle_add_link,
+    handle_admin_flag_link,
+    handle_admin_retract_link,
     handle_decline_link,
+    handle_flag_link,
+    handle_repin_link,
     handle_retract_link,
+    handle_verify_link,
 )
 from tl_core.services.queries import record_history
 from tl_core.services.records import handle_create_record
@@ -44,6 +56,8 @@ from tl_mod_correspondence.handlers.confidentiality import (
     handle_set_confidentiality,
 )
 from tl_mod_correspondence.handlers.create import create_item
+from tl_mod_documents.errors import InvalidPinError
+from tl_mod_documents.resolver import RepinDocumentLink, handle_repin_document_link
 
 SCOPE = "project:P123"
 WHO: dict[str, Any] = {"actor": "user:seed", "source": "t", "scope": SCOPE}
@@ -408,30 +422,40 @@ def test_the_statements_do_not_grow_with_the_links_of_a_chunk(db: DbTarget) -> N
     assert run(40)[1] == run(480)[1] > 0
 
 
+#: act -> (command class, handler, its own arguments)
+ACTS: dict[str, tuple[type[Command], Callable[..., Any], dict[str, Any]]] = {
+    "accept": (AcceptLink, handle_accept_link, {}),
+    "decline": (DeclineLink, handle_decline_link, {"reason": "no"}),
+    "retract": (RetractLink, handle_retract_link, {"reason": "no"}),
+    "flag": (FlagLink, handle_flag_link, {"status": "stale", "reason": "no"}),
+    "repin": (RepinLink, handle_repin_link, {"pin": "B"}),
+    "verify": (VerifyLink, handle_verify_link, {}),
+    "admin flag": (AdminFlagLink, handle_admin_flag_link, {"status": "stale", "reason": "no"}),
+    "admin retract": (AdminRetractLink, handle_admin_retract_link, {"reason": "no"}),
+    "repin document": (RepinDocumentLink, handle_repin_document_link, {"pin": "B"}),
+}
+
+
 def _act_on(db: DbTarget, name: str, act: str, link_id: str) -> str:
     """Run one act on a link as ``name``: ``ok``, or the text of its refusal."""
+    command, handler, args = ACTS[act]
     who: dict[str, Any] = {**WHO, "actor": f"user:{name}", "link_id": link_id}
     with reading(db, name), open_uow(db) as uow:
         try:
-            if act == "accept":
-                handle_accept_link(uow, AcceptLink(**who))
-            elif act == "decline":
-                handle_decline_link(uow, DeclineLink(**who, reason="no"))
-            else:
-                handle_retract_link(uow, RetractLink(**who, reason="no"))
-        except LinkNotFoundError as exc:
+            handler(uow, command(**who, **args))
+        except (LinkNotFoundError, RecordNotFoundError, InvalidPinError) as exc:
             return str(exc)
     return "ok"
 
 
-@pytest.mark.parametrize("act", ["accept", "decline", "retract"])
+@pytest.mark.parametrize("act", list(ACTS))
 def test_the_link_of_a_hidden_post_cannot_be_acted_on(db: DbTarget, act: str) -> None:
     """Knowing the id of the link does not help: the answer is the one for an unknown id."""
     open_id, open_key = open_record(db, 1)
     _secret_id, secret_key = item(db, "restricted")
     _post_id, by_record = post(db, [open_key, secret_key])
     link = by_record[open_id]
-    if act == "retract":
+    if act not in ("accept", "decline"):
         assert _act_on(db, "ctl", "accept", link) == "ok"
     before = link_events(db, [link])
     unknown = new_ulid()
@@ -440,10 +464,127 @@ def test_the_link_of_a_hidden_post_cannot_be_acted_on(db: DbTarget, act: str) ->
         assert refused == _act_on(db, name, act, unknown).replace(unknown, link), name
         assert refused != "ok"
     assert link_events(db, [link]) == before, "a refusal writes nothing"
-    assert _act_on(db, "ctl", act, link) == "ok"
+    answer = _act_on(db, "ctl", act, link)
+    if act == "repin document":  # the target is no document: a refusal past the guard
+        assert answer == "this link does not point to a document"
+    else:
+        assert answer == "ok"
 
 
 def test_the_link_of_an_open_post_can_be_accepted_by_anyone(db: DbTarget) -> None:
     open_id, open_key = open_record(db, 1)
     _post_id, by_record = post(db, [open_key])
     assert _act_on(db, "bob", "accept", by_record[open_id]) == "ok"
+
+
+def add_link(db: DbTarget, from_id: str, to_id: str) -> None:
+    with cf.system_view(), open_uow(db) as uow:
+        handle_add_link(uow, AddLink(**WHO, from_id=from_id, to_id=to_id, relation="references"))
+
+
+@pytest.mark.parametrize("include_linked", [False, True])
+def test_the_feed_of_a_hidden_post_or_record_is_that_of_an_unknown_id(
+    db: DbTarget, include_linked: bool
+) -> None:
+    """F1: a link made by ``AddLink`` from the post has a card that names the post."""
+    (a, key_a), (b, _) = open_record(db, 1), open_record(db, 2)
+    secret_id, secret = item(db, "restricted")
+    hidden_post, _ = post(db, [key_a, secret])
+    add_link(db, hidden_post, b)
+    open_post, _ = post(db, [key_a])
+
+    def ask(name: str, record_id: str) -> list[str]:
+        with reading(db, name), open_uow(db, readonly=True) as uow:
+            page = list_feed(uow, SCOPE, record_id=record_id, include_linked=include_linked)
+            return [i.id for i in page.items]
+
+    assert ask("ctl", hidden_post), "a cleared reader has something to read"
+    for name in BLIND:
+        assert ask(name, hidden_post) == ask(name, new_ulid()) == [], name
+        assert ask(name, secret_id) == [], name
+    assert open_post in ask("bob", a), "an open record keeps its feed"
+
+
+KEYS = NumberingPattern(
+    id="rec",
+    record_type="core.Record",
+    template="{project}-{type}-{seq:4}",
+    type_code="REC",
+    scope="project:*",
+)
+
+
+def test_a_chip_says_nothing_of_the_links_of_a_hidden_record_or_post(db: DbTarget) -> None:
+    """F2: ``linked_to`` that the reader may not read counts as an unknown id."""
+    a, key_a = open_record(db, 1)
+    secret_id, secret = item(db, "restricted")
+    hidden_post, _ = post(db, [key_a, secret])
+    add_link(db, a, secret_id)
+
+    def status(name: str, linked_to: str) -> tuple[str | None, str | None]:
+        with reading(db, name), open_uow(db, readonly=True) as uow:
+            (chip,) = suggest_chips(uow, SCOPE, key_a, linked_to=linked_to, patterns=[KEYS])
+            return chip.record_id, chip.link_status
+
+    assert status("ctl", hidden_post) == (a, "suggested")
+    assert status("ctl", secret_id) == (a, "active")
+    for name in BLIND:
+        for linked_to in (hidden_post, secret_id, new_ulid()):
+            assert status(name, linked_to) == (a, None), (name, linked_to)
+
+
+def raw_post(uow: Any, post_id: str, record_ids: list[str]) -> None:
+    tags = [
+        {"text": "x", "kind": "record", "start": 3 * n, "end": 3 * n + 2, "record_id": rid}
+        for n, rid in enumerate(record_ids)
+    ]
+    payload = {
+        "post_id": post_id,
+        "body": "#x",
+        "author": "user:seed",
+        "importance": "normal",
+        "tags": tags,
+        "record_ids": record_ids,
+    }
+    uow.append(
+        stream_id=post_id,
+        stream_type="core.ActivityPost",
+        scope=SCOPE,
+        expected_version=0,
+        events=[NewEvent(event_type="Feed.Posted", payload=payload)],
+        actor="user:seed",
+        source="t",
+        correlation_id=new_ulid(),
+    )
+
+
+def test_the_tags_of_a_post_are_read_once_for_all_its_links(db: DbTarget) -> None:
+    """F5: 500 links of one post with 600 tags read about 600 tag rows, not 300,000."""
+    a, _ = open_record(db, 1)
+    secret_id, _ = item(db, "restricted")
+    post_id = new_ulid()
+    links = [new_ulid() for _ in range(500)]
+    with open_uow(db) as uow:
+        raw_post(uow, post_id, [secret_id, *(new_ulid() for _ in range(599))])
+        for link_id in links:
+            raw_link(uow, link_id, post_id, a)
+    read: list[int] = []
+
+    with open_uow(db, readonly=True) as uow:
+        conn = uow.conn()
+        execute = conn.execute
+
+        def counting(statement: Any, *args: Any, **kwargs: Any) -> Any:
+            result = execute(statement, *args, **kwargs)
+            if "cur_feed_tags" not in str(statement):
+                return result
+            frozen = result.freeze()
+            read.append(len(frozen().all()))
+            return frozen()
+
+        conn.execute = counting  # type: ignore[method-assign]
+        streams = [(link, "core.Link") for link in links]
+        found = cf.hidden_event_streams(conn, streams, viewer(db, "bob"))
+        conn.execute = execute  # type: ignore[method-assign]
+    assert found == set(links)
+    assert 600 <= sum(read) <= 700, sum(read)

@@ -735,6 +735,7 @@ def hidden_event_streams(
     # inside each statement: Postgres planned the inlined chain again for every one (P2-UX2-TW1).
     # A NULL column names nothing, as ``col IN (...)`` never matched it.
     about: dict[str, set[str]] = {}  # record id -> the streams that are about it
+    ends: dict[str, set[str]] = {}  # end of a link -> the links that have it
     for start in range(0, len(ids), 500):
         chunk = ids[start : start + 500]
         queries = (
@@ -748,11 +749,6 @@ def hidden_event_streams(
             "WHERE v.value_id IN :_cf_ids",
             "SELECT g.invocation_id, g.record_id, NULL FROM cur_action_invocation_target g "
             "WHERE g.invocation_id IN :_cf_ids",
-            # a link from or to a post is about the records the post tags (P2-READY S7)
-            "SELECT l.link_id, t.record_id, NULL FROM cur_links l JOIN cur_feed_tags t "
-            "ON t.item_id = l.from_id AND t.kind = 'record' WHERE l.link_id IN :_cf_ids "
-            "UNION ALL SELECT l.link_id, t.record_id, NULL FROM cur_links l JOIN cur_feed_tags t "
-            "ON t.item_id = l.to_id AND t.kind = 'record' WHERE l.link_id IN :_cf_ids",
         )
         for query in queries:
             statement = text(query).bindparams(bindparam("_cf_ids", expanding=True))
@@ -760,6 +756,20 @@ def hidden_event_streams(
                 for record in row[1:]:
                     if record is not None:
                         about.setdefault(str(record), set()).add(str(row[0]))
+                        if query == queries[0]:  # the links: an end may be a post
+                            ends.setdefault(str(record), set()).add(str(row[0]))
+    # A link from or to a post is about the records the post tags (P2-READY S7). The tags are
+    # read once for each end, however many links share it: a join of links and tags would give a
+    # row for every pair.
+    tags = text(
+        "SELECT t.item_id, t.record_id FROM cur_feed_tags t "
+        "WHERE t.item_id IN :_cf_ids AND t.kind = 'record'"
+    ).bindparams(bindparam("_cf_ids", expanding=True))
+    items = sorted(ends)
+    for start in range(0, len(items), 500):
+        for item, record in conn.execute(tags, {"_cf_ids": items[start : start + 500]}):
+            if record is not None:
+                about.setdefault(str(record), set()).update(ends[str(item)])
     for record in hidden_among(conn, sorted(about), who):
         hidden.update(about[record])
     return hidden

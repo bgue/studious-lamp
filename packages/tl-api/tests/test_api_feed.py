@@ -8,7 +8,12 @@ from typing import Any
 from tl_core import confidentiality
 from tl_core.services.commands import Command
 from tl_core.services.feed import PostToFeed, handle_post
-from tl_core.services.links import AcceptLink, handle_accept_link
+from tl_core.services.links import (
+    AcceptLink,
+    AddLink,
+    handle_accept_link,
+    handle_add_link,
+)
 from tl_mod_correspondence.handlers.create import create_item
 from tl_testkit.api.harness import SCOPE, Harness
 
@@ -203,5 +208,42 @@ def test_a_hidden_post_brings_no_linked_records_to_the_feed(parity_harness: Harn
 
     unknown = ask("01NOSUCHRECORD0000000000000")
     assert unknown[0] == 200
+    assert ask(made.stream_id) == unknown
+    assert ask(secret.stream_id) == unknown
+
+
+def test_key_detection_says_nothing_of_the_links_of_a_hidden_post(parity_harness: Harness) -> None:
+    """F2 over HTTP: ``linked_to`` of a hidden record or post answers like an unknown id."""
+    h = parity_harness
+    open_id = h.create_record("P123-REC-0001", "Spool").stream_id
+    who: dict[str, Any] = {"actor": "user:seed", "source": "test", "scope": SCOPE}
+    with confidentiality.system_view():
+        with h.backend(False) as uow:
+            secret = create_item(
+                uow,
+                _Cmd(**who),
+                subject="SECRET",
+                direction="in",
+                medium="letter",
+                received_via="manual",
+                confidentiality="restricted",
+                received_on=date.today().isoformat(),
+                received=True,
+            )
+        with h.backend(False) as uow:
+            body = f"see #P123-REC-0001 and #{secret.key}"
+            made = handle_post(uow, PostToFeed(**who, body=body))
+        with h.backend(False) as uow:
+            cmd = AddLink(**who, from_id=open_id, to_id=secret.stream_id, relation="references")
+            handle_add_link(uow, cmd)
+
+    def ask(linked_to: str) -> tuple[int, bytes]:
+        body = {"scope": SCOPE, "text": "P123-REC-0001", "linked_to": linked_to}
+        answer = h.client.post("/keys/detect", json=body)
+        return answer.status_code, answer.content
+
+    unknown = ask("01NOSUCHRECORD0000000000000")
+    assert unknown[0] == 200
+    assert unknown[1] and b'"link_status":null' in unknown[1]
     assert ask(made.stream_id) == unknown
     assert ask(secret.stream_id) == unknown

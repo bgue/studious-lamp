@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import String, bindparam, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.sql.elements import BindParameter
 
@@ -99,13 +99,13 @@ def _unique(values: Iterable[str | None]) -> tuple[str, ...]:
 def _about_ids(conn: Connection, record_id: str, include_linked: bool) -> list[str]:
     """The record itself, plus with ``include_linked`` the records one link away from it.
 
-    A record, or a feed item about a record, that the viewer may not read brings no neighbours:
-    it answers like an unknown id (ADR-0016)."""
+    For a record, or a feed item about a record, that the viewer may not read the answer is empty,
+    so it reads like an unknown id (ADR-0016)."""
+    tagged = conn.execute(_TAGGED_SQL, {"id": record_id}).scalars().all()
+    if confidentiality.hidden_among(conn, [record_id, *tagged]):
+        return []
     found = [record_id]
     if include_linked:
-        tagged = conn.execute(_TAGGED_SQL, {"id": record_id}).scalars().all()
-        if confidentiality.hidden_among(conn, [record_id, *tagged]):
-            return found
         rows = conn.execute(_LINKED_IDS_SQL, {"id": record_id}).all()
         found.extend(row.id for row in rows)
     return list(dict.fromkeys(found))
@@ -217,7 +217,7 @@ def list_feed(
         params["before_seq"] = before_seq
     if record_id is not None:
         params["record_ids"] = _about_ids(conn, record_id, include_linked)
-        bindings.append(bindparam("record_ids", expanding=True))
+        bindings.append(bindparam("record_ids", expanding=True, type_=String))  # may be empty
         clauses.append(
             "i.item_id IN (SELECT t.item_id FROM cur_feed_tags t "
             "WHERE t.kind = 'record' AND t.record_id IN :record_ids)"
