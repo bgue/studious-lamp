@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Feed - Throughline{% endblock %}
+{% block content %}
+<p class="tl-home"><a href="/web/p/{{ project }}/today">Today</a></p>
+<h1>Feed</h1>
+{% for item in items %}<article class="tl-feed-item">
+<p class="tl-feed-head"><strong>{{ item.author }}</strong> · <span>{{ item.time }}</span>{% if item.high %} · <span class="tl-feed-high">High importance</span>{% endif %}</p>
+<p class="tl-feed-text{% if item.retracted %} tl-feed-retracted{% endif %}">{{ item.text }}</p>
+{% if item.links %}<p class="tl-feed-links">{% for href, key in item.links %}<a href="{{ href }}">{{ key }}</a> {% endfor %}</p>
+{% endif %}{% if item.reactions %}<p class="tl-feed-reactions">{{ item.reactions }}</p>
+{% endif %}</article>
+{% else %}<p>{{ "Nothing older." if paged else "Nothing in the feed." }}</p>
+{% endfor %}{% if older %}<p class="tl-home"><a class="tl-btn" href="{{ older }}">Older</a></p>
+{% endif %}{% endblock %}

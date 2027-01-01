@@ -11,9 +11,9 @@ A-T05 t mrg l - phone layout; W1
 A-S7 p mrg f - terminal permit state; after S5
 A-T00 t mrg f - stubs, walk; A-G1 yes
 A-S2 p disp f - next list; held A-G2
-A-T03 t todo f - inspections; on t00
+A-T03 t mrg f - inspections; on t00
 A-T04 t todo f - permits; on t00
-A-S3 p todo f - feed; on t00
+A-S3 p mrg f - feed; on t00
 A-S1 p todo f - today; on t00,t03,t04
 
 ## DEC
