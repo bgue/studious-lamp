@@ -4,7 +4,7 @@ The board's live permits (Lapsed, Suspended, Active) are the rows; ``?view=all``
 The clock is the permit world's own (``world.at``), patched into the two clocks the page reads:
 ``tl_web.webroute.page_now`` (the "as of" line) and the permit routes' ``utcnow`` (Lapsed).
 ``ada`` is the admin, ``dora`` a document controller who reads restricted records, ``uma`` a plain
-user, ``rob`` the requester and holder of the permits he asks for, ``bot`` an agent.
+user, ``rob`` the requester and holder of the permits they ask for, ``bot`` an agent.
 """
 
 from __future__ import annotations
@@ -210,6 +210,19 @@ def test_a_lapsed_permit_reads_lapsed_in_the_row_and_the_panel(site: Site) -> No
     states = [n.text() for n in doc.root.descendants()]
     assert "Lapsed · STOP, revalidate" in states, states
     assert not [t for t in states if t.startswith("Active")]
+
+
+def test_a_filled_page_and_panel_hold_nothing_technical_for_a_plain_reader(site: Site) -> None:
+    permit = live(site)["active"]
+    site.world.gas_test(permit)
+    key = site.key_of(permit)
+    uma = site.person("uma")
+    for path in (PAGE, f"{PAGE}/panel/{key}"):
+        for query in ({}, {"mode": "technical"}):
+            text = uma.doc(path, params=query).visible_text()
+            assert key in text, path
+            assert present.find_technical(text, present.Labels()) == [], (path, query)
+            assert permit not in text and "user:" not in text, (path, query)
 
 
 def test_the_as_of_line_is_the_clock_of_the_page(site: Site) -> None:

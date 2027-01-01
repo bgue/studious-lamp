@@ -57,7 +57,7 @@ document.addEventListener("keydown", (event) => {
     window.location.reload();
   } else if (event.key.length === 1) {
     const button = document.querySelector(`#log-actions button[data-key="${CSS.escape(event.key)}"]`);
-    if (button) {
+    if (button && !button.closest("[inert]")) {
       event.preventDefault();
       button.click();
     }
@@ -74,12 +74,31 @@ document.addEventListener("dblclick", (event) => {
   if (row && row.dataset.open) window.location.assign(row.dataset.open);
 });
 
-// An answer for a row that is no longer selected is dropped. A refusal (4xx/5xx) the server sent
+// From the moment a row is asked for until its panel is there, the panel and the buttons are still
+// those of the row before: they take no input, so no act goes to a record that is not the marked
+// one. If the row's panel never comes they stay that way.
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const from = event.detail.elt;
+  if (!(from instanceof Element) || !from.matches("tr[data-number]")) return;
+  for (const part of document.querySelectorAll("#log-panel, #log-actions")) part.inert = true;
+});
+document.body.addEventListener("htmx:sendError", () => {
+  const status = document.querySelector("#log-status");
+  if (status) status.textContent = "! The request failed";
+});
+
+// An answer for a row that is no longer selected is dropped, and so is a form asked for by a button
+// of a row that was left since. A refusal (4xx/5xx) the server sent
 // for the status line (HX-Retarget) is swapped; any other error page is not, and says so in words.
 document.body.addEventListener("htmx:beforeSwap", (event) => {
   const detail = event.detail;
   const from = detail.requestConfig && detail.requestConfig.elt;
   if (from instanceof Element && from.matches("tr[data-number]") && from.getAttribute("aria-selected") !== "true") {
+    detail.shouldSwap = false;
+    return;
+  }
+  const left = from instanceof Element && (!from.isConnected || from.closest("[inert]"));
+  if (left && (detail.requestConfig.verb === "get" || detail.target.id === "log-panel")) {
     detail.shouldSwap = false;
     return;
   }
@@ -97,6 +116,7 @@ document.body.addEventListener("htmx:beforeSwap", (event) => {
 document.body.addEventListener("htmx:afterSwap", (event) => {
   const panel = event.detail.target;
   if (!(panel instanceof Element) || panel.id !== "log-panel") return;
+  panel.inert = false;
   if (window.matchMedia("(max-width: 599px)").matches) panel.scrollIntoView({ block: "start" });
 });
 

@@ -33,24 +33,21 @@ D13 2027-01-01 `WebLog.kept_query()`: a log names the query its panels and filte
 D14 2027-01-01 owner: yes to gate A-G2, exactly the README list of return addresses
 
 ## SEC
-F1 HI open today: lapsed permit reads "Active" on web record page (header, Details Status),
+F1 HI fixed in A-S5 and A-S7 (general API reads DEFERRED): lapsed permit reads "Active" on web record page (header, Details Status),
   terminal record screen (widgets/record_view.py:259) and GET /records/{id} (stored status).
   Permit log, board, permit API, scan card say Lapsed. Web alone: A-S5 (needs A-T02). Terminal
   and records API: not in A, see Q3. MCP record read not checked.
-F-link MD open today: every notice link /web/p/{p}/records/{KEY} is 404 on the web (signed in);
+F-link MD fixed in A-S5 and A-S2: every notice link /web/p/{p}/records/{KEY} is 404 on the web (signed in);
   signed out the address is dropped. Terminal and API unaffected. Alone: A-S5 (404), A-S2 (next).
-F2 HI planned, not in the tree (web has no Resume yet): A-S4.
+F2 HI fixed in A-S4.
+WA-F1 HI fixed in WA: a form under another permit's number on a slow line; forms name their record, old panel inert.
+WA-F2, F3 LO fixed in WA.
 
 ## OPEN
 Q4 W1..W8 defaults stand unless owner answers needs owner raised r1
 
 ## NEXT
-1. Dispatch W0: A-T08, A-T02, A-T06 (one workflow), A-S6 (builder).
-2. Merge W0; dispatch A-S5, A-S4, A-T05 (merge at once), A-T00, A-S2 (held).
-3. Show the owner the README A-G1 and A-G2 blocks.
-4. On t00: A-T03, A-T04 (branch after A-S4 merged), A-S3; then A-S1.
-5. After a yes: merge t00, t03, t04, s3, s1; s2 on A-G2.
-6. DONE: docs, gates, demo both backends, older demos, security review.
+1. Increment A done; report docs/reports/P2-WEB.md. B and C: refresh their tables, then plan.
 
 ## REFS
 Specs docs/tickets/P2-WEB/A-*.md; findings PLANCHECK-r1.md. No provided tests or stubs committed (A-T00 makes the stubs).

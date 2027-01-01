@@ -39,7 +39,8 @@ Path `/web/p/{project}/<slug>`.
 - Logs: `rfis`, `correspondence`, `documents`.
 - Site pages (P2-WEB A; `pages/today.py`, `inspections.py`, `permits.py`, `feed.py`):
   - `/web/` goes (303) to `today` of `TL_PROJECT`, and answers 404 without it. `today` has one link per list the
-    reader may open, each with the count of the rows of the page it links; a list the reader is refused has no entry.
+    reader may open. Inspections, permits, the two registers and my work carry the count of the rows of the page they
+    link (`500+` when cut); the others carry none. A list the reader is refused has no entry.
   - `inspections`: `?state=` (a state word), `?mine=true` (the viewer's own), `?day=today` (Scheduled, on or before the
     site's today; it overrides `state`). Any other value is absent. The panel offers "Record result" when the server does.
   - `permits`: the live permits by area (Active, Lapsed, Suspended). `?view=all` lists the whole list (at most 500).
@@ -163,11 +164,11 @@ from its scan card), in a browser. Page `pages/forms.py`, templates `templates/f
   same-origin`, `Cache-Control: no-store` (bytes and page-1 pictures: `private`).
 - **Plain by default.** `?mode=technical` is honoured for an admin only; it is carried on links, never stored.
 - **Sign-in return addresses are closed.** A sign-in returns to `next` only when the whole of it matches one of
-  `NEXT_PATTERNS` (`app.py`). Any other address is dropped, and the page after sign-in is `/web/` (today). The sign-in
-  page then offers "Already signed in? Open the page" for the address. Adding a pattern is an owner gate (A-G2).
+  `NEXT_PATTERNS` (`app.py`). Any other address is dropped, and the page after sign-in is `/web/` (today). For a
+  listed address the sign-in page also has the link "Already signed in? Open the page". Adding a pattern is an owner gate (A-G2).
 - **A permit's stored state is never printed.** A permit's page and record page show the state the permit view shows
   (Lapsed once its validity has passed), with the time it was read, or `state not shown` when that read is refused.
-  Read the clock before the state, so a permit that lapses between the two reads never shows Active.
+  Read the clock before the state, so a permit that lapses between the two reads never shows Active at a later time.
 - **Phone layout under 600 px.** One `@media (max-width: 599px)` block in `tl.css`. A log reads as cards: each cell
   carries `data-label` (the column head, printed by CSS), the panel and buttons stand above the list, and buttons and
   page links are at least 44 px high. Its selectors name the log classes `tl-log`, `tl-today`, `tl-home`, `tl-links`

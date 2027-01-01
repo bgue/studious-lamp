@@ -571,3 +571,7 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-WEB-2** · 2027-01-01 · tags: web, phone
   CSS and attribute tests pass on a layout that does not work. Look at a page at 390 px in the browser and tap it before a layout ticket is called done: the panel opened above the screen and the buttons stood below the whole list.
   Evidence: A-T05; the tap check in `test_no_horizontal_scroll_on_a_phone`. Status: active
+- **L-P2-WEB-3** · 2027-01-01 · tags: web, security, review
+  Two units that each passed review made a fault together: the permit list showed the action form in the panel, apart from its row, and on a
+  slow line one permit's Suspend form stood under another's number. Evidence: P2-WEB closing review F1. Do: after the last merge, review
+  the whole range once, drive lists with delayed answers in a browser, and let every form name the record it acts on.

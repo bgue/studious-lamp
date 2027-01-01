@@ -34,6 +34,8 @@ router = web_router()
 STATES = present.inspection_text.STATES
 LIMIT = 500
 CUT = " · first 500 shown"
+#: The day filter runs after the cut, so a due one can be past it.
+CUT_TODAY = " · more than 500 scheduled, some due may be missing"
 RECORD = "RecordInspectionResult"
 RECORD_LABEL = "Record result"
 
@@ -142,7 +144,9 @@ class InspectionWebLog(WebLog["InspectionRow"]):
         return []  # no "new" button: planning an inspection is not on this page in A
 
     def summary_text(self) -> str:
-        return self._summary + (CUT if self._cut else "")
+        if not self._cut:
+            return self._summary
+        return self._summary + (CUT_TODAY if "day" in self.kept_query() else CUT)
 
 
 register("inspections", InspectionWebLog)

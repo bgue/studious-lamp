@@ -35,7 +35,7 @@ recover from first-run problems. Package: `packages/tl-web/README.md`. Spec: `do
 9. Site forms pages (P2-SITEFORMS): define a form `/web/forms/define` (T1) and my forms `/web/forms/my` (T2a), the phone landing page for what is due. Both are stubs until their tickets (the reads are `GET /forms/my` and `GET /forms/distributions`, word `forms.view`).
 10. The fill page reaches more (P2-SITEFORMS S9): `/web/forms/for/<key>?project=P&stage=sign_on|hand_back` (and its POST) runs a permit's sign-on or hand-back form as the person (`tl form for|record KEY --stage ...` the same); `/web/forms/t/<id>?subject=<record key>` fills a general form about a record; a `signature` question is drawn on a canvas (`signature.js`), held through `POST /web/uploads/p/<id>` and claimed into a file of the submission at submit (a refusal says only `that signature could not be used`).
 
-11. Site pages (P2-WEB A): `/web/p/P123/today` (the landing page: one count per list, each from that list's own read),
+11. Site pages (P2-WEB A): `/web/p/P123/today` (the landing page: the lists you may open, most with a count),
     `/web/p/P123/inspections` (`?state=`, `?mine=true`, `?day=today`), `/web/p/P123/permits` (live permits; `?view=all`
     lists all; Suspend and Resume in the panel, Resume only with the version and gas tests its form showed) and
     `/web/p/P123/feed` (read only; `?type=post|card`, `?before=<seq>`). A record key, `/web/p/P123/records/<KEY>`, goes to
