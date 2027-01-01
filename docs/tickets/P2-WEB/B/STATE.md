@@ -3,7 +3,7 @@
 ## BOARD
 B-T00 t mrg f - stubs, walk; B-G1 yes
 B-T01 p mrg f - read mirrors; B-G1 yes
-B-S1 p todo f - demo red; W0
+B-S1 p mrg f 2917d07ce demo; green on both databases
 B-T02 t mrg f - proposals; W1 on t00
 B-T03 t mrg f - weeks; W1 on t00
 B-T04 t mrg f - commercial; W1 on t00
@@ -13,7 +13,7 @@ B-T07 t abn - - folded into B-T08
 B-T08 t mrg f ecaafbd39 look-ahead; W2, spec ready
 B-S2 p mrg f 4498d59c5 week acts; W2, spec ready
 B-T09 t mrg f 167ec4b94 today links; W3
-B-T10 p todo f - rough spots; after S2, T09
+B-T10 p disp f - rough spots; building
 
 ## DEC
 D1 2027-01-01 12 units; intake, evidence trail, certified, checklists, toolcrib dropped; README table
