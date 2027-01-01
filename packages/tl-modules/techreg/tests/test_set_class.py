@@ -44,6 +44,10 @@ from . import pack_data
 LINE, ISO, WELD = "piping.line", "piping.iso", "piping.weld"
 LOWER_FIRST = "the parent of this item is restricted; lower the parent first"
 ALREADY = "the class is already set"
+ONLY_CLEARED = (
+    "only an admin or a document controller may restrict an item: "
+    "without that role you could not read it afterwards"
+)
 
 
 def classes(world: ItemWorld) -> dict[str, str]:
@@ -112,7 +116,7 @@ def test_raising_a_line_restricts_every_item_under_it_and_lowering_returns_them(
     world: ItemWorld,
 ) -> None:
     t = Tree(world)
-    done = set_class(world, "con", t.line, "restricted")
+    done = set_class(world, "ada", t.line, "restricted")
     assert restricted(world, *t.all) == [True] * 7
     sets = [e for e in done.events if e.event_type == "Item.ClassSet"]
     assert [e.stream_id for e in sets][0] == t.line
@@ -310,20 +314,16 @@ def test_more_items_than_one_act_sets_are_refused_and_nothing_is_written(
     t = Tree(world)
     set_class(world, "ada", t.a, "restricted")
     monkeypatch.setattr(classify, "MAX_SUBTREE", 3)
-    with open_uow(world.db, readonly=True) as uow:
-        viewer = cf.viewer_for_actor(uow.conn(), "user:con")
-        hidden = cf.hidden_among(uow.conn(), t.all, viewer)
     before = events_in(world)
     with pytest.raises(KitRuleError) as caught:
-        set_class(world, "con", t.line, "restricted")
-    # the kept subtree is not counted: every counted item is one the actor can read
-    assert len(t.all) - len(hidden) == 4
+        set_class(world, "ada", t.line, "restricted")
+    # the kept subtree is not counted
     assert str(caught.value) == (
         "4 items would change; one act sets at most 3; set the class by parts"
     )
     assert events_in(world) == before
     monkeypatch.setattr(classify, "MAX_SUBTREE", 4)
-    set_class(world, "con", t.line, "restricted")
+    set_class(world, "ada", t.line, "restricted")
 
 
 def test_a_tree_over_the_limit_is_restricted_and_lowered_by_parts(
@@ -392,7 +392,7 @@ def test_the_class_of_items_of_an_adopted_pack(db: DbTarget) -> None:
             return str(made.stream_id)
 
         first = pack_weld("uma")
-        set_class(world, "con", line, "restricted")
+        set_class(world, "ada", line, "restricted")
         later = pack_weld("dora")
         assert restricted(world, line, first, later) == [True] * 3
         set_class(world, "ada", line, "internal")
@@ -424,11 +424,13 @@ def test_a_restricted_item_with_no_act_under_an_internal_parent_is_its_own(
     assert {e.stream_id for e in done.events} == {new, stays}
 
 
-@pytest.mark.parametrize("who", ["con", "ada"])
+@pytest.mark.parametrize("who", ["dora", "ada"])
 def test_a_child_the_actor_may_not_read_is_neither_written_nor_counted(
     world: ItemWorld, monkeypatch: pytest.MonkeyPatch, who: str
 ) -> None:
     """A class the register never writes is hidden from everyone: the walk leaves it alone."""
+    if who == "dora":
+        world._grant("dora", "techreg", "superuser")
     line = world.item("L-1", LINE)
     shown, odd = world.item("I-1", ISO, line), world.item("I-2", ISO, line)
     world.run_sql("UPDATE cur_techreg_item SET class = 'privileged' WHERE id = :i", i=odd)
@@ -441,13 +443,30 @@ def test_a_child_the_actor_may_not_read_is_neither_written_nor_counted(
     assert world.item_row(odd)["class"] == "privileged"
 
 
-def test_a_controller_without_clearance_restricts_and_then_cannot_read(
-    world: ItemWorld,
-) -> None:
+@pytest.mark.parametrize("item", ["line", "a1"])
+def test_who_could_not_read_it_afterwards_does_not_restrict(world: ItemWorld, item: str) -> None:
     t = Tree(world)
-    set_class(world, "con", t.line, "restricted")
-    with pytest.raises(RecordNotFoundError, match="^item not found$"):
-        set_class(world, "con", t.line, "internal")
+    before = events_in(world)
+    with pytest.raises(ForbiddenError) as caught:
+        set_class(world, "con", getattr(t, item), "restricted")
+    assert str(caught.value) == ONLY_CLEARED
+    assert events_in(world) == before and restricted(world, *t.all) == [False] * 7
+
+
+@pytest.mark.parametrize("who", ["ada", "dora"])
+def test_an_admin_or_document_controller_restricts(world: ItemWorld, who: str) -> None:
+    if who == "dora":
+        world._grant("dora", "techreg", "superuser")
+    line = world.item("L-1", LINE)
+    set_class(world, who, line, "restricted")
+    assert restricted(world, line) == [True]
+
+
+def test_a_controller_without_clearance_still_lowers(world: ItemWorld) -> None:
+    """Only restricting is refused: lowering leaves the item readable."""
+    line = world.item("L-1", LINE)
+    with pytest.raises(NoChangesError, match=ALREADY):
+        set_class(world, "con", line, "internal")
 
 
 def test_a_walk_over_more_parents_than_one_batch(

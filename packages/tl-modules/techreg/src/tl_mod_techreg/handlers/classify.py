@@ -4,7 +4,8 @@ The rule: no item under a restricted one is internal. A child's key holds its pa
 readable child of a restricted item would show that key.
 
 In order: the project check, the target read as the viewer (hidden equals missing), the version, the
-refusal to lower under a restricted parent, the walk down, the refusals of an act that changes
+refusal to restrict by a person who could not read the item afterwards, the refusal to lower under
+a restricted parent, the walk down, the refusals of an act that changes
 nothing or too much, the refusal to restrict a successor before the item it replaced, then one
 ``Item.ClassSet`` per item on its own stream under one ``act_id``.
 
@@ -30,6 +31,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
 from tl_core.kit.common import version_of
 from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError
 from tl_core.ledger import NewEvent
@@ -49,6 +51,10 @@ from tl_mod_techreg.errors import (
 from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.names import INTERNAL, ITEM, ITEM_CLASS_SET, ITEM_TABLE, RESTRICTED
 
+MSG_ONLY_CLEARED = (
+    "only an admin or a document controller may restrict an item: "
+    "without that role you could not read it afterwards"
+)
 #: The most items one act sets; the subtrees it leaves alone are not counted.
 MAX_SUBTREE = 1000
 #: The most ids one statement of the walk names.
@@ -153,6 +159,8 @@ def handle_set_item_class(uow: UnitOfWork, cmd: SetItemClass) -> CommandResult:
     expected = cmd.expected_version
     if expected is not None and version_of(conn, cmd.item) != expected:
         raise KitStaleError(MSG_STALE)
+    if cmd.item_class == RESTRICTED and not confidentiality.viewer_for_actor(conn, cmd.actor).level:
+        raise ForbiddenError(MSG_ONLY_CLEARED)
     if cmd.item_class == INTERNAL and target.parent_restricted:
         raise KitRuleError(MSG_LOWER_PARENT)
     items = _subtree(conn, cmd.scope, cmd.item, target)
