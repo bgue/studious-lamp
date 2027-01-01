@@ -4,11 +4,11 @@
 S2 p todo f - feed cards
 S3 p todo f - free text rules
 S5 p todo f - impact counts travelers
-S6 p todo f - calibration; part B waits Q2
+S6 p todo f - calibration, set-class (Q2 default)
 T2 t mrg l - done on, every step
 T3 t todo f - null character 422
 S4 p todo f - after T2 merged
-S1 p blk f - waits G1; spec next round
+S1 p todo f - G1 yes; spec next, after S2 S3
 T1 t blk f - after S1
 T4 t todo f - last: demo, runbooks, DEFERRED
 
@@ -23,8 +23,7 @@ D4 2027-01-01 pickers, offline draft, person names stay deferred; README
 (none yet; Sec1..Sec6 in README)
 
 ## OPEN
-G1 shown_states hook needs owner raised S1
-Q1-Q6 README owner questions need owner; Q2 holds S6 part B
+(G1 approved by the owner 2027-01-01; Q1 to Q6 go on with the defaults)
 
 ## NEXT
 1. Send owner the gate block.

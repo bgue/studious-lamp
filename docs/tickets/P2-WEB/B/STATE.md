@@ -24,8 +24,7 @@ D5 2027-01-01 plan check: all 15 accepted; README Plan check, rules for B-S2
 ## SEC
 
 ## OPEN
-Q1 gate B-G1 (README block) needs owner raised r0
-Q2 B1..B4 defaults stand unless owner answers needs owner raised r0
+(B-G1 approved by the owner 2027-01-01; B1 to B4 go on with the defaults)
 
 ## NEXT
 1. Dispatch B-T01, B-S1, B-T00 (T00 built, not merged). Ask B-G1 once.
