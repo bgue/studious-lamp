@@ -389,11 +389,11 @@ def test_a_null_character_in_a_key_is_refused_by_name(env: McpHarness, world: Wa
     for tool, args in (
         ("propose_step_record", {"traveler_key": bad, "step_key": "formwork"}),
         ("propose_traveler_location", {"traveler_key": bad, "location_ref": "x"}),
-        ("propose_traveler", traveler_args(world, bad)),
     ):
         assert refused(env, tool, **args) == NUL_TEXT, tool
-    # the key of an offer is in its work, not in the name of the call: it is looked up as any other
+    # these two do not name the key in the resource of the call: it is looked up as any other
     assert refused(env, "propose_assignment_offer", **offer_args(bad)) == NO_KEY
+    assert refused(env, "propose_traveler", **traveler_args(world, bad)) == NO_KEY
 
 
 def test_a_null_character_in_a_text_is_a_plain_refusal(env: McpHarness, world: WalkWorld) -> None:
