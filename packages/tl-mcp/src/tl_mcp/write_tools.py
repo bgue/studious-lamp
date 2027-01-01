@@ -155,7 +155,8 @@ def _create_line(command: CreateRecord) -> list[str | proposals.Free]:
         " in ",
         proposals.named(command.scope),
     ]
-    line += proposals.details(("key", command.key), ("description", command.description))
+    line += proposals.details(("key", command.key), say=proposals.named)
+    line += proposals.details(("description", command.description))
     for pset, values in sorted(command.psets.items()):
         if not isinstance(values, dict):
             line += [", ", proposals.named(pset), "=", proposals.quoted(values)]

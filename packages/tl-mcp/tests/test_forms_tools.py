@@ -256,3 +256,17 @@ def test_a_long_form_shows_whole_answers_from_the_start_and_counts_the_rest() ->
     two = [{"q": "a", "value": "t" * 400}, {"q": "b", "value": 12345}]
     line = forms_tools.answers_line(head, two)
     assert proposals.program_summary(line, None).endswith("..., b=12345")
+
+
+def test_one_long_answer_hides_no_other_answer() -> None:
+    head: list[str | proposals.Free] = ['Submit form "x" v1, 31 answers: ']
+    answers: list[dict[str, Any]] = [{"q": "comment", "value": "n" * 280}]
+    answers += [{"q": f"isolated_{n}", "value": False} for n in range(30)]
+    said = proposals.program_summary(forms_tools.answers_line(head, answers), "all fine")
+    assert said.startswith(f'{head[0]}comment="{"n" * 39}..., isolated_0=false, isolated_1=false')
+    shown = 1 + said.count("=false")
+    assert shown > 8 and f", and {31 - shown} more" in said
+    # a long title is cut before any answer takes its room
+    title: list[str | proposals.Free] = ["Submit form ", proposals.quoted("t" * 320), ": "]
+    said = proposals.program_summary(forms_tools.answers_line(title, answers), None)
+    assert said.endswith("...: and 31 more")

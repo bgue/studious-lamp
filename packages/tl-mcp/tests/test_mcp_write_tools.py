@@ -67,7 +67,7 @@ def test_create_record_files_a_pending_proposal_and_creates_nothing(env: McpHarn
         ACTOR,
     )
     assert proposal["summary"] == (
-        f'Create core.Record "Weld NCR" in {SCOPE}, key "P123-REC-0042"'
+        f'Create core.Record "Weld NCR" in {SCOPE}, key P123-REC-0042'
         f"{AGENT_MARK}Create the weld NCR"
     )
     assert proposal["scope"] == SCOPE
