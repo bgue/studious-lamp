@@ -97,10 +97,12 @@ def evidence_options(
 
 
 def _step_dict(
-    project: str, key: str, step: Any, mine: str | None, zone: ZoneInfo
+    project: str, key: str, step: Any, mine: str | None, zone: ZoneInfo, mode: str
 ) -> dict[str, Any]:
     """One step of the detail page; ``step`` is a ``StepRow`` (its class is not re-exported). The
     done time is shown on the site's clock."""
+    query = step_confirm.mode_of(mode)
+    query = f"?{query}" if query else ""
     return {
         "name": step.name,
         "instruction": step.instruction,
@@ -115,11 +117,13 @@ def _step_dict(
         "assignment_key": step.assignment_key,
         "my_assignment": mine,
         "inspection_key": step.inspection_key or "",
+        "files": step.files,
+        "links": step_confirm.evidence_links(project, key, step, mode),
         "unit": step.unit,
         "evidence": step.evidence,
         "record_form": step.state == "ready" and step.inspection_key is None,
         "action": f"{_path(project, key)}/steps/{quote(step.step_key, safe='')}/record",
-        "check": f"{_path(project, key)}/steps/{quote(step.step_key, safe='')}/confirm"
+        "check": f"{_path(project, key)}/steps/{quote(step.step_key, safe='')}/confirm{query}"
         if step.state == step_confirm.RECORDED
         else None,
     }
@@ -145,7 +149,7 @@ def travelers_page(request: Request, project: str, state: str = "", subject: str
 
 
 @router.get("/p/{project}/travelers/{key}")
-def traveler_page(request: Request, project: str, key: str) -> Response:
+def traveler_page(request: Request, project: str, key: str, mode: str = "") -> Response:
     """One traveler with its steps in file order; a hidden or missing key is the one 404."""
     if not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
@@ -162,7 +166,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
     steps = []
     for step in detail.steps:
-        shown = _step_dict(project, row.key, step, mine.get(step.step_key), zone)
+        shown = _step_dict(project, row.key, step, mine.get(step.step_key), zone, mode)
         need = step.evidence
         if shown["record_form"]:
             shown["idempotency_key"] = secrets.token_urlsafe(18)  # one per form and render

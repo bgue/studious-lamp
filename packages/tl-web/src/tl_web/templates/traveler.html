@@ -38,8 +38,10 @@
 {% if step.check %}<p><a href="{{ step.check }}">Check</a></p>{% endif %}
 {% if step.held_reason %}<p>Held: {{ step.held_reason }}</p>{% endif %}
 {% if step.refused_reason %}<p>Refused: {{ step.refused_reason }}</p>{% endif %}
-{% if step.inspection_key %}<p>Inspection {{ step.inspection_key }}</p>{% endif %}
-{% if step.assignment_key %}<p>Assignment {{ step.assignment_key }}</p>{% endif %}
+{% for sheet, sheet_url in step.links.sheets %}<p><a href="{{ sheet_url }}">Check sheet {{ sheet }}</a></p>{% endfor %}
+{% if step.links.files_url %}<p><a href="{{ step.links.files_url }}">Files ({{ step.files }}), in the traveler's files</a></p>{% endif %}
+{% if step.links.inspection_url %}<p>Inspection <a href="{{ step.links.inspection_url }}">{{ step.inspection_key }}</a></p>{% endif %}
+{% if step.links.assignment_url %}<p>Assignment <a href="{{ step.links.assignment_url }}">{{ step.assignment_key }}</a></p>{% endif %}
 {% if step.record_form %}
 <form class="tl-form" method="post" action="{{ step.action }}" hx-post="{{ step.action }}" hx-target="#log-status" hx-swap="outerHTML">
 <input type="hidden" name="csrf" value="{{ csrf }}">
