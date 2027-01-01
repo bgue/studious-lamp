@@ -202,6 +202,17 @@ WALK: dict[tuple[str, str], Row] = {
         "letters, RFIs, early warnings, transmittals", _page("correspondence")
     ),
     ("GET", "/web/p/{project}/documents"): Row("document numbers and titles", _page("documents")),
+    # --- P2-WEB A rows
+    ("GET", "/web/p/{project}/today"): Row("counts of the reader's own lists", _page("today")),
+    ("GET", "/web/p/{project}/inspections"): Row(
+        "inspection keys, titles, states, inspectors", _page("inspections")
+    ),
+    ("GET", "/web/p/{project}/permits"): Row(
+        "permit keys, subjects, states, holders", _page("permits")
+    ),
+    ("GET", "/web/p/{project}/feed"): Row(
+        "post text, card summaries, record labels", _page("feed")
+    ),
     # --- T09 rows (CWP register): add them under this line
     ("GET", "/web/p/{project}/cwps"): Row("cwp numbers, titles, states, CWAs", _page("cwps")),
 
