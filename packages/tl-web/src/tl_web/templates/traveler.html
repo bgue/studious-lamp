@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Traveler {{ key }} - Throughline{% endblock %}
 {% block content %}
+{% include "today_link.html" %}
 <h1>Traveler {{ key }}</h1>
 <p>Subject {{ subject_key }}{% if subject_title %} {{ subject_title }}{% endif %}</p>
 <p>Route {{ route }}, version {{ version }}, state {{ state }}.</p>

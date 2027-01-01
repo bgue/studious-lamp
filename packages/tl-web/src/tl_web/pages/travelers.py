@@ -139,7 +139,9 @@ def travelers_page(request: Request, project: str, state: str = "", subject: str
         limit=LIMIT,
     )
     rows = [_list_row(project, row) for row in listed.rows]
-    return render(request, "travelers.html", rows=rows, capped=len(listed.rows) >= LIMIT)
+    return render(
+        request, "travelers.html", project=project, rows=rows, capped=len(listed.rows) >= LIMIT
+    )
 
 
 @router.get("/p/{project}/travelers/{key}")
@@ -176,6 +178,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     return render(
         request,
         "traveler.html",
+        project=project,
         key=row.key,
         subject_key=row.subject_key or "",
         subject_title=row.subject_title or "",

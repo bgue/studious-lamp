@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Today - {{ project }} - Throughline{% endblock %}
+{% block content %}
+<h1>Today</h1>
+<ul class="tl-today">
+{% for url, text in entries %}<li><a href="{{ url }}">{{ text }}</a></li>
+{% endfor %}</ul>
+{% endblock %}
