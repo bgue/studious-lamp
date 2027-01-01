@@ -100,17 +100,19 @@ def mark_server_started(backend: Backend) -> None:
 
 #: A scan code in a request path: ``/web/q/<code>``, ``/qr/resolve/<code>``, a viewer-bytes token
 #: ``/viewer-bytes/<token>``, and the sign-in bounce's ``next=`` that carries a scan path (plain or
-#: percent-encoded).
+#: percent-encoded). Also the one-use ``fill=`` code of a form link, there and inside a ``next=``.
 _CODE_PATHS = re.compile(
-    r"(?P<head>/web/q/|/qr/resolve/|/viewer-bytes/)[^\s?#&\"]*|(?P<next>next=(?:/web/q/|%2[Ff]web%2[Ff]q%2[Ff]))[^\s&#\"]*"
+    r"(?P<head>/web/q/|/qr/resolve/|/viewer-bytes/)[^\s?#&\"]*"
+    r"|(?P<next>next=(?:/web/q/|%2[Ff]web%2[Ff]q%2[Ff]))[^\s&#\"]*"
+    r"|(?P<fill>(?:[?&]|%3[Ff]|%26)fill(?:=|%3[Dd]))[^\s&#\"%]*"
 )
 
 
 def redact_code_paths(text: str) -> str:
-    """``text`` with the code of every scan path replaced by ``<redacted>`` (else the same text)."""
+    """``text`` with each scan or form-link code replaced by ``<redacted>`` (else the same)."""
 
     def repl(found: re.Match[str]) -> str:
-        return (found.group("head") or found.group("next")) + "<redacted>"
+        return (found["head"] or found["next"] or found["fill"]) + "<redacted>"
 
     return _CODE_PATHS.sub(repl, text)
 

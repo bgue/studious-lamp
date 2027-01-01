@@ -53,7 +53,8 @@ The address is the socket peer, or the last entry of `TL_TRUSTED_PROXY_HEADER` w
 The API's own access log (`uvicorn.access`) shows `/web/q/<redacted>` and `/qr/resolve/<redacted>` in place of
 the code (`tl_api.main.install_access_log_filter`, installed when the server starts). A reverse proxy in front
 writes its own access log and the filter cannot reach it: configure the proxy to strip or mask the path after
-`/web/q/` and `/qr/resolve/` (and the `next` query value of `/web/sign-in`) in what it logs.
+`/web/q/` and `/qr/resolve/` (and the `next` query value of `/web/sign-in`) in what it logs. The same holds for the
+one-use `fill` query value of a form link (`/web/forms/t/...`), which the API's own log shows as `<redacted>`.
 
 ## The model pane
 

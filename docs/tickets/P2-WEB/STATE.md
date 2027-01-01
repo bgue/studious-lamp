@@ -10,7 +10,7 @@ A-S4 p mrg f - suspend, resume; W1
 A-T05 t mrg l - phone layout; W1
 A-S7 p mrg f - terminal permit state; after S5
 A-T00 t mrg f - stubs, walk; A-G1 yes
-A-S2 p disp f - next list; held A-G2
+A-S2 p mrg f - next list; A-G2 yes
 A-T03 t mrg f - inspections; on t00
 A-T04 t mrg f - permits; on t00
 A-S3 p mrg f - feed; on t00
@@ -30,6 +30,7 @@ D10 2027-01-01 no account lacks a module read: tests without the word patch `mod
 D11 2027-01-01 A-S4 review: Resume shows reason, holder, validity, newest gas test and checks both; Suspend never needs a version (stop wins); A-S4 rulings
 D12 2027-01-01 owner: yes to gate A-G1 (test_web_imports.py, walk.py, clock fixture), exactly the README block
 D13 2027-01-01 `WebLog.kept_query()`: a log names the query its panels and filter box keep (A-T04 report)
+D14 2027-01-01 owner: yes to gate A-G2, exactly the README list of return addresses
 
 ## SEC
 F1 HI open today: lapsed permit reads "Active" on web record page (header, Details Status),
@@ -41,7 +42,6 @@ F-link MD open today: every notice link /web/p/{p}/records/{KEY} is 404 on the w
 F2 HI planned, not in the tree (web has no Resume yet): A-S4.
 
 ## OPEN
-Q1 A-G2 (next patterns), README block needs owner raised r2
 Q4 W1..W8 defaults stand unless owner answers needs owner raised r1
 
 ## NEXT
