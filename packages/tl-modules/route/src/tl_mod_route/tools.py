@@ -18,7 +18,6 @@ in no key (Postgres refuses it as a parameter).
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Final
@@ -42,8 +41,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -216,24 +215,17 @@ def _submit(
     return _result(view)
 
 
-def quoted(value: object) -> str | proposals.Free:
-    """A value of a proposal's line: a text is quoted, so that it cannot pass as the line's next
-    part, and may be cut; a number or a yes or no is never cut."""
-    said = json.dumps(value, ensure_ascii=False)
-    return proposals.Free(said) if isinstance(value, str) else said
-
-
 def _traveler_line(subject_key: str, command: CreateTraveler) -> list[str | proposals.Free]:
     line: list[str | proposals.Free] = [
         f"Create traveler for {subject_key}: {command.route_id} v{command.route_version} "
         f"of {command.route_package}"
     ]
     for number, (name, value) in enumerate(sorted(command.inputs.items())):
-        line += [f"{', inputs ' if number == 0 else ', '}{name}=", quoted(value)]
+        line += [f"{', inputs ' if number == 0 else ', '}{name}=", proposals.quoted(value)]
     if command.location_ref is not None:
-        line += [", place ", quoted(command.location_ref)]
+        line += [", place ", proposals.quoted(command.location_ref)]
     if command.activity_ref is not None:
-        line += [", activity ", quoted(command.activity_ref)]
+        line += [", activity ", proposals.quoted(command.activity_ref)]
     return line
 
 
@@ -349,7 +341,7 @@ def propose_traveler_location_impl(
         location_ref=location_ref,
         intent=intent,
     )
-    line = [f"Set the location of {traveler_key} to ", quoted(command.location_ref)]
+    line = [f"Set the location of {traveler_key} to ", proposals.quoted(command.location_ref)]
     return _submit(ctx, "propose_traveler_location", command, summary, line)
 
 
@@ -381,7 +373,7 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         ] = None,
         activity_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
         location_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new traveler for a record from a published route.
@@ -420,7 +412,7 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
                 "the time of this proposal.",
             ),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose the record that one step of a traveler was done.
@@ -446,7 +438,7 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         project: Project,
         traveler_key: TravelerKey,
         location_ref: Annotated[str, Field(min_length=1, max_length=MAX_LOCATION)],
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose where the thing a traveler follows is now.

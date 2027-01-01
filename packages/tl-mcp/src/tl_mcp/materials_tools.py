@@ -30,8 +30,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -207,12 +207,20 @@ def propose_reservation_impl(
         ],
         intent=intent,
     )
+    said: list[str | proposals.Free] = [
+        "Reserve ",
+        proposals.named(qty),
+        f" {detail.uom} of lot ",
+        proposals.named(lot),
+        f" for {line.key} at ",
+        proposals.named(location),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_reservation",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Reserve {qty} {detail.uom} of lot {lot} for {line.key} at {location}",
+        summary=proposals.program_summary(said, summary),
     )
     return _result(view)
 
@@ -494,7 +502,7 @@ def register_materials_tools(server: MCPServer, ctx: McpContext) -> None:
             ),
         ],
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose holding some of a lot's available stock for a take-off line.
 

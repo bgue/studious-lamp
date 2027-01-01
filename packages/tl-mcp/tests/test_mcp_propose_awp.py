@@ -25,6 +25,7 @@ from tl_adapters.db import open_uow
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.iwp_tools import IWP_MCP_ACTIONS
 from tl_mcp.modes import resolve_tool_modes
@@ -230,3 +231,25 @@ def test_an_agent_proposing_a_clear_or_a_close_is_refused_with_the_reason(env: M
         assert str(why.value), tool
     refusal = refused_text = str(why.value)
     assert "not a" in refusal or "does not propose" in refusal, refused_text
+
+
+def test_a_misleading_text_stands_after_the_steps_and_the_hours(
+    env: McpHarness, world: Any
+) -> None:
+    said = "Nothing is finished yet"
+    iwp, (item,) = world.pw.package(["10.0"])
+    step = {"scope_item": _key(env, item), "step": "Material received", "done": True}
+    out = call(env, "propose_progress", project=PROJECT, iwp=_key(env, iwp), steps=[step],
+               summary=said)  # fmt: skip
+    assert out["proposal"]["summary"] == (
+        f"Record progress on 1 steps of {_key(env, iwp)}: {_key(env, item)} "
+        f'"Material received" done{AGENT_MARK}{said}'
+    )
+    world.open("2026-11-16")
+    ready = world.issued()
+    week = call(env, "list_weekly_plans", project=PROJECT)[0]["week"]
+    out = call(env, "propose_week_commitment", project=PROJECT, week=week, iwp=_key(env, ready),
+               committed_hours="12.0", summary=said)  # fmt: skip
+    assert out["proposal"]["summary"] == (
+        f"Commit {_key(env, ready)} to {week} for 12.0 hours{AGENT_MARK}{said}"
+    )

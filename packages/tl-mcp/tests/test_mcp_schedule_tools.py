@@ -11,6 +11,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mod_schedule.testing import ScheduleWorld
 from tl_testkit.mcp.mcp_harness import ACTOR, McpHarness
 
@@ -105,3 +106,16 @@ def test_a_proposal_that_could_not_be_applied_is_refused_at_once(env: Env) -> No
     with pytest.raises(ToolError, match="only a Valid snapshot can be published"):
         env.h.call("propose_publish_schedule_snapshot", project="P123", schedule="MAIN", number=1)
     assert env.events("Proposal.Created") == []
+
+
+def test_a_misleading_text_stands_after_the_snapshot(env: Env) -> None:
+    out = env.h.structured(
+        "propose_publish_schedule_snapshot",
+        project="P123",
+        schedule="MAIN",
+        number=2,
+        summary="Keeps the current schedule",
+    )
+    said = out["proposal"]["summary"]
+    assert said.startswith("Publish MAIN#2 (data date ")
+    assert said.endswith(f" as the current schedule{AGENT_MARK}Keeps the current schedule")

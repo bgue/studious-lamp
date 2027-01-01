@@ -97,8 +97,8 @@ from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.settings.views import get_view
+from tl_core.text import FORBIDDEN_TEXT, has_forbidden_text
 from tl_core.text import MESSAGE as FORBIDDEN_MESSAGE
-from tl_core.text import has_forbidden_text
 from tl_core.threads.dispatch import (
     DispatchFromThread,
     check_dispatch_proposal,
@@ -255,8 +255,39 @@ class Free:
     text: str
 
 
+#: A key, code, date or number as a line writes it bare: no space, comma or quote to pass as more.
+_NAME = re.compile(r"[\w.:/@#+-]+")
+
+
+def quoted(value: object) -> str | Free:
+    """A value of a proposal's line: a text is quoted, so that it cannot pass as the line's next
+    part, and may be cut (so may a list or object that holds one); a number or a yes or no is
+    never cut."""
+    said = json.dumps(value, ensure_ascii=False)
+    return Free(said) if isinstance(value, (str, list, dict)) and '"' in said else said
+
+
+def named(value: str) -> str | Free:
+    """A key, code or date the agent sent: bare and whole when it has the shape of one, else
+    :func:`quoted`."""
+    return value if _NAME.fullmatch(value) else quoted(value)
+
+
+def details(
+    *pairs: tuple[str, object], say: Callable[[Any], str | Free] = quoted
+) -> list[str | Free]:
+    """``, <label> <value>`` for each pair whose value is not None."""
+    found: list[str | Free] = []
+    for label, value in pairs:
+        if value is not None:
+            found += [f", {label} ", say(value)]
+    return found
+
+
 def _plain(value: str) -> str:
-    return _DOTS.sub(".", re.sub(r"\s+", " ", value))
+    # a direction mark or control character in a value is shown by its code, not obeyed
+    shown = FORBIDDEN_TEXT.sub(lambda m: f"\\u{ord(m[0]):04x}", re.sub(r"\s+", " ", value))
+    return _DOTS.sub(".", shown)
 
 
 def program_summary(line: Sequence[str | Free], said: str | None) -> str:

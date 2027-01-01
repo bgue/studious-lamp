@@ -16,6 +16,7 @@ or reviews, voids, publishes or retires anything. The routes of the module stay 
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal
 
@@ -32,8 +33,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -158,6 +159,17 @@ def get_form_submission_impl(ctx: McpContext, *, project: str, key: str) -> view
     return found
 
 
+def _answer(answer: dict[str, Any]) -> str:
+    """``<question>=<value>`` and the answer's other parts, as the agent sent them."""
+    parts = [f"{answer.get('q')}={json.dumps(answer.get('value'), ensure_ascii=False)}"]
+    parts += [
+        f"{name} {json.dumps(value, ensure_ascii=False)}"
+        for name, value in answer.items()
+        if name not in ("q", "value") and value is not None
+    ]
+    return " ".join(parts)
+
+
 def propose_form_submission_impl(
     ctx: McpContext,
     *,
@@ -186,12 +198,21 @@ def propose_form_submission_impl(
         subject_id=subject_id,
         answers=answers,
     )
+    line: list[str | proposals.Free] = [
+        "Submit form ",
+        proposals.quoted(template.title or template_key),
+        f" v{template.version}",
+        *proposals.details(("about", subject_key), say=proposals.named),
+        f", {len(answers)} answers: ",
+        # one part that may be cut: a long form must still fit, and the count stays whole
+        proposals.Free(", ".join(_answer(a) for a in answers)),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool=PROPOSE_SUBMISSION,
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Submit form {template.title or template_key}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -288,7 +309,7 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None,
             Field(min_length=1, max_length=MAX_PART, description="The record the form is about."),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a filled form.

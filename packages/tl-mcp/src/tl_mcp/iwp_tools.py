@@ -42,8 +42,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -198,12 +198,18 @@ def propose_iwp_scope_impl(
         items=item_ids,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        f"Add {len(items)} scope items to ",
+        proposals.named(iwp),
+    ]
+    for number, item in enumerate(items):
+        line += [", " if number else ": ", proposals.named(item)]
     view = proposals.submit(
         ctx.factory,
         tool="propose_iwp_scope",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Add {len(items)} scope items to {iwp}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -244,12 +250,19 @@ def propose_progress_impl(
         expected_version=version,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        f"Record progress on {len(steps)} steps of ",
+        proposals.named(iwp),
+    ]
+    for number, s in enumerate(steps):
+        line += ["; " if number else ": ", proposals.named(s.scope_item), " "]
+        line += [proposals.named(s.step), " done" if s.done else " not done"]
     view = proposals.submit(
         ctx.factory,
         tool="propose_progress",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Record progress on {len(steps)} steps of {iwp}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -280,12 +293,22 @@ def propose_week_commitment_impl(
         expected_version=plan.version,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        "Commit ",
+        proposals.named(iwp),
+        " to ",
+        proposals.named(week),
+        " for ",
+        proposals.named(committed_hours),
+        " hours",
+        *proposals.details(("foreman", foreman), say=proposals.named),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_week_commitment",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Commit {iwp} to {week} for {committed_hours} hours",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -353,7 +376,7 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
             Field(min_length=1, max_length=MAX_PROPOSED_ITEMS, description="The record keys."),
         ],
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose adding scope items to an installation work package (IWP).
 
@@ -373,7 +396,7 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
             Field(min_length=1, max_length=MAX_PROPOSED_ITEMS, description="The steps to mark."),
         ],
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose hand progress: steps of scope items that no record proves, marked done or not.
 
@@ -402,7 +425,7 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None, Field(min_length=1, max_length=MAX_PART, description="The foreman.")
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose committing an IWP to a week's plan.
 

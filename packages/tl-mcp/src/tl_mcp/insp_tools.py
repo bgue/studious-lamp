@@ -33,8 +33,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -182,12 +182,24 @@ def propose_inspection_impl(
         planned_on=planned_on,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        "Plan inspection: ",
+        proposals.quoted(title),
+        f", point {command.point}",
+        *proposals.details(
+            ("of", subject_key),
+            ("for", for_key),
+            ("planned on", planned_on),
+            say=proposals.named,
+        ),
+        *proposals.details(("area", area)),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_inspection",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Plan inspection: {title}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -341,7 +353,7 @@ def register_insp_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None,
             Field(max_length=10, description="The planned date, YYYY-MM-DD."),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new inspection, planned.

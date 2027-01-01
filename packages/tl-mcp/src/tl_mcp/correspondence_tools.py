@@ -21,6 +21,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from tl_core.intent import Intent
 from tl_core.services import proposals
+from tl_core.services.queries import get_record_by_id
 from tl_mod_correspondence import (
     evidence,
     reports_commercial,
@@ -35,8 +36,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -155,6 +156,12 @@ def propose_triage_impl(
     scope = f"project:{project}"
     with ctx.factory(True) as uow:
         item = views.item_view(uow.conn(), scope, number)  # a hidden item is "not found" here
+        # each reference by its key, as the agent reads it; one it cannot read is refused below
+        named: list[str] = []
+        for record_id in referenced_ids:
+            record = get_record_by_id(uow, record_id)
+            key = None if record is None else record["key"]
+            named.append(str(key or record_id))
     command = ConfirmTriage(
         actor=ctx.actor,
         source=proposals.source_for(ctx.actor),
@@ -165,12 +172,20 @@ def propose_triage_impl(
         referenced_ids=referenced_ids,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        f"Triage {item.number} as ",
+        proposals.named(domain),
+        "/",
+        proposals.named(subtype),
+    ]
+    for count, key in enumerate(named):
+        line += [", " if count else ", references ", proposals.named(key)]
     view = proposals.submit(
         ctx.factory,
         tool="propose_triage",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Triage {item.number} as {domain}/{subtype}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -351,7 +366,7 @@ def register_correspondence_tools(server: MCPServer, ctx: McpContext) -> None:
             ),
         ] = [],  # noqa: B006 - copied before use, never mutated
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose the domain and subtype of a received item. A person must accept it.
 

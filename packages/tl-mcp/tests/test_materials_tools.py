@@ -26,6 +26,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
 from tl_core.modules import ConfidentialSource, load_modules, use_modules
 from tl_core.services import proposals
+from tl_core.services.proposals import AGENT_MARK
 from tl_core.uow import UnitOfWork
 from tl_mcp.errors import MAX_PART
 from tl_mcp.materials_tools import MATERIALS_MCP_ACTIONS
@@ -341,3 +342,24 @@ def test_five_readers_walk_every_materials_read(
         assert replies["get_material_lot"].startswith("ERROR"), actor
         assert replies["get_material_receipt"].startswith("ERROR"), actor
     assert len(replies) == len(READS)
+
+
+def test_a_misleading_text_stands_after_the_reservation(
+    db: DbTarget, tmp_path: Path, world: tuple[World, Stocked]
+) -> None:
+    w, s = world
+    server = server_for(db, tmp_path, project=w.project)
+    line = w.one("SELECT key FROM cur_core_record WHERE id = :i", i=s.line)["key"]
+    made = call(
+        server,
+        "propose_reservation",
+        project=w.project.removeprefix("project:"),
+        lot=s.key1,
+        location="LA",
+        mto_line=line,
+        qty="1",
+        summary="Releases stock",
+    )["proposal"]
+    said = made["summary"]
+    assert said.startswith("Reserve 1 ")
+    assert said.endswith(f" of lot {s.key1} for {line} at LA{AGENT_MARK}Releases stock")

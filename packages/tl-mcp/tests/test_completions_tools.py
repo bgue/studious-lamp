@@ -22,6 +22,7 @@ from tl_core.auth.module_roles import holder_for_actor, require_command_access
 from tl_core.modules import ConfidentialSource
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError, ServiceError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mod_assign.testing import RtWorld
 from tl_mod_completions.module import COMMANDS
 from tl_mod_completions.testing import provider
@@ -143,7 +144,10 @@ def rig(db: DbTarget, schema_dir: Path, tmp_path: Path) -> Iterator[Rig]:
 def test_a_subsystem_and_its_members_are_made_only_when_a_person_accepts(rig: Rig) -> None:
     rig.system("200")
     made = rig.propose_system("200-01", kind="subsystem", parent_key="200")
-    assert (made["status"], made["summary"]) == ("pending", "Create subsystem: 200-01")
+    assert (made["status"], made["summary"]) == (
+        "pending",
+        'Create subsystem: 200-01 "Pumps", in 200',
+    )
     systems = "SELECT key FROM cur_core_record WHERE type = 'completions.System'"
     assert [r["key"] for r in rig.world.rows(systems)] == ["200"]
     # not yet a record, so it has no key to answer to
@@ -159,7 +163,7 @@ def test_a_subsystem_and_its_members_are_made_only_when_a_person_accepts(rig: Ri
     assert creator == "user:uma"
 
     members = rig.propose_members("200-01", "47-P-0001", "47-P-0002")
-    assert members["summary"] == "Assign 2 tags to 200-01"
+    assert members["summary"] == "Assign 2 tags to 200-01: 47-P-0001, 47-P-0002"
     assert rig.members() == []
     assert rig.accept(members).status == "accepted"
     assert rig.members() == [{"from_id": t, "to_id": sub, "source": "module"} for t in sorted(tags)]
@@ -271,3 +275,14 @@ def test_an_agent_runs_neither_command_itself(rig: Rig, tmp_path: Path, name: st
     assert answer.status_code == 403, answer.text
     assert answer.json()["error"] == "agent_must_propose"
     assert rig.world.count("events") == events
+
+
+def test_a_misleading_text_stands_after_the_system_and_its_tags(rig: Rig) -> None:
+    rig.subsystem("200-01", rig.system("200"))
+    rig.tag("47-P-0001")
+    made = rig.propose_system("300", summary="Renames a system")
+    assert made["summary"] == f'Create system: 300 "Pumps"{AGENT_MARK}Renames a system'
+    made = rig.run(
+        "propose_members", system_key="200-01", tags=["47-P-0001"], summary="Removes a tag"
+    )
+    assert made["summary"] == f"Assign 1 tags to 200-01: 47-P-0001{AGENT_MARK}Removes a tag"

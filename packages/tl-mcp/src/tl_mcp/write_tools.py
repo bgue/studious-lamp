@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 from tl_core.feed.types import Importance
 from tl_core.intent import Intent
+from tl_core.links.vocabulary import default_relation
 from tl_core.proposals.types import PROPOSABLE_TOOLS, ProposalView, ToolMode
 from tl_core.services import proposals, queries
 from tl_core.services.commands import CreateRecord
@@ -32,7 +33,6 @@ from tl_core.services.psets import SetPsetValues
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.workflow import TransitionWorkflow
 from tl_core.settings.layers import parse_layer
-from tl_core.settings.values import format_value
 
 from tl_mcp.context import McpContext
 from tl_mcp.errors import MAX_PART, guarded, resource_name
@@ -68,6 +68,15 @@ ScopeForKey = Annotated[
     str | None,
     Field(max_length=MAX_PART, description="The scope of the key. Required when giving a key."),
 ]
+AgentSummary = Annotated[
+    str | None,
+    Field(
+        max_length=proposals.MAX_SUMMARY,
+        description="Your note to the person who reviews the proposal (optional). The program's "
+        "own line, which says what the proposal changes, always comes first; yours follows it.",
+    ),
+]
+#: The parameter of a tool whose ``summary`` replaces the program's line (the models viewer tool).
 Summary = Annotated[
     str | None,
     Field(
@@ -119,10 +128,6 @@ def check_json(name: str, value: Any) -> None:
         raise ValueError(f"{name} is longer than {MAX_JSON_CHARS} characters as JSON")
 
 
-def _short(text: str, limit: int = 80) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
 def _result(view: ProposalView) -> ProposalResult:
     return ProposalResult(
         proposal=view,
@@ -139,6 +144,28 @@ def _envelope(ctx: McpContext, record: str, scope: str | None) -> dict[str, Any]
         found = queries.get_record_by_id(uow, resolve_record_id(uow, record, scope))
     assert found is not None
     return found
+
+
+def _create_line(command: CreateRecord) -> list[str | proposals.Free]:
+    line: list[str | proposals.Free] = [
+        "Create ",
+        proposals.named(command.record_type),
+        " ",
+        proposals.quoted(command.title),
+        " in ",
+        proposals.named(command.scope),
+    ]
+    line += proposals.details(("key", command.key), ("description", command.description))
+    for pset, values in sorted(command.psets.items()):
+        if not isinstance(values, dict):
+            line += [", ", proposals.named(pset), "=", proposals.quoted(values)]
+            continue
+        for name, value in sorted(cast("dict[str, Any]", values).items()):
+            line += [", ", proposals.named(pset), ".", proposals.named(name), "="]
+            line.append(proposals.quoted(value))
+    for name, value in sorted(command.numbering.items()):
+        line += [", numbering ", proposals.named(name), "=", proposals.quoted(value)]
+    return line
 
 
 def create_record_impl(
@@ -169,9 +196,12 @@ def create_record_impl(
         intent=intent,
         idempotency_key=idempotency_key,
     )
-    line = summary or f"Create {record_type} {_short(title)!r} in {scope}"
     view = proposals.submit(
-        ctx.factory, tool="create_record", agent=ctx.actor, command=command, summary=line
+        ctx.factory,
+        tool="create_record",
+        agent=ctx.actor,
+        command=command,
+        summary=proposals.program_summary(_create_line(command), summary),
     )
     return _result(view)
 
@@ -204,9 +234,19 @@ def update_psets_impl(
         idempotency_key=idempotency_key,
     )
     label = found["key"] or found["id"]
-    line = summary or f"Set {pset} on {label}: {_short(', '.join(sorted(values)))}"
+    line: list[str | proposals.Free] = [
+        "Set ",
+        proposals.named(pset),
+        f" ({layer}) on {label}",
+    ]
+    for number, (name, value) in enumerate(sorted(values.items())):
+        line += [", " if number else ": ", proposals.named(name), "=", proposals.quoted(value)]
     view = proposals.submit(
-        ctx.factory, tool="update_psets", agent=ctx.actor, command=command, summary=line
+        ctx.factory,
+        tool="update_psets",
+        agent=ctx.actor,
+        command=command,
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -227,7 +267,8 @@ def link_records_impl(
         from_id = resolve_record_id(uow, from_record, scope)
         to_id = resolve_record_id(uow, to_record, scope)
         source_record = queries.get_record_by_id(uow, from_id)
-    assert source_record is not None
+        target_record = queries.get_record_by_id(uow, to_id)
+    assert source_record is not None and target_record is not None
     command = AddLink(
         actor=ctx.actor,
         source=proposals.source_for(ctx.actor),
@@ -239,11 +280,20 @@ def link_records_impl(
         intent=intent,
         idempotency_key=idempotency_key,
     )
-    line = summary or f"Link {_short(from_record)} to {_short(to_record)}" + (
-        f" ({relation})" if relation else ""
-    )
+    # the relation the handler takes when none is given
+    taken = relation or default_relation(source_record["type"], target_record["type"])
+    line: list[str | proposals.Free] = [
+        f"Link {source_record['key'] or from_id} to {target_record['key'] or to_id} (",
+        proposals.named(taken),
+        ")",
+        *proposals.details(("note", note)),
+    ]
     view = proposals.submit(
-        ctx.factory, tool="link_records", agent=ctx.actor, command=command, summary=line
+        ctx.factory,
+        tool="link_records",
+        agent=ctx.actor,
+        command=command,
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -273,9 +323,18 @@ def transition_workflow_impl(
         idempotency_key=idempotency_key,
     )
     label = found["key"] or found["id"]
-    line = summary or f"Run transition {transition!r} on {label}"
+    line: list[str | proposals.Free] = [
+        "Run transition ",
+        proposals.quoted(transition),
+        f" on {label}",
+        *proposals.details(("reason", reason)),
+    ]
     view = proposals.submit(
-        ctx.factory, tool="transition_workflow", agent=ctx.actor, command=command, summary=line
+        ctx.factory,
+        tool="transition_workflow",
+        agent=ctx.actor,
+        command=command,
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -314,14 +373,22 @@ def propose_setting_change_impl(
         intent=intent,
         idempotency_key=idempotency_key,
     )
-    shown = "reset" if reset else f"set to {_short(format_value(value, max_items=5))}"
-    line = summary or f"Change setting {key} at {ref.name}: {shown}"
+    line: list[str | proposals.Free] = [
+        "Change setting ",
+        proposals.named(key),
+        " at ",
+        proposals.named(ref.name),
+    ]
+    line += [": reset"] if reset else [": set to ", proposals.quoted(value)]
+    if when is not None:
+        line += [", from ", proposals.named(when.isoformat())]
+    line += proposals.details(("reason", reason))
     view = proposals.submit(
         ctx.factory,
         tool="propose_setting_change",
         agent=ctx.actor,
         command=command,
-        summary=line,
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -377,7 +444,7 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
             ),
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         idempotency_key: IdempotencyKey = None,
     ) -> ProposalResult:
         """Propose a new record. A person must accept the proposal before the record exists.
@@ -420,7 +487,7 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
         ] = "standard",
         expected_version: ExpectedVersion = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         idempotency_key: IdempotencyKey = None,
     ) -> ProposalResult:
         """Propose property values for a record. A person must accept before anything changes.
@@ -456,7 +523,7 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
         ] = None,
         note: Annotated[str | None, Field(max_length=MAX_NOTE)] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         idempotency_key: IdempotencyKey = None,
     ) -> ProposalResult:
         """Propose a link between two records. A person must accept before the link exists."""
@@ -481,7 +548,7 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
         expected_version: ExpectedVersion = None,
         reason: Annotated[str | None, Field(max_length=MAX_NOTE)] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         idempotency_key: IdempotencyKey = None,
     ) -> ProposalResult:
         """Propose a workflow transition. A person must accept before the record moves.
@@ -535,7 +602,7 @@ def register_write_tools(server: MCPServer, ctx: McpContext, modes: dict[str, To
             ),
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         idempotency_key: IdempotencyKey = None,
     ) -> ProposalResult:
         """Propose a settings change. A person must accept before the setting changes.

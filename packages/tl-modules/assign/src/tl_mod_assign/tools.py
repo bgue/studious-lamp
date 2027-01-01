@@ -34,11 +34,11 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
-from tl_mod_route.tools import proposing_scope, quoted, refuse_ids, traveler_id_of
+from tl_mod_route.tools import proposing_scope, refuse_ids, traveler_id_of
 
 from tl_mod_assign import MODULE
 from tl_mod_assign import views as assign_views
@@ -186,7 +186,7 @@ def _offer_line(
         ("location", command.location_ref),
     ):
         if value is not None:
-            found += [f"; {name} ", quoted(value)]
+            found += [f"; {name} ", proposals.quoted(value)]
     return found
 
 
@@ -299,7 +299,7 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         shift: Annotated[str | None, Field(min_length=1, max_length=MAX_SHORT)] = None,
         place: Annotated[str | None, Field(min_length=1, max_length=MAX_TEXT)] = None,
         location_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose an offer of work to a person or a crew.

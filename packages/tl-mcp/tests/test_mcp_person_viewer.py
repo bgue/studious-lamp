@@ -10,6 +10,7 @@ table the API walk uses, so the two faces cannot drift (ADR-0016, P2-MOD2 D5).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
@@ -35,10 +36,12 @@ from tl_core.auth.provider import PasswordIdentityProvider
 from tl_core.auth.queries import find_account
 from tl_core.files.service import FileService
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.context import McpContext
 from tl_mcp.errors import guarded, reader_of
 from tl_mcp.identity import token_authorizer
 from tl_mcp.server import build_server
+from tl_mod_correspondence import views as correspondence
 from tl_mod_correspondence.confseed import TOKENS, Hidden
 from tl_testkit.api.walk import MAY_READ, PASSWORD
 from tl_testkit.mcp.mcp_harness import McpHarness
@@ -452,3 +455,29 @@ def test_a_proposal_for_a_hidden_record_is_judged_under_the_proposers_viewer(
     assert bob.replace(args["number"], "X") == nothing.replace(MISSING_NUMBER, "X")
     ctl = text_of(server_for(env, "ctl", tmp_path), "propose_triage", args)
     assert not ctl.startswith("ERROR"), ctl[:300]
+
+
+def test_a_misleading_text_stands_after_the_triage(people: World, tmp_path: Path) -> None:
+    env, hidden, _ = people
+    with env.factory(False) as uow:
+        grant_words(uow, "ctl", module="*")
+    number = hidden.numbers["open"]
+    with env.factory(True) as uow:
+        item = correspondence.item_view(uow.conn(), SCOPE, number)
+    args: dict[str, Any] = {
+        "project": PROJECT, "number": number, "domain": "general", "subtype": "letter",
+        "summary": "Files nothing",
+    }  # fmt: skip
+    server = server_for(env, "ctl", tmp_path)
+
+    other = env.create_record("P123-REC-0777").stream_id
+
+    def summary(**more: Any) -> str:
+        out = json.loads(text_of(server, "propose_triage", {**args, **more}))
+        return json.loads(out["content"][0]["text"])["proposal"]["summary"]
+
+    assert item.number == number
+    assert summary() == f"Triage {number} as general/letter{AGENT_MARK}Files nothing"
+    assert summary(referenced_ids=[other]) == (
+        f"Triage {number} as general/letter, references P123-REC-0777{AGENT_MARK}Files nothing"
+    )

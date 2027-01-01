@@ -39,11 +39,10 @@ from tl_mcp.tools import resolve_record_id
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     POSTS,
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _envelope,
     _result,
-    _short,
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -142,14 +141,17 @@ def propose_dispatch_impl(
     )
     command = command.model_copy(update={"intent": intent})
     # a summary is one line with no direction marks; the message it is made from may have both
-    line = _short(" ".join(FORBIDDEN_TEXT.sub(" ", text).split()), 120)
-    label = summary or f"Dispatch on {envelope.get('key') or envelope['id']}: {line}"
+    said = " ".join(FORBIDDEN_TEXT.sub(" ", text).split())
+    line: list[str | proposals.Free] = [
+        f"Dispatch on {envelope.get('key') or envelope['id']}: ",
+        proposals.quoted(said),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_dispatch",
         agent=ctx.actor,
         command=command,
-        summary=label,
+        summary=proposals.program_summary(line, summary),
         runner=runner,
     )
     return _result(view)
@@ -206,7 +208,7 @@ def register_thread_tools(server: MCPServer, ctx: McpContext) -> None:
         ],
         scope: ScopeOfKey = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose a dispatch from a record's thread. A person must accept it before anything runs.
 

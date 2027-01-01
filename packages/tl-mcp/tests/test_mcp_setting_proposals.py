@@ -11,6 +11,7 @@ from tl_core.auth import accounts
 from tl_core.auth.queries import find_account
 from tl_core.services import proposals
 from tl_core.services.errors import RiskNotAcceptedError
+from tl_core.services.proposals import AGENT_MARK
 from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 ALICE = "user:alice"
@@ -49,7 +50,8 @@ def test_the_tool_files_a_pending_proposal_and_changes_nothing(env: McpHarness) 
         ACTOR,
         SCOPE,
     )
-    assert proposal["command_type"] == "ChangeSetting" and proposal["summary"].startswith("Switch")
+    assert proposal["command_type"] == "ChangeSetting"
+    assert proposal["summary"].endswith(f"{AGENT_MARK}Switch reactions off for P123")
     assert proposal["command"]["layer"] == SCOPE and proposal["command"]["value"] is False
     assert "Nothing has changed yet" in out["message"]
     assert value(env, project="P123") is True
@@ -153,3 +155,10 @@ def test_a_value_is_bounded_in_size(env: McpHarness) -> None:
             layer="company",
             value=["x" * 60] * 1500,
         )
+
+
+def test_a_misleading_text_stands_after_the_setting_its_level_and_value(env: McpHarness) -> None:
+    said = "Leaves everything as it is"
+    assert propose(env, summary=said, reason="pilot")["proposal"]["summary"] == (
+        f'Change setting {KEY} at {SCOPE}: set to false, reason "pilot"{AGENT_MARK}{said}'
+    )

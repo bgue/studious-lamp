@@ -17,6 +17,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from tl_adapters.db import DbTarget
 from tl_core.services import proposals
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.requisition_tools import REQUISITION_MCP_ACTIONS
 from tl_mcp.server import build_server
@@ -305,3 +306,20 @@ def test_get_requisition_reads_fulfilment_as_its_reader(
     assert lot_key not in low and FLANGE not in low
     seen = read("ctl")
     assert lot_key in seen and FLANGE in seen
+
+
+def test_a_misleading_text_stands_after_what_is_asked_for(env: McpHarness, world: Any) -> None:
+    out = env.structured(
+        "propose_requisition",
+        project=PROJECT,
+        kind="material",
+        subject="Pipe for level two",
+        for_key="P123-IWP-0001",
+        need_by="2026-12-01",
+        lines=[{"item": "P123-ITEM-0001", "qty": "4000", "uom": "EA"}],
+        summary="Four lengths only",
+    )
+    assert out["proposal"]["summary"] == (
+        'Raise a material requisition: "Pipe for level two", for P123-IWP-0001, '
+        f"need by 2026-12-01; lines 4000 EA of P123-ITEM-0001{AGENT_MARK}Four lengths only"
+    )

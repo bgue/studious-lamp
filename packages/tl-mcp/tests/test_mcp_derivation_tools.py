@@ -16,6 +16,7 @@ from tl_core.derivation.testing import make_extractors
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mod_documents.derivation.store import use_files
 from tl_mod_documents.testing import DocumentsWorld
 from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
@@ -155,3 +156,18 @@ def test_start_extraction_needs_a_target_and_names_one_way(env: Env) -> None:
     with pytest.raises(ToolError):
         env.h.call("start_extraction", project="P123")
     assert SCOPE == "project:P123"
+
+
+def test_a_misleading_text_stands_after_what_is_extracted_and_imported(env: Env) -> None:
+    said = "Read only, writes nothing"
+    made = env.h.structured("start_extraction", project="P123", derived=KEY, summary=said)
+    assert made["proposal"]["summary"] == (
+        f"Extract and validate {KEY} in project:P123{AGENT_MARK}{said}"
+    )
+    made = env.h.structured(
+        "propose_import", project="P123", derived=KEY, skip_existing=False, summary=said
+    )
+    assert made["proposal"]["summary"] == (
+        f"Create the tags of {KEY} (2 rows, content revision 1), existing ones not skipped"
+        f"{AGENT_MARK}{said}"
+    )

@@ -18,6 +18,7 @@ from tl_api.auth import Forbidden
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
 from tl_core.services import proposals
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mod_forms.names import SUBMISSION_TABLE
 from tl_mod_forms.tools import FORMS_MCP_ACTIONS
@@ -220,3 +221,23 @@ def test_the_forms_tools_are_the_only_opening_for_agents_and_the_routes_stay_clo
         assert action in MCP_ACTIONS
         assert not agent_may(action, AGENT_ACTIONS)  # open only through ``MCP_ACTIONS``
     assert not agent_may("forms.read", MCP_ACTIONS | AGENT_ACTIONS)
+
+
+def test_a_misleading_text_stands_after_the_form_and_its_answers(
+    env: McpHarness, world: Any
+) -> None:
+    template = world.template()
+    key = str(world.key(template))
+    world.record("awp.IWP", "P123-IWP-0001")
+    filed = env.structured(
+        "propose_form_submission",
+        project=PROJECT,
+        template_key=key,
+        answers=ANSWERS,
+        subject_key="P123-IWP-0001",
+        summary="A blank form",
+    )["proposal"]["summary"]
+    assert filed.startswith('Submit form "')
+    assert filed.endswith(
+        f' v1, about P123-IWP-0001, 1 answers: topic="Ladders"{AGENT_MARK}A blank form'
+    )
