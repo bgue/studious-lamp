@@ -649,7 +649,6 @@ HIDDEN = [
     "\u034f",
     "\U000e0001",
     "\U000e007f",
-    "\u202e",
     "\x07",
 ]
 BREAKS = ["\n", "\r", "\u2028", "\u2029", "\x85", "\t"]
@@ -679,9 +678,19 @@ def test_an_agents_one_line_field_holds_no_line_break(world: World, field: str, 
     assert f"U+{ord(char):04X}" in _refusal(world, command)
 
 
+@pytest.mark.parametrize("field", ["title", "note", "reason"])
+def test_an_agents_one_line_field_holds_no_direction_mark(world: World, field: str) -> None:
+    command = create_cmd()
+    if field == "title":
+        command = command.model_copy(update={"title": "a\u202eb"})
+    else:
+        command = command.model_copy(update={"psets": {"x": {field: "a\u202eb"}}})
+    assert "U+202E" in _refusal(world, command)
+
+
 def test_an_agents_description_keeps_newlines_and_tabs(world: World) -> None:
-    view = world.submit(create_cmd(description="one\n\ttwo"), "create_record")
-    assert view.command["description"] == "one\n\ttwo"
+    view = world.submit(create_cmd(description="one\n\t\u200ftwo"), "create_record")
+    assert view.command["description"] == "one\n\t\u200ftwo"
     for char in ("\r", "\u2028"):
         other = create_cmd("P123-REC-0043", description=f"a{char}b")
         assert f"U+{ord(char):04X}" in _refusal(world, other)

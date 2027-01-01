@@ -16,7 +16,7 @@ Two more checks, for free text that others read (P2-READY S3):
 * ``refuse_record_ids``: free text must not hold a record id. An event that names a record is
   hidden from whoever may not read that record, so a typed id would tell whether it is one.
 * ``agent_refused_character``: what an agent writes also holds no invisible (zero-width, tag)
-  character. Not for a person's text: names and emoji use them.
+  or control character. Not for a person's text: names and emoji use them.
 """
 
 from __future__ import annotations
@@ -40,6 +40,10 @@ MSG_RECORD_ID: Final = "use the record's key, not its address or id"
 #: Characters that show nothing: zero-width ones, invisible operators and the tag characters.
 _UNSEEN: Final = re.compile(r"[\u034f\u180e\u200b-\u200d\u2060-\u2064\U000e0000-\U000e007f]")
 
+#: The direction marks of ``FORBIDDEN_TEXT``. A proposal's multi-line text keeps them: its line
+#: shows each by its code.
+_DIRECTION: Final = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
 
 def record_ids_in(value: str) -> list[str]:
     return _RECORD_ID.findall(value)
@@ -53,10 +57,11 @@ def refuse_record_ids(value: str) -> str:
 
 
 def agent_refused_character(value: str, *, multi_line: bool) -> str | None:
-    """The first character of ``value`` an agent may not write: a control, direction or unseen
-    one. A multi-line field takes a newline and a tab."""
+    """The first character of ``value`` an agent may not write: a control or unseen one, and in a
+    one-line field a line break or a direction mark. A multi-line field takes a newline, a tab and
+    the direction marks."""
     for found in FORBIDDEN_TEXT.finditer(value):
-        if not (multi_line and found[0] in "\n\t"):
+        if not (multi_line and (found[0] in "\n\t" or _DIRECTION.match(found[0]))):
             return found[0]
     unseen = _UNSEEN.search(value)
     return None if unseen is None else unseen[0]
