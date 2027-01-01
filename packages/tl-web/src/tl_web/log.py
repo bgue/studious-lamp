@@ -43,10 +43,11 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Self
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
 from tl_web import present
@@ -75,15 +76,15 @@ class WebAction:
 
 
 def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list[WebAction]:
-    """One ``WebAction`` per offer that has a row (``ACTION_UI``, or a register's own, through
-    ``kit_ui.find_action``), in the order the server gave.
+    """One ``WebAction`` per offer that has a row (``present.web_rows``, or a register's own,
+    through ``kit_ui.find_action``), in the order the server gave.
 
     Like ``log_actions`` and ``usable_actions`` of the terminal: an offer without an entry is left
     out, a key the log binds itself (``own_keys``) that meets a table key raises ``ValueError``,
     and of two offers that share a key (``VoidDraft`` and ``VoidCorrespondence``) the first wins.
     A register's row with no key left is kept, unbound.
     """
-    ui = present.without_keys(present.ACTION_UI, own_keys)
+    ui = present.without_keys(present.web_rows(), own_keys)
     seen: set[str] = set()
     found: list[WebAction] = []
     for offer in offers.actions:
@@ -108,8 +109,9 @@ def action_views(
     project: str, record_id: str, actions: Sequence[WebAction], version: int | None = None
 ) -> list[dict[str, Any]]:
     """The actions bar's buttons for ``actions.html``: key, label, command and the URLs of the POST
-    route (``tl_web.actions``) that runs it and of its question form. A register's command (one with
-    no ``ACTION_UI`` row) carries ``version``, the one the person was shown."""
+    route (``tl_web.actions``) that runs it and of its question form. A command with no
+    ``ACTION_UI`` row (a register's, or one of ``WEB_ACTION_UI``) carries ``version``, the one the
+    person was shown."""
     base = f"/web/p/{project}/records/{quote(record_id, safe='')}/do"
     views: list[dict[str, Any]] = []
     for a in actions:
@@ -138,6 +140,7 @@ class WebLog[Row]:
     LABEL_TYPES: ClassVar[tuple[str, ...]] = ("core.Record",)  # types whose code lists are wanted
     OWN_KEYS: ClassVar[frozenset[str]] = frozenset()  # action keys the log binds itself
     TEMPLATE: ClassVar[str] = "log.html"
+    HIDE_FORBIDDEN: ClassVar[bool] = False  # True: a ForbiddenError answers as the one 404 page
 
     def __init__(self, request: Request, project: str, *, technical: bool = False) -> None:
         self.request = request
@@ -211,8 +214,8 @@ class WebLog[Row]:
         return []
 
     def actions_for(self, row: Row) -> Sequence[WebAction]:
-        """What the viewer may do to ``row`` now: the server's ``allowed_actions``, as ``ACTION_UI``
-        presents them."""
+        """What the viewer may do to ``row`` now: the server's ``allowed_actions``, as
+        ``present.web_rows`` presents them."""
         return offered_actions(self.client.allowed_actions(self.row_key(row)), self.OWN_KEYS)
 
     def summary_text(self) -> str:
@@ -222,6 +225,10 @@ class WebLog[Row]:
     def row_version(self, row: Row) -> int | None:
         """The version of the record the row shows, for a register's commands."""
         return None
+
+    def panel_links(self, row: Row) -> list[tuple[str, str]]:
+        """The links (url, label) under the panel of ``row``; none by default."""
+        return []
 
     def page_context(self) -> dict[str, Any]:
         """What ``TEMPLATE`` uses beyond the log's own regions (read after ``load_rows``)."""
@@ -244,6 +251,11 @@ class WebLog[Row]:
         """The row whose record has this number (a hidden or unknown number is not among them)."""
         return next((r for r in self.load_rows() if self.row_record(r)[0] == number), None)
 
+    def kept_query(self) -> dict[str, str]:
+        """The page's own query that its panels and its filter box keep, recognised values only
+        (never what was typed), so an opened row and the count are of the same list."""
+        return {}
+
     def _mode_query(self) -> str:
         return f"?mode={TECHNICAL}" if self.technical else ""
 
@@ -252,7 +264,8 @@ class WebLog[Row]:
 
     def _panel_url(self, number: str) -> str:
         quoted = quote(number, safe="/")
-        return f"{self.page_url()}/panel/{quoted}{self._mode_query()}"
+        query = self.kept_query() | ({"mode": TECHNICAL} if self.technical else {})
+        return f"{self.page_url()}/panel/{quoted}" + (f"?{urlencode(query)}" if query else "")
 
     def _action_views(
         self, record_id: str, actions: Sequence[WebAction], version: int | None
@@ -293,6 +306,7 @@ class WebLog[Row]:
             lines = self.panel_text(row)
         else:
             lines = present.plain_lines(page)
+        links = [] if row is None else self.panel_links(row)
         return {
             "crumb": crumb,
             "panel": lines,
@@ -306,6 +320,7 @@ class WebLog[Row]:
             else self._action_views(self.row_key(row), actions, self.row_version(row)),
             "creates": self._create_views(),
             "open_url": self._open_url(row) if row is not None else "",
+            "panel_links": links,
         }
 
     # --- the two answers ----------------------------------------------------------------------
@@ -318,7 +333,12 @@ class WebLog[Row]:
         if not PROJECT_ID.fullmatch(project):
             return not_found_page(request)
         log, notice = cls.for_request(request, project, mode)
-        return log._render_page(q, sel, notice)
+        try:
+            return log._render_page(q, sel, notice)
+        except ForbiddenError:
+            if not cls.HIDE_FORBIDDEN:
+                raise
+            return not_found_page(request)
 
     def _render_page(self, q: str, sel: str, notice: str | None) -> Response:
         rows = list(self.load_rows())
@@ -361,6 +381,7 @@ class WebLog[Row]:
             project=self.project,
             log_name=self.LOG_NAME,
             page_url=self.page_url(),
+            kept=list(self.kept_query().items()),
             mode=TECHNICAL if self.technical else "",
             q=q,
             columns=columns,
@@ -426,4 +447,9 @@ def panel(request: Request, project: str, log: str, number: str, mode: str = "")
     if cls is None or not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
     instance, notice = cls.for_request(request, project, mode)
-    return instance.panel_response(number, notice)
+    try:
+        return instance.panel_response(number, notice)
+    except ForbiddenError:
+        if not cls.HIDE_FORBIDDEN:
+            raise
+        return not_found_page(request)

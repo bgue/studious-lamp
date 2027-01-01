@@ -132,7 +132,7 @@ run_backend() {
   as amy tl doc rendition add ISO-1234 A "$workdir/sheet-A.pdf" --project P123 --kind pdf --pages 3
   if out="$(as amy tl doc rev issue ISO-1234 A --project P123 --status IFR 2>&1)"; then fail "a user issued a revision"; fi
   echo "$out"
-  expect "needs the document_controller or admin role" "$out"
+  expect "needs the controller access word" "$out"
   out="$(as demo tl doc rev issue ISO-1234 A --project P123 --status IFR)"; echo "$out"
   expect "IFR" "$out"
   out="$(as amy tl doc show ISO-1234 --project P123)"; echo "$out"
@@ -179,7 +179,7 @@ run_backend() {
   [ -n "$number" ] || fail "no transmittal number in the output"
   if out="$(as amy tl transmittal issue "$number" --project P123 2>&1)"; then fail "a user issued a transmittal"; fi
   echo "$out"
-  expect "needs the document_controller or admin role" "$out"
+  expect "needs the controller access word" "$out"
   as demo tl transmittal issue "$number" --project P123
   out="$(as amy tl transmittal show "$number" --project P123)"; echo "$out"
   expect "ISO-1234" "$out"

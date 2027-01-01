@@ -18,7 +18,9 @@ from tl_api.auth import Forbidden
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
 from tl_core.services import proposals
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
+from tl_mod_forms import tools as forms_tools
 from tl_mod_forms.names import SUBMISSION_TABLE
 from tl_mod_forms.tools import FORMS_MCP_ACTIONS
 from tl_testkit.mcp.mcp_harness import McpHarness
@@ -220,3 +222,51 @@ def test_the_forms_tools_are_the_only_opening_for_agents_and_the_routes_stay_clo
         assert action in MCP_ACTIONS
         assert not agent_may(action, AGENT_ACTIONS)  # open only through ``MCP_ACTIONS``
     assert not agent_may("forms.read", MCP_ACTIONS | AGENT_ACTIONS)
+
+
+def test_a_misleading_text_stands_after_the_form_and_its_answers(
+    env: McpHarness, world: Any
+) -> None:
+    template = world.template()
+    key = str(world.key(template))
+    world.record("awp.IWP", "P123-IWP-0001")
+    filed = env.structured(
+        "propose_form_submission",
+        project=PROJECT,
+        template_key=key,
+        answers=ANSWERS,
+        subject_key="P123-IWP-0001",
+        summary="A blank form",
+    )["proposal"]["summary"]
+    assert filed.startswith('Submit form "')
+    assert filed.endswith(
+        f' v1, about P123-IWP-0001, 1 answers: topic="Ladders"{AGENT_MARK}A blank form'
+    )
+
+
+def test_a_long_form_shows_whole_answers_from_the_start_and_counts_the_rest() -> None:
+    head: list[str | proposals.Free] = ['Submit form "x" v1, 60 answers: ']
+    answers = [{"q": f"question_{n}", "value": f"value {n}"} for n in range(60)]
+    said = proposals.program_summary(forms_tools.answers_line(head, answers), "note")
+    shown = said.count('="value ')
+    assert 0 < shown < 60
+    whole = ", ".join(f'question_{n}="value {n}"' for n in range(shown))
+    assert said.startswith(f"{head[0]}{whole}, and {60 - shown} more")
+    # one part per answer: only a text is cut, a number is not
+    two = [{"q": "a", "value": "t" * 400}, {"q": "b", "value": 12345}]
+    line = forms_tools.answers_line(head, two)
+    assert proposals.program_summary(line, None).endswith("..., b=12345")
+
+
+def test_one_long_answer_hides_no_other_answer() -> None:
+    head: list[str | proposals.Free] = ['Submit form "x" v1, 31 answers: ']
+    answers: list[dict[str, Any]] = [{"q": "comment", "value": "n" * 280}]
+    answers += [{"q": f"isolated_{n}", "value": False} for n in range(30)]
+    said = proposals.program_summary(forms_tools.answers_line(head, answers), "all fine")
+    assert said.startswith(f'{head[0]}comment="{"n" * 39}..., isolated_0=false, isolated_1=false')
+    shown = 1 + said.count("=false")
+    assert shown > 8 and f", and {31 - shown} more" in said
+    # a long title is cut before any answer takes its room
+    title: list[str | proposals.Free] = ["Submit form ", proposals.quoted("t" * 320), ": "]
+    said = proposals.program_summary(forms_tools.answers_line(title, answers), None)
+    assert said.endswith("...: and 31 more")

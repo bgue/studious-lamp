@@ -25,8 +25,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -110,12 +110,26 @@ def propose_cwp_impl(
         budget_hours=budget_hours,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        "Create a ",
+        proposals.named(discipline),
+        " CWP ",
+        proposals.quoted(title),
+        " in ",
+        proposals.named(cwa_code),
+    ]
+    line += proposals.details(
+        ("planned start", planned_start),
+        ("planned finish", planned_finish),
+        ("budget hours", budget_hours),
+        say=proposals.named,
+    )
     view = proposals.submit(
         ctx.factory,
         tool="propose_cwp",
         agent=ctx.actor,
         command=command,
-        summary=summary or f'Create a {discipline} CWP "{title}" in {cwa_code}',
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -208,7 +222,7 @@ def register_awp_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None, Field(max_length=MAX_PART, description="The budget, in hours.")
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose a new construction work package (CWP).
 

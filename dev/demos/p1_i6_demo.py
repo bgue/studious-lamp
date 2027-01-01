@@ -49,23 +49,31 @@ async def screen_of(db: str, actor: str, notice: str) -> dict[str, Any]:
     try:
         app = TlApp(client, scope=SCOPE, actor=actor)
         async with app.run_test(size=(200, 50)) as pilot:
+
+            async def read() -> None:  # the log reads its rows off the UI thread
+                await pilot.pause()
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+
             await pilot.press("ctrl+g")
-            await pilot.pause()
+            await read()
             screen = app.screen
             assert isinstance(screen, DomainScreen)
-            rfis = [x.number for x in (screen.rfi_log.lines if screen.rfi_log else [])]
+            assert screen.rfi_log is not None  # read: an empty answer is then the server's
+            rfis = [x.number for x in screen.rfi_log.lines]
             await pilot.press("2")
-            await pilot.pause()
-            notices = [x.number for x in (screen.notices.lines if screen.notices else [])]
+            await read()
+            assert screen.notices is not None
+            notices = [x.number for x in screen.notices.lines]
             trail: list[str] = []
             if notice in notices:
-                screen.query_one("#dom-table", DataTable).move_cursor(row=notices.index(notice))
-                await pilot.pause()
-                await pilot.press("e")
-                await pilot.pause()
+                screen.query_one("#log-table", DataTable).move_cursor(row=notices.index(notice))
+                await read()
+                await pilot.press("t")
+                await read()
                 assert screen.trail is not None
                 trail = [n.key or "" for n in screen.trail.nodes]
-                assert screen.query_one("#dom-table", DataTable).row_count == len(trail)
+                assert screen.query_one("#log-table", DataTable).row_count == len(trail)
             return {"rfis": rfis, "notices": notices, "trail": trail}
     finally:
         client.close()

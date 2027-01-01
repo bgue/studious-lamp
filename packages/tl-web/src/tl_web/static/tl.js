@@ -18,7 +18,7 @@ function select(row, ask) {
 
 function move(step) {
   const all = rows();
-  if (all.length === 0) return;
+  if (all.length === 0 || table().inert) return;
   const at = all.indexOf(selected());
   const next = all[Math.min(Math.max(at + step, 0), all.length - 1)];
   if (next !== all[at]) select(next, true);
@@ -57,7 +57,7 @@ document.addEventListener("keydown", (event) => {
     window.location.reload();
   } else if (event.key.length === 1) {
     const button = document.querySelector(`#log-actions button[data-key="${CSS.escape(event.key)}"]`);
-    if (button) {
+    if (button && !button.closest("[inert]")) {
       event.preventDefault();
       button.click();
     }
@@ -74,12 +74,42 @@ document.addEventListener("dblclick", (event) => {
   if (row && row.dataset.open) window.location.assign(row.dataset.open);
 });
 
-// An answer for a row that is no longer selected is dropped. A refusal (4xx/5xx) the server sent
+// From the moment a row is asked for until its panel is there, the panel and the buttons are still
+// those of the row before: they take no input, so no act goes to a record that is not the marked
+// one. If the row's panel never comes they stay that way. While an act is being sent the list takes
+// no input, so its answer (a refusal above all) still stands beside the record it was for.
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const from = event.detail.elt;
+  if (!(from instanceof Element)) return;
+  if (from.closest("[inert]")) {
+    event.preventDefault();
+    return;
+  }
+  const acts = event.detail.requestConfig.verb === "post" && from.closest("#log-panel, #log-actions");
+  if (acts && table()) table().inert = true;
+  if (!from.matches("tr[data-number]")) return;
+  for (const part of document.querySelectorAll("#log-panel, #log-actions")) part.inert = true;
+});
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  if (event.detail.requestConfig.verb === "post" && table()) table().inert = false;
+});
+document.body.addEventListener("htmx:sendError", () => {
+  const status = document.querySelector("#log-status");
+  if (status) status.textContent = "! The request failed";
+});
+
+// An answer for a row that is no longer selected is dropped, and so is a form asked for by a button
+// of a row that was left since. A refusal (4xx/5xx) the server sent
 // for the status line (HX-Retarget) is swapped; any other error page is not, and says so in words.
 document.body.addEventListener("htmx:beforeSwap", (event) => {
   const detail = event.detail;
   const from = detail.requestConfig && detail.requestConfig.elt;
   if (from instanceof Element && from.matches("tr[data-number]") && from.getAttribute("aria-selected") !== "true") {
+    detail.shouldSwap = false;
+    return;
+  }
+  const left = from instanceof Element && (!from.isConnected || from.closest("[inert]"));
+  if (left && (detail.requestConfig.verb === "get" || detail.target.id === "log-panel")) {
     detail.shouldSwap = false;
     return;
   }
@@ -91,6 +121,14 @@ document.body.addEventListener("htmx:beforeSwap", (event) => {
     const status = document.querySelector("#log-status");
     if (status) status.textContent = detail.xhr.status === 404 ? "! Not found" : "! The request failed";
   }
+});
+
+// On a phone the panel stands above the list: bring it into view when a tap or a form fills it.
+document.body.addEventListener("htmx:afterSwap", (event) => {
+  const panel = event.detail.target;
+  if (!(panel instanceof Element) || panel.id !== "log-panel") return;
+  panel.inert = false;
+  if (window.matchMedia("(max-width: 599px)").matches) panel.scrollIntoView({ block: "start" });
 });
 
 // Every htmx request carries the CSRF token of the session (the server checks it on unsafe methods).

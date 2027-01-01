@@ -6,6 +6,7 @@ world, on a file ledger. The route ``co.acme.routes`` has a version 2 in a packa
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -90,20 +91,23 @@ def test_preview_prints_the_target_and_the_lines_of_the_plan(
     result = go(cli, "dora", "preview", key, *PROJECT)
     assert result.exit_code == 0, result.stdout
     lines = result.stdout.splitlines()
-    assert lines[:6] == [
+    assert lines[:9] == [
         f"traveler {key}",
         "target  co.acme.routes@1.1.0 v2",
+        "route changes  none",
         "added  none",
         "dropped  none",
         "changed  none",
+        "differences  none",
+        "planned quantities  none",
         "kept  none",
     ]
-    assert lines[6] == "inspections to plan  none"
-    assert lines[7] == "inspections to cancel  none"
-    assert lines[8].startswith("earned before  ")
-    assert lines[9].startswith("earned after  ")
-    assert lines[10] in ("completes the traveler  yes", "completes the traveler  no")
-    assert len(lines) == 11
+    assert lines[9] == "inspections to plan  none"
+    assert lines[10] == "inspections to cancel  none"
+    assert lines[11].startswith("earned before  ")
+    assert lines[12].startswith("earned after  ")
+    assert lines[13] in ("completes the traveler  yes", "completes the traveler  no")
+    assert len(lines) == 14
 
 
 def test_preview_without_a_target_is_the_highest_version(
@@ -347,3 +351,22 @@ def test_location_refused_without_the_word_writes_nothing(
     assert result.exit_code == 1
     assert result.stderr.startswith("error: forbidden: ")
     assert world.count("events") == before
+
+
+def test_preview_names_the_parts_that_differ_and_the_quantities_that_move(
+    cli: Cli, world: WalkWorld, schema_dir: Path
+) -> None:
+    publish_version_two(schema_dir)
+    path = schema_dir / "co.acme.routes@1.1.0.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = {s["key"]: s for s in data["routes"][0]["steps"]}
+    steps["cure"]["instruction"] = "Keep it wet."
+    data["routes"][0]["dial"] = "strict"
+    steps["formwork"]["quantity"] = {"unit": "t"}
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    traveler = world.open_traveler_on_new_item()
+    result = go(cli, "dora", "preview", key_of(world, traveler), *PROJECT)
+    assert result.exit_code == 0, result.stdout
+    assert "differences  formwork (unit); cure (instruction)" in result.stdout
+    assert "route changes  strictness controlled -> strict\n" in result.stdout
+    assert re.search(r"planned quantities  formwork - -> \S+ t\n", result.stdout), result.stdout

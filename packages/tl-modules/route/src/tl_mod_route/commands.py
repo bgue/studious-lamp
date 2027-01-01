@@ -115,6 +115,13 @@ class RecordStep(_OnStep):
     evidence: StepEvidence | None = None
     assignment_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
     attempt: int | None = Field(default=None, ge=1)
+    # a reconfigure may redefine a step on the same attempt; the value goes into no event
+    route_hash: str | None = Field(
+        default=None,
+        pattern=ATTEST_PATTERN,
+        description="The hash of the traveler the caller saw; a traveler on another route "
+        "refuses the command.",
+    )
 
     @field_validator("done_at")
     @classmethod

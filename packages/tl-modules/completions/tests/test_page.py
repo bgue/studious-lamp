@@ -411,7 +411,9 @@ def test_the_web_evidence_list_holds_the_sheets_of_this_subsystem(
     web, at = Web(harness, "rob"), f"travelers/{traveler}"
     shown = web.get(at)
     assert f'value="{mine}"' in shown and others not in shown
-    sent = web.post(f"{at}/steps/mc/record", at, submission=others)
+    form = shown.split('/steps/mc/record" hx-post', 1)[1].split("</form>", 1)[0]
+    seen = dict(re.findall(r'name="(attempt|route_hash)" value="([^"]+)"', form))
+    sent = web.post(f"{at}/steps/mc/record", at, submission=others, **seen)
     assert sent.status_code == 422 and f"! {MSG_EVIDENCE}" in sent.text, sent.text
-    sent = web.post(f"{at}/steps/mc/record", at, submission=mine)
+    sent = web.post(f"{at}/steps/mc/record", at, submission=mine, **seen)
     assert "Step recorded" in sent.text, sent.text

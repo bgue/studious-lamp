@@ -32,8 +32,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -262,12 +262,27 @@ def propose_permit_impl(
         needed_from=needed_from,
         needed_until=needed_until,
     )
+    line: list[str | proposals.Free] = [
+        "Request ",
+        proposals.named(permit_kind),
+        " permit: ",
+        proposals.quoted(area),
+        *proposals.details(
+            ("for", for_key),
+            ("from", needed_from),
+            ("until", needed_until),
+            say=proposals.named,
+        ),
+        *proposals.details(
+            ("location", location_text), ("holder", holder), ("work", work_description)
+        ),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_permit",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Request {permit_kind} permit: {area}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -439,7 +454,7 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
                 description="The key of the record the work is for, for example an IWP.",
             ),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new permit request.

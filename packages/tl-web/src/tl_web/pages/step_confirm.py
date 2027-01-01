@@ -22,6 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import guard
 from tl_api.commands import command_spec, run_command
+from tl_api.routes.route import site_wall, site_zone
 
 from tl_web import csrf
 from tl_web.app import PROJECT_ID, render
@@ -35,6 +36,9 @@ from tl_web.webroute import not_found_page, status_fragment, web_router
 
 router = web_router()
 Reader = Annotated[str, Depends(guard("route.view"))]
+#: The preview, the due list and the apply: an action no agent has, as on the API routes (the
+#: word is the route module's ``RECONFIGURATION_ACTION``; a test holds the two equal).
+ReconfigurationReader = Annotated[str, Depends(guard("route.reconfiguration.read"))]
 
 #: The step state a step is confirmed or refused from (shown as recorded).
 RECORDED = "done"
@@ -72,6 +76,7 @@ def _page(request: Request, project: str, key: str, step_key: str) -> Response:
     if PROJECT_ID.fullmatch(project) is None:
         return not_found_page(request)
     client, _principal = _client(request)
+    zone = site_zone(request.app.state.ctx, project)  # read once per request
     detail = client.get_traveler(project, key)  # a hidden or missing one is the 404 page
     step = _step_of(detail, step_key)
     if step is None:
@@ -90,6 +95,7 @@ def _page(request: Request, project: str, key: str, step_key: str) -> Response:
         step=step,
         waiting=step.state == RECORDED,
         seen=seen,
+        done_at=site_wall(zone, step.done_at),
         back=back,
         base=f"{back}/steps/{quote(step_key, safe='')}",
     )
@@ -130,6 +136,16 @@ def _reconfigure_page(request: Request, project: str, key: str, target_version: 
         added=[_name(detail, k) for k in preview.added],
         dropped=[_name(detail, k) for k in preview.dropped],
         changed=[_name(detail, k) for k in preview.changed],
+        route_changes=[
+            f"{c.what} {c.before or '-'} to {c.after or '-'}" for c in preview.route_changes
+        ],
+        differences=[
+            f"{_name(detail, d.step_key)} ({', '.join(d.parts)})" for d in preview.differences
+        ],
+        quantities=[
+            f"{_name(detail, q.step_key)} {q.before or '-'} to {q.after or '-'} {q.unit or ''}"
+            for q in preview.quantities
+        ],
         kept=[f"{_name(detail, k.step_key)} ({WHY.get(k.why, k.why)})" for k in preview.kept],
         to_plan=[_name(detail, k) for k in preview.inspections_to_plan],
         to_cancel=list(preview.inspections_to_cancel),
@@ -259,21 +275,25 @@ async def set_location(request: Request, project: str, key: str, _actor: Reader)
 
 @router.get(DUE)
 async def reconfiguration_due(
-    request: Request, project: str, _actor: Reader, after: str = ""
+    request: Request, project: str, _actor: ReconfigurationReader, after: str = ""
 ) -> Response:
     return await run_in_threadpool(_due_page, request, project, after)
 
 
 @router.get(RECONFIGURE)
 async def reconfigure_page(
-    request: Request, project: str, key: str, _actor: Reader, target_version: str = ""
+    request: Request,
+    project: str,
+    key: str,
+    _actor: ReconfigurationReader,
+    target_version: str = "",
 ) -> Response:
     return await run_in_threadpool(_reconfigure_page, request, project, key, target_version)
 
 
 @router.post(RECONFIGURE, dependencies=[Depends(csrf.verify)])
 async def apply_reconfiguration(
-    request: Request, project: str, key: str, _actor: Reader
+    request: Request, project: str, key: str, _actor: ReconfigurationReader
 ) -> Response:
     form = await _form(request)
     fields = {

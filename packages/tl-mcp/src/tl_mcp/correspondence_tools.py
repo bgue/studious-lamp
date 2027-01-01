@@ -21,7 +21,9 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from tl_core.intent import Intent
 from tl_core.services import proposals
+from tl_core.services.queries import get_record_by_id
 from tl_mod_correspondence import (
+    catalog,
     evidence,
     reports_commercial,
     reports_technical,
@@ -35,8 +37,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -155,6 +157,12 @@ def propose_triage_impl(
     scope = f"project:{project}"
     with ctx.factory(True) as uow:
         item = views.item_view(uow.conn(), scope, number)  # a hidden item is "not found" here
+        # each reference by its key, as the agent reads it; one it cannot read is refused below
+        named: list[str] = []
+        for record_id in referenced_ids:
+            record = get_record_by_id(uow, record_id)
+            key = None if record is None else record["key"]
+            named.append(str(key or record_id))
     command = ConfirmTriage(
         actor=ctx.actor,
         source=proposals.source_for(ctx.actor),
@@ -165,12 +173,36 @@ def propose_triage_impl(
         referenced_ids=referenced_ids,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        f"Triage {proposals.named(item.number)} as ",
+        proposals.named(domain),
+        "/",
+        proposals.named(subtype),
+    ]
+    for count, key in enumerate(named):
+        line += [", " if count else ", references ", proposals.named(key)]
+    # what the subtype does when the item is triaged; an unknown one is refused by the filing
+    chosen = next(
+        (
+            s
+            for d in catalog.triage_domains(scope)
+            if d.code == domain
+            for s in d.subtypes
+            if s.code == subtype
+        ),
+        None,
+    )
+    if chosen is not None:
+        if command.start_clocks and any(c.trigger == "receipt" for c in chosen.clocks):
+            line.append(", starts the clocks of the subtype on receipt")
+        if chosen.response_required != item.response_required:
+            line.append(f", response required: {'yes' if chosen.response_required else 'no'}")
     view = proposals.submit(
         ctx.factory,
         tool="propose_triage",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Triage {item.number} as {domain}/{subtype}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -351,12 +383,14 @@ def register_correspondence_tools(server: MCPServer, ctx: McpContext) -> None:
             ),
         ] = [],  # noqa: B006 - copied before use, never mutated
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose the domain and subtype of a received item. A person must accept it.
 
         Nothing changes until a person accepts the proposal in the review queue; accepting runs
         the triage as that person (the clocks the subtype starts on receipt start then).
+
+        The keys of the references must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_triage", resource_name("correspondence", project, number)):
             return propose_triage_impl(

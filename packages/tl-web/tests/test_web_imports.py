@@ -66,6 +66,10 @@ PAGE_MODULES = (
     "tl_web.preferences",
     "tl_web.pages.channels",
     "tl_web.pages.registers",
+    "tl_web.pages.today",
+    "tl_web.pages.inspections",
+    "tl_web.pages.permits",
+    "tl_web.pages.feed",
 )
 
 

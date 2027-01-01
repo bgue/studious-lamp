@@ -18,6 +18,7 @@ in no key (Postgres refuses it as a parameter).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Final
 
@@ -40,8 +41,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -198,16 +199,36 @@ def _subject_id_of(uow: UnitOfWork, scope: str, key: str) -> str:
 
 
 def _submit(
-    ctx: McpContext, tool: str, command: Command, summary: str | None, default: str
+    ctx: McpContext,
+    tool: str,
+    command: Command,
+    summary: str | None,
+    line: Sequence[str | proposals.Free],
 ) -> ProposalResult:
     view = proposals.submit(
         ctx.factory,
         tool=tool,
         agent=ctx.actor,
         command=command,
-        summary=summary or default[: proposals.MAX_SUMMARY],
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
+
+
+def _traveler_line(subject_key: str, command: CreateTraveler) -> list[str | proposals.Free]:
+    line: list[str | proposals.Free] = [
+        f"Create traveler for {proposals.named(subject_key)}: "
+        f"{proposals.named(command.route_id)} v{command.route_version} "
+        f"of {proposals.named(command.route_package)}"
+    ]
+    for number, (name, value) in enumerate(sorted(command.inputs.items())):
+        lead = ", inputs " if number == 0 else ", "
+        line += [f"{lead}{proposals.named(name)}=", proposals.quoted(value)]
+    if command.location_ref is not None:
+        line += [", place ", proposals.quoted(command.location_ref)]
+    if command.activity_ref is not None:
+        line += [", activity ", proposals.quoted(command.activity_ref)]
+    return line
 
 
 def propose_traveler_impl(
@@ -243,9 +264,9 @@ def propose_traveler_impl(
         location_ref=location_ref,
         intent=intent,
     )
-    default = f"Create traveler for {subject_key}: {command.route_id} v{route_version}"
+    line = _traveler_line(subject_key, command)
     try:
-        return _submit(ctx, "propose_traveler", command, summary, default)
+        return _submit(ctx, "propose_traveler", command, summary, line)
     except RecordNotFoundError as exc:
         # the subject's live traveler is one the agent may not read: no text of its own
         if str(exc) != MSG_UNKNOWN:
@@ -271,6 +292,8 @@ def propose_step_record_impl(
         traveler = _traveler_of(uow, ctx.actor, scope, traveler_key)
     if "\0" in step_key:
         raise RecordNotFoundError(MSG_NO_STEP)
+    # what the agent saw; an unknown step has none and the handler says so
+    step = next((s for s in traveler.steps if s.step_key == step_key), None)
     command = RecordStep(
         actor=ctx.actor,
         source=proposals.source_for(ctx.actor),
@@ -280,8 +303,8 @@ def propose_step_record_impl(
         quantity=quantity,
         # stored, so the late window counts from the time it was said, not from the accept
         done_at=utcnow() if done_at is None else _TIME.validate_python(done_at),
-        # what the agent saw; an unknown step has none and the handler says so
-        attempt=next((s.attempt for s in traveler.steps if s.step_key == step_key), None),
+        attempt=None if step is None else step.attempt,
+        route_hash=traveler.route_hash,
         intent=intent,
     )
     assert command.done_at is not None
@@ -289,10 +312,15 @@ def propose_step_record_impl(
         when = iso_utc(command.done_at)
     except OverflowError:  # a year with no UTC form; the handler refuses it as too old or too new
         when = "at the time given"
-    default = f"Record step {step_key} of {traveler_key}, done {when}"
+    default = (
+        f"Record step {proposals.named(step_key)} of {proposals.named(traveler_key)}, done {when}"
+    )
     if quantity is not None:
-        default += f", quantity {quantity}"
-    return _submit(ctx, "propose_step_record", command, summary, default)
+        # the unit of now: the agent may have read the step under another route
+        unit = None if step is None else step.unit
+        default += f", quantity {quantity}" + (f" {unit}" if unit else "")
+    default += f", by {proposals.named(traveler.row.route_id)} v{traveler.row.route_version}"
+    return _submit(ctx, "propose_step_record", command, summary, [default])
 
 
 def propose_traveler_location_impl(
@@ -317,8 +345,11 @@ def propose_traveler_location_impl(
         location_ref=location_ref,
         intent=intent,
     )
-    default = f"Set the location of {traveler_key}"
-    return _submit(ctx, "propose_traveler_location", command, summary, default)
+    line = [
+        f"Set the location of {proposals.named(traveler_key)} to ",
+        proposals.quoted(command.location_ref),
+    ]
+    return _submit(ctx, "propose_traveler_location", command, summary, line)
 
 
 TravelerKey = Annotated[
@@ -354,12 +385,14 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         ] = None,
         activity_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
         location_ref: Annotated[str | None, Field(min_length=1, max_length=MAX_ID)] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new traveler for a record from a published route.
 
         Nothing is made now. A person who may create travelers accepts it in the review queue.
+
+        The input names must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_traveler", resource_name("traveler", project)):
             return propose_traveler_impl(
@@ -393,7 +426,7 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
                 "the time of this proposal.",
             ),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose the record that one step of a traveler was done.
@@ -419,7 +452,7 @@ def _register_proposals(server: MCPServer, ctx: McpContext) -> None:
         project: Project,
         traveler_key: TravelerKey,
         location_ref: Annotated[str, Field(min_length=1, max_length=MAX_LOCATION)],
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose where the thing a traveler follows is now.

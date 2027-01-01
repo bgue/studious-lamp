@@ -555,3 +555,23 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-REGISTER-2** · 2026-12-30 · tags: security, process
   A rule for new content must not run where stored content is loaded: a stricter check in `read_settings` took every setting from a package that was already adopted. Two pieces that are each right can open a hole together (late records and the crew's window): give the merged pair one review question of its own.
   Evidence: wavefix re-check F2; P2-RT2A S4 re-check, `test_who_was_in_the_crew_on_the_day_the_work_was_done_never_signs`. Status: active
+
+- **L-P2-RT2A-1** · 2027-01-01 · tags: web, tests, demos
+  A form that gains a required hidden field breaks every test and demo that posts it by hand, also in other modules, and a run of the piece's own tests does not show it. Before the merge, search `packages/*/tests`, `packages/tl-modules/*/tests` and `dev/demos` for the form's path (also as an f-string) and send what the page showed.
+  Evidence: S11; demos P2-RT1 and P2-REGISTER; `test_the_web_evidence_list_holds_the_sheets_of_this_subsystem`, hosted run 53076466434. Status: active
+
+- **L-P2-RT2A-2** · 2027-01-01 · tags: handlers, packages
+  When a handler works out a version by itself, an internal caller that planned with a version of its own must hand that version over, and the handler refuses when they differ. Otherwise an adoption in the middle of a batch gives mixed versions.
+  Evidence: S8b F1, `planned_package` of `create_traveler`. Status: active
+
+- **L-P2-WEB-1** · 2027-01-01 · tags: tests, dates
+  A default date in a shared test world has no near end: users that patch the clock never notice it, and those on the real clock go red on the day after it. Run `just clock-ahead 60` before a year or a phase turns.
+  Evidence: `LAST_DAY` in `tl_testkit/permits/permit_world.py`; hosted run 53134476350 on 2027-01-01. Status: active
+
+- **L-P2-WEB-2** · 2027-01-01 · tags: web, phone
+  CSS and attribute tests pass on a layout that does not work. Look at a page at 390 px in the browser and tap it before a layout ticket is called done: the panel opened above the screen and the buttons stood below the whole list.
+  Evidence: A-T05; the tap check in `test_no_horizontal_scroll_on_a_phone`. Status: active
+- **L-P2-WEB-3** · 2027-01-01 · tags: web, security, review
+  Two units that each passed review made a fault together: the permit list showed the action form in the panel, apart from its row, and on a
+  slow line one permit's Suspend form stood under another's number. Evidence: P2-WEB closing review F1. Do: after the last merge, review
+  the whole range once, drive lists with delayed answers in a browser, and let every form name the record it acts on.

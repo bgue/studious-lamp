@@ -22,6 +22,7 @@ from tl_tui import (
     display,
     document_text,
     file_text,
+    inspection_text,
     item_text,
     iwp_text,
     kit_ui,
@@ -34,6 +35,7 @@ from tl_tui import (
     mto_text,
     package_text,
     path_text,
+    permit_text,
     properties_text,
     readiness_text,
     receipt_text,
@@ -48,6 +50,7 @@ from tl_tui import (
 )
 from tl_tui.action_ui import (
     ACTION_UI,
+    WEB_ACTION_UI,
     ActionUi,
     FormField,
     carried_unknown,
@@ -66,6 +69,7 @@ __all__ = [
     "ACTION_UI",
     "CREATE_UI",
     "REFUSAL",
+    "WEB_ACTION_UI",
     "ActionUi",
     "carried_unknown",
     "offered",
@@ -88,6 +92,7 @@ __all__ = [
     "document_text",
     "file_text",
     "find_technical",
+    "inspection_text",
     "iwp_text",
     "item_text",
     "key_label",
@@ -102,6 +107,7 @@ __all__ = [
     "mto_text",
     "package_text",
     "path_text",
+    "permit_text",
     "plain_lines",
     "properties_text",
     "readiness_text",
@@ -117,8 +123,14 @@ __all__ = [
     "visible_columns",
     "wbs_text",
     "without_keys",
+    "web_rows",
     "work_order_text",
 ]
+
+
+def web_rows() -> dict[str, ActionUi]:
+    """The rows the web runs: the terminal's and the web's own."""
+    return {**ACTION_UI, **WEB_ACTION_UI}
 
 
 _TONES = {"green": "done", "yellow": "waiting", "red": "bad"}

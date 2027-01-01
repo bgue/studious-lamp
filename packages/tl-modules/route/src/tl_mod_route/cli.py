@@ -343,12 +343,25 @@ def _shown(key: str, delta: ReconfigurationPreview) -> None:
         return ", ".join(cell(item, 64) for item in items) or "none"
 
     kept = ", ".join(f"{cell(k.step_key, 64)} ({k.why})" for k in delta.kept) or "none"
+    differences = "; ".join(
+        f"{cell(d.step_key, 64)} ({', '.join(d.parts)})" for d in delta.differences
+    )
+    quantities = "; ".join(
+        f"{cell(q.step_key, 64)} {cell(q.before)} -> {cell(q.after)} {cell(q.unit)}"
+        for q in delta.quantities
+    )
+    route = "; ".join(
+        f"{c.what} {cell(c.before, 64)} -> {cell(c.after, 64)}" for c in delta.route_changes
+    )
     lines = [
         f"traveler {key}",
         f"target  {cell(delta.route_package, 64)} v{delta.target_version}",
+        f"route changes  {route or 'none'}",
         f"added  {names(delta.added)}",
         f"dropped  {names(delta.dropped)}",
         f"changed  {names(delta.changed)}",
+        f"differences  {differences or 'none'}",
+        f"planned quantities  {quantities or 'none'}",
         f"kept  {kept}",
         f"inspections to plan  {names(delta.inspections_to_plan)}",
         f"inspections to cancel  {names(delta.inspections_to_cancel)}",

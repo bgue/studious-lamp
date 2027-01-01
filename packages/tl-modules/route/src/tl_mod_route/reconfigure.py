@@ -91,6 +91,87 @@ class Kept:
 
 
 @dataclass(frozen=True)
+class QuantityMove:
+    """A planned quantity that is not the one the traveler has now."""
+
+    step_key: str
+    before: str | None
+    after: str | None
+    unit: str | None  # of ``after``; of ``before`` when there is no ``after``
+
+
+@dataclass(frozen=True)
+class StepDifference:
+    """Which parts of a changed step's definition differ."""
+
+    step_key: str
+    parts: list[str]
+
+
+@dataclass(frozen=True)
+class RouteChange:
+    """Something of the whole route that is not as it was."""
+
+    what: str  # ``title``, ``strictness``, ``commodity`` or ``subtype``
+    before: str | None
+    after: str | None
+
+
+#: The parts a reader is told of, each with the keys of ``StepDef`` it stands for. A key that is in
+#: none is told as ``other``.
+_PARTS: Final = (
+    ("name", ("name",)),
+    ("instruction", ("instruction",)),
+    ("unit", ("quantity",)),
+    ("evidence", ("evidence",)),
+    ("inspection", ("inspection",)),
+    ("signature", ("sign",)),
+    ("order", ("after", "gate")),
+    ("credit", ("credit",)),
+    ("condition", ("when",)),
+)
+
+
+def _parts(old: StepDef | None, new: StepDef) -> list[str]:
+    was = {} if old is None else old.model_dump(mode="json")
+    now = new.model_dump(mode="json")
+    differs = {key for key in now if was.get(key) != now[key]}
+    found = [name for name, keys in _PARTS if differs.intersection(keys)]
+    if differs.difference(*(keys for _, keys in _PARTS)):
+        found.append("other")
+    return found
+
+
+def _route_changes(old: RouteDef, new: RouteDef) -> tuple[RouteChange, ...]:
+    pairs = (
+        ("title", old.title, new.title),
+        ("strictness", old.dial, new.dial),
+        ("commodity", old.applies_to.commodity, new.applies_to.commodity),
+        ("subtype", old.applies_to.subtype, new.applies_to.subtype),
+    )
+    return tuple(RouteChange(*pair) for pair in pairs if pair[1] != pair[2])
+
+
+def _unit(step: StepDef | None) -> str | None:
+    return None if step is None or step.quantity is None else step.quantity.unit
+
+
+def _moves(
+    old: RouteDef, new: RouteDef, before: Mapping[str, Any], lines: list[dict[str, Any]]
+) -> tuple[QuantityMove, ...]:
+    after = {str(line["key"]): line for line in lines}
+    found: list[QuantityMove] = []
+    for key in [*after, *(k for k in before if k not in after)]:
+        was = before.get(key, {}).get("quantity_planned")
+        now = after.get(key, {}).get("quantity_planned")
+        was_unit = None if was is None else _unit(step_def(old, key))
+        now_unit = None if now is None else _unit(step_def(new, key))
+        if (was, was_unit) != (now, now_unit):
+            found.append(QuantityMove(key, was, now, now_unit or was_unit))
+    return tuple(found)
+
+
+@dataclass(frozen=True)
 class Plan:
     """A reconfiguration: the new pin, the step lines and what changes."""
 
@@ -111,6 +192,9 @@ class Plan:
     earned_before: str | None
     earned_after: str | None
     completes: bool  # applying it completes the traveler
+    quantities: tuple[QuantityMove, ...]
+    differences: tuple[StepDifference, ...]  # one for each of ``changed``
+    route_changes: tuple[RouteChange, ...]  # the hash holds them by both route hashes
     delta_hash: str
 
 
@@ -338,6 +422,13 @@ def plan(conn: Connection, traveler: TravelerRow, target_version: int) -> Plan:
         earned_before=_earned(conn, traveler),
         earned_after=_earned(conn, moved),
         completes=_completes(conn, moved),
+        quantities=_moves(old, route, before, lines),
+        differences=tuple(
+            StepDifference(key, _parts(step_def(old, key), step))
+            for key in changed
+            if (step := step_def(route, key)) is not None
+        ),
+        route_changes=_route_changes(old, route),
         delta_hash="",
     )
     return replace(found, delta_hash=_delta_hash(traveler, found))
@@ -358,6 +449,9 @@ def _delta_hash(traveler: TravelerRow, found: Plan) -> str:
         "cancel": list(zip(found.cancel_inspections, found.cancel_seen, strict=False)),
         "completes": found.completes,
         "earned": [found.earned_before, found.earned_after],
+        # what a quantity was is in neither route: another reconfigure can move it under a preview
+        "quantities": [asdict(q) for q in found.quantities],
+        "differences": [asdict(d) for d in found.differences],
     }
     canonical = json.dumps(seen, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

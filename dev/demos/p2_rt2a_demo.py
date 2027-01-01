@@ -19,7 +19,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p2_mod3_demo import check, ok  # noqa: E402
-from p2_rt1_demo import record_step, run_clause  # noqa: E402
+from p2_rt1_demo import record_step, run_clause, seen_fields  # noqa: E402
 from p2_rt1_demo_b import DOER_TEXT, confirm_post, grant, status_of  # noqa: E402
 from p2_rt1_demo_c import earned  # noqa: E402
 from p2_rt1_world import (  # noqa: E402
@@ -163,7 +163,7 @@ def offer(world: World) -> str:
         record_step(world, ip, work.key, step, akey, "by ipetrov under the crew")
     od = world.web("odoyle")
     before = world.events()
-    fields = [("csrf", od.csrf()), ("assignment", akey)]
+    fields = [("csrf", od.csrf()), ("assignment", akey), *seen_fields(od, work.key, "embeds")]
     refused_web(
         world, before,
         od.post(f"/web/p/{PROJECT}/travelers/{work.key}/steps/embeds/record", fields),

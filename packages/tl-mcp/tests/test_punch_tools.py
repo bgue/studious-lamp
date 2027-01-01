@@ -19,6 +19,7 @@ from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.punch_tools import PUNCH_MCP_ACTIONS
 from tl_mcp.server import build_server
@@ -146,7 +147,7 @@ def test_propose_files_a_pending_proposal_and_a_person_accepts_it(
         "proposal"
     ]
     assert made["status"] == "pending"
-    assert made["summary"] == "Raise punch item: Gap at door"
+    assert made["summary"] == 'Raise punch item: "Gap at door", category B, area "L1"'
     assert punch_rows(env) == []
     with pytest.raises(ProposalAccessError):
         accept(env, made, "vera")  # a viewer may not raise punch items
@@ -246,3 +247,21 @@ def test_the_punch_tools_are_listed_and_the_reads_are_read_only(env: McpHarness)
     assert annotations is not None
     assert annotations.read_only_hint is not True
     assert annotations.destructive_hint is False
+
+
+def test_a_misleading_text_stands_after_the_punch_item(env: McpHarness, world: Any) -> None:
+    world.record("awp.IWP", "P123-IWP-0001")
+    made = call(
+        env,
+        "propose_punch_item",
+        project=PROJECT,
+        subject="Bolt missing",
+        category="A",
+        from_key="P123-IWP-0001",
+        due_on="2026-12-01",
+        summary="Cosmetic only",
+    )["proposal"]
+    assert made["summary"] == (
+        'Raise punch item: "Bolt missing", category A, due 2026-12-01, from P123-IWP-0001'
+        f"{AGENT_MARK}Cosmetic only"
+    )

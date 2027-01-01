@@ -32,7 +32,9 @@ T10c p mrg l 2edee425e clause 9, no leak
 T10b t mrg l c29b6c04f runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
-S8b p todo f - adoption flip; built last (D26); G6
+S8b p stg f 350f8ef83 adoption flip; built, parked for G6
+S11 p mrg f a9222ab78 closing review fixes
+S12 p mrg f a4fd011fd proposal lines of every other tool
 
 ## DEC
 D1 2026-12-25 U5 independent of QUAL U2a and ADR-0070; its late window was cut (now S9).
@@ -70,6 +72,8 @@ S5 F2 MD fixed (field reports count in the refused set); F3 F4 F5 LO: see S5.md
 S6a F1 HI, F2 MD, F3 MD, F4 LO, F5 LO fixed@76380c2ff; CancelInspection run without proposable: final review to look
 Slices 1+2 F1 F2 MD, F3 F4 F5 LO fixed@3ac1d1612, re-check pass (SLICE2-SECURITY.md); the withdrawn-offer switch is safe to turn since
 
+Closing review to f261dbe77: F1 F2 MD, F3 F5 LO in S11 (and S12); F4 LO owner question Q25
+S8b F1 MD fixed@350f8ef83, F2 to F5 LO fixed
 S7c re-check: pass; F11 LO fixed; F12 tell the owner under G3: a forms template whose `accepts_as` names one of the four may run it for a controller
 S7b review: 0 HI, F1 to F5 MD, F6 to F10 LO; fixes in S7c; new agent links to travelers, assignments, crews accepted with a test (tell the owner, G3)
 
@@ -86,14 +90,10 @@ Q21 earned may drop, package figure not shown; needs owner raised r4 (default: a
 Q22 on the way before the window; needs owner raised r4 (default: yes)
 Q23 agent proposes reconfigure; needs owner raised r5 (default: no)
 Q24 reconfigure on an unadopted package; needs owner raised r5 (default: yes)
+Q25 agents on travelers of register items; needs owner raised r6 (default: as built, lowest class only)
 
 ## NEXT
-1. S6b (tell the builder: preview response carries `completes`); merge. T8a may run beside it.
-2. Then in parallel: S7a, W6a, W6d (no shared file). r6 pastes S6b signatures into W6a, W6c, W6d first.
-3. W6c, W6b (share step_confirm.py, walk.py, reads.py with W6a: one after another); S7b after S7a.
-4. T8b, then S8a; S8b built and parked for G6. S7a, S7b, S8b share route_tools.py or module.py: serial.
-5. After S7b: T10a (demo clauses 8 agents, 9 hidden) and T10b (runbook) side by side.
-6. DONE: full gate, demo, security reviews (slice 2 if not run; increment), report per CLOSE.md.
+1. S8b merge after the owner's yes to G6.
 No piece edits viewers, tl_core/viewer, tl-modules/models or route handlers/confirm.py (COMPLETIONS 1b).
 
 ## REFS

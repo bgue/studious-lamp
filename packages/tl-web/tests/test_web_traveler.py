@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -232,6 +233,9 @@ def test_each_reader_gets_the_same_answer_for_a_hidden_and_a_missing_key(
 
 
 def test_signed_out_is_the_sign_in_bounce(world: WalkWorld, web: Web) -> None:
-    for url in (LIST, detail(world.key(world.open_traveler))):
+    one = detail(world.key(world.open_traveler))
+    # a traveler page is a listed return address (A-S2); the log is not
+    kept = f"/web/sign-in?next={quote(one, safe='')}"
+    for url, to in ((LIST, "/web/sign-in"), (one, kept)):
         out = web.get(None, url)
-        assert out.status_code == 303 and out.headers["location"] == "/web/sign-in"
+        assert out.status_code == 303 and out.headers["location"] == to

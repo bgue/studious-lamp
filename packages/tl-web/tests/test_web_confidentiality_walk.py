@@ -20,6 +20,7 @@ c. a visible record's text is there; for the agent every route is 401.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 from urllib.parse import quote
@@ -31,6 +32,14 @@ from tl_web.reads import WebReadClient
 READERS = ("boss", "ctl", "bob", "amy", "bot")
 PEOPLE = ("boss", "ctl", "bob", "amy")
 IGNORED_HEADERS = {"date", "set-cookie"}
+
+
+@pytest.fixture(autouse=True)
+def _still_clock() -> Iterator[None]:
+    """The walk compares two answers byte for byte: "as of HH:MM" must not move between them."""
+    moment = datetime(2027, 1, 1, 12, 0, tzinfo=UTC)
+    with mock.patch("tl_web.webroute.page_now", return_value=moment):
+        yield
 
 
 def test_the_readers_are_the_five_of_the_json_walk(k: Any) -> None:

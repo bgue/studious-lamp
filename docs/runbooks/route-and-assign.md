@@ -66,8 +66,9 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 - Only an Open or In progress traveler. Not one of an issue or a subsystem (their traveler is made and voided with them),
   and not a long one (its subject names a further subject). The act is refused otherwise.
 - Web: `/web/p/<project>/travelers/<key>/reconfiguration`; the traveler page links it. The page shows the preview: steps
-  added, dropped and changed, kept steps with why, inspections to plan and to cancel, earned before and after, and whether
-  the traveler completes. Post it with a reason of one line; the page sends the hash of the preview it showed.
+  added, dropped and changed (with which parts of each changed definition differ: name, instruction, unit, evidence,
+  inspection, signature, order, credit, condition), the planned quantities that move, kept steps with why, inspections to
+  plan and to cancel, earned before and after, and whether the traveler completes. Post it with a reason of one line; the page sends the hash of the preview it showed.
 - CLI: preview first, then apply. `--to N` names the route version (the highest in force when absent).
    ```
    tl traveler preview P200-TRV-0001 --project P200 --actor user:mokafor
@@ -114,9 +115,19 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
   `propose_traveler_location` (`SetTravelerLocation`) and `propose_assignment_offer` (`OfferAssignment`). Nothing else.
   A person with the command's word accepts it (`route.traveler.create`, `route.step.record`, `route.step.record`,
   `assign.offer`); the command then runs as that person.
-- A step record keeps the time and the attempt the agent saw: with no `done_at` the time counts from when it was filed. If
-  the step has moved to another attempt when the proposal is accepted, the proposal fails with `that step is on another
-  attempt now; look again`; the agent proposes again from the current traveler.
+- A step record keeps the time, the attempt and the traveler hash the agent saw: with no `done_at` the time counts from
+  when it was filed. If the step has moved to another attempt when the proposal is accepted, the proposal fails with
+  `that step is on another attempt now; look again`; if the traveler was reconfigured, it fails with `the route of this
+  traveler changed; look at it again`, also for a step that was kept. `tl proposal accept` prints only the kind of the
+  failure (`RouteStateError: the module refused the command`): look at the traveler. The agent proposes again from it.
+- At the upgrade to this version: reject the pending proposals first, as in
+  [proposal-review-queue.md](proposal-review-queue.md#after-an-upgrade-that-changes-the-summary-line).
+- The summary of a proposal of these four tools says first what will be done (keys, places, dates, a quantity with its unit, the route), then
+  `· agent says:` and the agent's own text, cut to 300 characters. Only what stands before that mark is the
+  program's. Long texts in it are
+  cut, keys and numbers never: an offer or a traveler whose line still does not fit is refused when filed; propose fewer steps or inputs.
+- The web record form posts the attempt and the traveler hash its page showed. A page older than a reconfigure, or a
+  form without either, is refused; reload the traveler page. Commands and scripts that name neither keep working.
 - The accepted step fact names the proposal and the agent. The person who accepted and the agent are both doers of that
   attempt, so neither may confirm it.
 
@@ -146,6 +157,7 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 | `that confirmation needs both words` | who | Get both `assign.confirm` and `route.step.confirm` |
 | `the person who did the work may not confirm it` | who | Ask someone outside the crew |
 | `this traveler cannot be reconfigured` | state | Only an Open or In progress traveler that is not of an issue, a subsystem or a long one |
+| `the route of this traveler changed; look at it again` | state | Reload the traveler page, or propose again; the route was reconfigured |
 | `the traveler changed; preview again` | state | Run the preview again and send the hash it shows |
 | `these route versions cannot be combined` | rule | The target version has steps that cannot all be confirmed in order; ask the route's owner, or pick another `--to` |
 | `that traveler takes no more steps` | state | The traveler is not Open or In progress; read it with `tl traveler show` |

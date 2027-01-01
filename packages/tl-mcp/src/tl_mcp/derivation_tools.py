@@ -18,6 +18,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from tl_core.intent import Intent
 from tl_core.services import proposals
+from tl_core.services.queries import get_record_by_id
 from tl_mod_documents.derivation import rows, views
 from tl_mod_documents.derivation.derived import StartExtraction
 from tl_mod_documents.derivation.publish import PublishDerivedDocuments, PublishDerivedTags
@@ -30,8 +31,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -86,9 +87,14 @@ def start_extraction_impl(
 ) -> ProposalResult:
     scope = f"project:{project}"
     derived_id: str | None = None
-    if derived is not None:
-        with ctx.factory(True) as uow:
-            derived_id = views.find_derived(uow.conn(), scope, derived).id
+    target = ""  # the key of what is read, as the agent reads it
+    with ctx.factory(True) as uow:
+        if derived is not None:
+            found = views.find_derived(uow.conn(), scope, derived)
+            derived_id, target = found.id, found.key
+        elif revision_id is not None:
+            record = get_record_by_id(uow, revision_id)
+            target = str(revision_id if record is None else record["key"] or revision_id)
     command = StartExtraction(
         actor=ctx.actor,
         source=proposals.source_for(ctx.actor),
@@ -99,13 +105,16 @@ def start_extraction_impl(
         extractor=extractor,
         intent=intent,
     )
-    target = derived or f"{revision_id} / {schema_code}"
+    line: list[str | proposals.Free] = ["Extract and validate ", proposals.named(target)]
+    if derived is None:
+        line += proposals.details(("schema", schema_code), say=proposals.named)
+    line += [*proposals.details(("extractor", extractor), say=proposals.named), f" in {scope}"]
     view = proposals.submit(
         ctx.factory,
         tool="start_extraction",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Extract and validate {target} in {scope}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -141,8 +150,15 @@ def propose_import_impl(
         tool="propose_import_tags" if tags else "propose_import_documents",
         agent=ctx.actor,
         command=PublishDerivedTags(**fields) if tags else PublishDerivedDocuments(**fields),
-        summary=summary
-        or f"Create the {schema.target_kind} of {found.key} ({found.row_count or 0} rows)",
+        summary=proposals.program_summary(
+            [
+                f"Create the {schema.target_kind} of {proposals.named(found.key)} "
+                f"({found.row_count or 0} rows, "
+                f"content revision {fields['expected_content_rev']}), existing ones "
+                f"{'skipped' if skip_existing else 'not skipped'}"
+            ],
+            summary,
+        ),
     )
     return _result(view)
 
@@ -211,7 +227,7 @@ def register_derivation_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None, Field(max_length=MAX_PART, description="An extractor name; default: auto.")
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose reading a document's file and checking the rows against its schema.
 
@@ -249,7 +265,7 @@ def register_derivation_tools(server: MCPServer, ctx: McpContext) -> None:
             bool, Field(description="Leave rows whose key exists alone instead of stopping.")
         ] = False,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose creating the tags or documents of a valid derived document.
 

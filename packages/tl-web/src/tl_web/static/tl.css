@@ -169,6 +169,42 @@ main:has(.tl-sign-in) button[type="submit"] { width: 100%; justify-content: cent
   .tl-table { overflow-x: auto; }
   .tl-keys { display: none; }
 }
+/* Phone, under 600px: a log reads as cards. A row is a bordered card; a cell is a line headed by its column name
+   (data-label); a hidden column (.tl-drop) stays hidden; the panel, its buttons and the status line come above
+   the list (tl.js brings them into view after a tap); buttons and links are 44px high; the viewer rail keeps its
+   40px beside the log. Nothing in this block applies at 600px or wider. */
+@media (max-width: 599px) {
+  .tl-log .tl-table { overflow: visible; background: none; border: 0; box-shadow: none; }
+  .tl-log .tl-table thead { display: none; }
+  .tl-log .tl-table table, .tl-log .tl-table tbody { display: block; width: 100%; }
+  .tl-log .tl-table tbody tr { display: block; margin: 0 0 8px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .tl-log .tl-table tbody tr[aria-selected="true"] { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+  .tl-log .tl-table td:not(.tl-drop) { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: baseline; justify-items: start; max-width: none; padding: 3px 12px; white-space: normal; overflow-wrap: anywhere; border: 0; }
+  .tl-log .tl-table .tl-drop { display: none; }
+  .tl-log .tl-table .tl-flex { max-width: none; overflow: visible; text-overflow: clip; }
+  .tl-log .tl-table td::before { content: attr(data-label); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .tl-log .tl-body { display: contents; }
+  .tl-log .tl-panel { order: 1; }
+  .tl-log .tl-status { order: 3; }
+  .tl-log .tl-table { order: 4; }
+  .tl-log .tl-btn kbd { display: none; }
+  .tl-log .tl-actions { order: 2; position: sticky; top: 0; z-index: 4; padding: 6px 0; background: var(--bg); }
+  .tl-log .tl-btn, .tl-log .tl-action, .tl-log button, .tl-log select, .tl-today .tl-btn, .tl-home .tl-btn, .tl-links .tl-btn, .tl-record .tl-btn { min-height: 44px; }
+  .tl-today a, .tl-home a, .tl-links a, .tl-log #registers a { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; }
+  .tl-record, .tl-record td, .tl-record dd { overflow-wrap: anywhere; white-space: normal; }
+  body:has(.tl-viewer) .tl-log { margin-right: 40px; }
+}
+
+/* Feed page: one bordered block for each post or card; the text keeps its lines and never scrolls the page */
+.tl-feed-item { margin: 0 0 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.tl-feed-item p { margin: 2px 0; }
+.tl-feed-item .tl-feed-head, .tl-feed-item .tl-feed-reactions { font-size: 13px; color: var(--muted); }
+.tl-feed-item .tl-feed-head strong { color: var(--text); }
+.tl-feed-item .tl-feed-high { color: var(--bad); font-weight: 600; }
+.tl-feed-item .tl-feed-text { white-space: pre-wrap; }
+.tl-feed-item .tl-feed-retracted { color: var(--muted); font-style: italic; }
+.tl-feed-item .tl-feed-links { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.tl-feed-item .tl-feed-links a { display: inline-flex; align-items: center; min-height: 32px; }
 
 /* Scan page: a phone-width card; the banner word is always printed, the tone only adds colour */
 .tl-scan { max-width: 480px; margin: 0 auto; padding: 16px; }

@@ -1,15 +1,16 @@
 """Record a step from the traveler page (P2-RT1 T1b, P2-RT2A U5).
 
 ``POST /web/p/{project}/travelers/{key}/steps/{step_key}/record``: the form of the traveler page
-posts ``csrf``, ``quantity``, ``assignment`` (an assignment key) and ``idempotency_key`` (the
-header wins); a step that needs a form also posts ``submission`` (a submission key, resolved through
-the list the page offered this reader) and ``upload_ids`` (photos already uploaded). The command is
-built by name from the command table, as ``pages/forms.py`` does, and run by ``run_command``: every
-refusal reaches the page as the status line ``! <text>`` (``WebRoute``). The photos are attached to
-the traveler in the command's own unit of work (``photo_attach.evidence_hooks``); when a photo is
-no longer available the answer also swaps a fresh, empty photo field into the step. ``done_on``
-(offered on a step that takes photos) is the site's wall clock, posted as ``done_at``; left empty,
-none is.
+posts ``csrf``, ``attempt`` and ``route_hash`` (what the page showed; without them, or with other
+values, nothing is written), ``quantity``, ``assignment`` (an assignment key) and
+``idempotency_key`` (the header wins); a step that needs a form also posts ``submission`` (a
+submission key, resolved through the list the page offered this reader) and ``upload_ids`` (photos
+already uploaded). The command is built by name from the command table, as ``pages/forms.py`` does,
+and run by ``run_command``: every refusal reaches the page as the status line ``! <text>``
+(``WebRoute``). The photos are attached to the traveler in the command's own unit of work
+(``photo_attach.evidence_hooks``); when a photo is no longer available the answer also swaps a
+fresh, empty photo field into the step. ``done_on`` (offered on every step with a record form)
+is the site's wall clock, posted as ``done_at``; left empty, none is.
 ``recorded_by`` is stamped from the actor; no form value reaches it.
 """
 
@@ -47,6 +48,9 @@ BAD_QUANTITY = "the quantity must be a number such as 12.5"
 MSG_EVIDENCE = "the evidence is missing or does not fit the step"
 BAD_PHOTOS = "add the photos again"
 BAD_DONE_ON = "that is not a date and time"
+#: The handler's ``MSG_ROUTE_MOVED`` (a test holds the two equal). The page's answer to a form that
+#: does not name the attempt and the traveler hash it was rendered with.
+MSG_ROUTE_MOVED = "the route of this traveler changed; look at it again"
 
 
 def _add_fresh_photo_field(request: Request, answer: Response, project: str, number: int) -> None:
@@ -74,6 +78,8 @@ def _record(
     uploads: list[str],
     idempotency_key: str,
     done_on: str,
+    attempt: str,
+    route_hash: str,
 ) -> Response:
     if not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
@@ -83,6 +89,8 @@ def _record(
     step = next((s for s in detail.steps if s.step_key == step_key), None)
     if step is None:
         return not_found_page(request)
+    if attempt != str(step.attempt) or route_hash != detail.route_hash:
+        return status_fragment(request, MSG_ROUTE_MOVED, 409)
     evidence: dict[str, Any] | None = None
     need = step.evidence
     if need is None:
@@ -123,6 +131,9 @@ def _record(
                 "assignment_id": assignment_id,
                 "evidence": evidence,
                 "done_at": done_at,
+                # the handler asks again, in the transaction that writes
+                "attempt": step.attempt,
+                "route_hash": route_hash,
             }
         )
     except ValidationError:
@@ -176,9 +187,17 @@ async def record_step(
     _actor: Annotated[str, Depends(guard("route.view"))],
 ) -> Response:
     form = await request.form()
-    quantity, assignment, submission, idempotency_key, done_on = (
+    quantity, assignment, submission, idempotency_key, done_on, attempt, route_hash = (
         value.strip() if isinstance(value := form.get(name, ""), str) else ""
-        for name in ("quantity", "assignment", "submission", "idempotency_key", "done_on")
+        for name in (
+            "quantity",
+            "assignment",
+            "submission",
+            "idempotency_key",
+            "done_on",
+            "attempt",
+            "route_hash",
+        )
     )
     uploads = [v for v in form.getlist("upload_ids") if isinstance(v, str)]
     return await run_in_threadpool(
@@ -193,4 +212,6 @@ async def record_step(
         uploads,
         idempotency_key,
         done_on,
+        attempt,
+        route_hash,
     )

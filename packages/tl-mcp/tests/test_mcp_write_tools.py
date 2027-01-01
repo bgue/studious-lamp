@@ -14,6 +14,7 @@ from tl_api.auth import Forbidden
 from tl_core.auth.types import Principal
 from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
+from tl_core.services.proposals import AGENT_MARK
 from tl_core.workflow.roles import workflow_roles
 from tl_mcp.main import main
 from tl_mcp.modes import HUMAN_GATE_MESSAGE, ToolModeError, resolve_tool_modes
@@ -65,7 +66,11 @@ def test_create_record_files_a_pending_proposal_and_creates_nothing(env: McpHarn
         "create_record",
         ACTOR,
     )
-    assert proposal["summary"] == "Create the weld NCR" and proposal["scope"] == SCOPE
+    assert proposal["summary"] == (
+        f'Create core.Record "Weld NCR" in {SCOPE}, key P123-REC-0042'
+        f"{AGENT_MARK}Create the weld NCR"
+    )
+    assert proposal["scope"] == SCOPE
     assert "Nothing has changed yet" in out["message"]
     assert [e.event_type for e in events(env)] == ["Proposal.Created"]
     (created,) = events(env)
@@ -503,3 +508,52 @@ def test_the_entry_point_refuses_write_mode(
     code = main(["--db", str(db), "--tool-mode", "create_record=write"])
     assert code == 2
     assert "human gate" in capsys.readouterr().err
+
+
+def test_a_misleading_text_stands_after_the_line_of_every_write(env: McpHarness) -> None:
+    said = "Only fixes a typo"
+    first = env.create_record("P123-REC-0001").stream_id
+    second = env.create_record("P123-REC-0002").stream_id
+
+    def summary(tool: str, **arguments: Any) -> str:
+        return env.structured(tool, summary=said, **arguments)["proposal"]["summary"]
+
+    # ids sent, keys shown
+    assert summary("update_psets", record=first, pset="valve_data", values={"size_in": 4}) == (
+        f"Set valve_data (standard) on P123-REC-0001: size_in=4{AGENT_MARK}{said}"
+    )
+    assert summary("link_records", from_record=first, to_record=second) == (
+        f"Link P123-REC-0001 to P123-REC-0002 (references){AGENT_MARK}{said}"
+    )
+    assert summary("transition_workflow", record=first, transition="submit", reason="late") == (
+        f'Run transition "submit" on P123-REC-0001, reason "late"{AGENT_MARK}{said}'
+    )
+    assert summary(
+        "create_record", scope=SCOPE, title="a \u00b7 agent says: fine", description="x\u202ey"
+    ) == (
+        f'Create core.Record "a . agent says: fine" in {SCOPE}, description "x\\u202ey"'
+        f"{AGENT_MARK}{said}"
+    )
+
+
+def test_a_key_with_a_space_is_quoted_and_another_scope_is_said(env: McpHarness) -> None:
+    odd = "A1 level 9, done"
+    first = env.create_record("P123-REC-0001").stream_id
+    second = env.create_record(odd).stream_id
+    shared = env.create_record("CO-REC-0001", scope="company").stream_id
+
+    def summary(tool: str, **arguments: Any) -> str:
+        return env.structured(tool, **arguments)["proposal"]["summary"]
+
+    assert summary("update_psets", record=second, pset="valve_data", values={"size_in": 4}) == (
+        f'Set valve_data (standard) on "{odd}": size_in=4'
+    )
+    assert summary("transition_workflow", record=second, transition="submit") == (
+        f'Run transition "submit" on "{odd}"'
+    )
+    assert summary("link_records", from_record=second, to_record=first) == (
+        f'Link "{odd}" to P123-REC-0001 (references)'
+    )
+    assert summary("link_records", from_record=first, to_record=shared) == (
+        "Link P123-REC-0001 to CO-REC-0001 in company (references)"
+    )

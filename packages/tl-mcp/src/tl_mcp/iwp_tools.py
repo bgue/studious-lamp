@@ -42,8 +42,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -198,12 +198,18 @@ def propose_iwp_scope_impl(
         items=item_ids,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        f"Add {len(items)} scope items to ",
+        proposals.named(iwp),
+    ]
+    for number, item in enumerate(items):
+        line += [", " if number else ": ", proposals.named(item)]
     view = proposals.submit(
         ctx.factory,
         tool="propose_iwp_scope",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Add {len(items)} scope items to {iwp}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -244,12 +250,22 @@ def propose_progress_impl(
         expected_version=version,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        f"Record progress on {len(steps)} steps of ",
+        proposals.named(iwp),
+    ]
+    grouped: dict[tuple[str, bool], list[str]] = {}
+    for s in steps:
+        grouped.setdefault((s.step, s.done), []).append(proposals.named(s.scope_item))
+    for number, ((step, done), keys) in enumerate(grouped.items()):
+        line += ["; " if number else ": ", proposals.named(step)]
+        line += [" done: " if done else " not done: ", ", ".join(keys)]
     view = proposals.submit(
         ctx.factory,
         tool="propose_progress",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Record progress on {len(steps)} steps of {iwp}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -280,12 +296,23 @@ def propose_week_commitment_impl(
         expected_version=plan.version,
         intent=intent,
     )
+    line: list[str | proposals.Free] = [
+        "Commit ",
+        proposals.named(iwp),
+        " to ",
+        proposals.named(week),
+        " for ",
+        proposals.named(committed_hours),
+        " hours",
+        *proposals.details(("foreman", foreman), say=proposals.named),
+        "" if foreman else ", foreman the IWP's, else the person who accepts",
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_week_commitment",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Commit {iwp} to {week} for {committed_hours} hours",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -353,11 +380,12 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
             Field(min_length=1, max_length=MAX_PROPOSED_ITEMS, description="The record keys."),
         ],
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose adding scope items to an installation work package (IWP).
 
         Nothing is added now. A person who may change IWP scope accepts it in the review queue.
+        The record keys must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_iwp_scope", resource_name("iwp", project, iwp)):
             return propose_iwp_scope_impl(
@@ -373,11 +401,14 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
             Field(min_length=1, max_length=MAX_PROPOSED_ITEMS, description="The steps to mark."),
         ],
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose hand progress: steps of scope items that no record proves, marked done or not.
 
         Nothing is recorded now. A person who may record progress accepts it in the review queue.
+        The item keys and step names must fit in 300 characters together; propose less at once. A
+        proposal is filed against the IWP as it is now: file the next part after the first is
+        accepted.
         """
         with guarded(ctx, "propose_progress", resource_name("iwp", project, iwp)):
             return propose_progress_impl(
@@ -402,7 +433,7 @@ def register_iwp_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None, Field(min_length=1, max_length=MAX_PART, description="The foreman.")
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose committing an IWP to a week's plan.
 

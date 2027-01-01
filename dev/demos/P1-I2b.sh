@@ -66,7 +66,7 @@ STANDARDS=schema/fixtures/standards/co.acme.standards@1.0.0.yaml
 DOC_STANDARDS=schema/fixtures/standards/co.acme.documents@1.0.0.yaml
 DMS_MAPPING=dev/seed/templates/document-register-dms-export.yaml
 DMS_FILE=dev/seed/legacy/dms-document-register.csv
-NEEDS="needs the document_controller or admin role"
+NEEDS="needs the controller access word"
 
 run_backend() {
   local backend="$1"
@@ -122,7 +122,7 @@ run_backend() {
   expect "$NEEDS" "$out"
   if out="$(as amy tl doc import "$DMS_FILE" --mapping "$DMS_MAPPING" --project P123 --apply --skip-invalid 2>&1)"; then fail "a plain user applied an import"; fi
   echo "$out"
-  expect "$NEEDS" "$out"
+  expect "needs the document_controller or admin role" "$out"
   echo "PASS 1: amy registered a document, drafted revision A and attached its PDF; issuing and importing were refused"
 
   step "[$backend] clause 2: an admin grants the role; the history says who and why"

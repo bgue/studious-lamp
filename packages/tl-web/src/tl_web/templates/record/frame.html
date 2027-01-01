@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ header.identity }} - {{ project }} - Throughline{% endblock %}
 {% block content %}
+{% include "today_link.html" %}
 <div class="tl-record" data-project="{{ project }}">
 <div id="rec-header" class="tl-rec-header">
 <h1>{{ header.identity }}</h1>

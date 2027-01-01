@@ -138,7 +138,7 @@ run_backend() {
   expect "is in internal review" "$out"
   if out="$(as amy tl rfi issue "$rfi" --project P123 2>&1)"; then fail "a user issued an RFI"; fi
   echo "$out"
-  expect "needs the document_controller or admin role" "$out"
+  expect "needs the controller access word" "$out"
   out="$(as dora tl rfi issue "$rfi" --project P123)"; echo "$out"
   expect "delivery stub: nothing was sent" "$out"
   expect "clock $rfi-C01 Answer required due $needed" "$out"
@@ -256,7 +256,7 @@ run_backend() {
   [ "$issued" -ge 1 ] || fail "the author raised no RFI on day one"
   tl sim advance --run wk1 --days 2 >/dev/null
   out="$(as dora tl rfi ls --project sim-wk1)"; echo "$out"
-  expect "answered 2026-" "$out"
+  expect "answered $(TZ=America/Toronto date +%Y)-" "$out" # a real date of this year, not "-"
   out="$(tl sim assert --run wk1)"; echo "$out"
   expect "ok: " "$out"
   echo "PASS 9: $issued RFIs the author raised were issued by a controller; the client answered at least one; sim assert holds the run to its ground truth"

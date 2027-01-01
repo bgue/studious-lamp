@@ -38,8 +38,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -146,12 +146,24 @@ def propose_punch_item_impl(
         intent=intent,
         **{name: value for name, value in fields.items() if value is not None},
     )
+    line: list[str | proposals.Free] = [
+        "Raise punch item: ",
+        proposals.quoted(subject),
+        f", category {command.category}",
+        *proposals.details(
+            ("description", command.description),
+            ("area", command.area),
+            ("system", command.system),
+            ("assignee", command.assignee),
+        ),
+        *proposals.details(("due", command.due_on), ("from", from_key), say=proposals.named),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_punch_item",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Raise punch item: {subject}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -249,7 +261,7 @@ def register_punch_tools(server: MCPServer, ctx: McpContext) -> None:
                 description="The key of the record it was raised from, for example an IWP.",
             ),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new punch item.

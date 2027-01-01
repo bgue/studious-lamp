@@ -42,8 +42,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -209,6 +209,34 @@ def _requisition_body(
     return {name: value for name, value in fields.items() if value is not None}
 
 
+def _requisition_line(
+    kind: str, body: dict[str, Any], lines: list[LineArg] | None, for_key: str | None
+) -> list[str | proposals.Free]:
+    """What is asked for: every field of ``body``, the lines by item key with their unit."""
+    line: list[str | proposals.Free] = [
+        f"Raise a {kind} requisition: ",
+        proposals.quoted(body["subject"]),
+    ]
+    line += proposals.details(
+        ("for", for_key),
+        ("need by", body.get("need_by")),
+        ("priority", body.get("priority", "normal")),
+        ("start", body.get("start_date")),
+        ("end", body.get("end_date")),
+        ("type", body.get("general_type")),
+        say=proposals.named,
+    )
+    if "headcount" in body:
+        line.append(f", {body['headcount']} people")
+    if "duration_days" in body:
+        line.append(f", {body['duration_days']} days")
+    line += proposals.details(("craft", body.get("craft")), ("purpose", body.get("purpose")))
+    for count, entry in enumerate(lines or []):
+        line += ["; " if count else "; lines ", proposals.named(entry.qty), " "]
+        line += [proposals.named(entry.uom), " of ", proposals.named(entry.item)]
+    return line
+
+
 def propose_requisition_impl(
     ctx: McpContext,
     *,
@@ -266,12 +294,13 @@ def propose_requisition_impl(
             "intent": intent,
         }
     )
+    line = _requisition_line(kind, body, lines, for_key)
     view = proposals.submit(
         ctx.factory,
         tool="propose_requisition",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Raise a {kind} requisition: {subject}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -415,12 +444,14 @@ def register_requisition_tools(server: MCPServer, ctx: McpContext) -> None:
             Field(ge=1, le=1000, description="scaffold: how many days it is needed."),
         ] = None,
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose a new requisition (labor, material, general or scaffold).
 
         Nothing is raised now. A person who may raise requisitions accepts it in the review queue,
         and that person becomes its requester.
+
+        The item keys of the lines must fit in 300 characters together; propose less at once.
         """
         with guarded(ctx, "propose_requisition", resource_name("requisition", project)):
             return propose_requisition_impl(

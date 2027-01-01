@@ -24,8 +24,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -63,8 +63,13 @@ def propose_publish_impl(
         tool="propose_publish_schedule_snapshot",
         agent=ctx.actor,
         command=command,
-        summary=summary
-        or f"Publish {snapshot.key} (data date {snapshot.data_date}) as the current schedule",
+        summary=proposals.program_summary(
+            [
+                f"Publish {proposals.named(snapshot.key)} (data date {snapshot.data_date}) "
+                "as the current schedule"
+            ],
+            summary,
+        ),
     )
     return _result(view)
 
@@ -80,7 +85,7 @@ def register_schedule_tools(server: MCPServer, ctx: McpContext) -> None:
             int, Field(ge=1, le=10**9, description="The snapshot's number within the schedule.")
         ],
         intent: IntentParam = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
     ) -> ProposalResult:
         """Propose making a valid schedule snapshot the current schedule.
 

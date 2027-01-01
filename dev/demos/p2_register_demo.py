@@ -362,6 +362,11 @@ def record_form(text: str, path: str, step: str) -> str:
     return found[1].split("</form>", 1)[0]
 
 
+def page_seen(form: str) -> list[tuple[str, str]]:
+    """The attempt and the route hash a record form was rendered with; it posts both back."""
+    return re.findall(r'name="(attempt|route_hash)" value="([^"]+)"', form)
+
+
 def web_record(world: World) -> None:
     """a. A post of the web page without a form is refused; with a submission chosen from the
     page's list and a photo sent to the upload route, fit-up is recorded from the web page."""
@@ -374,7 +379,8 @@ def web_record(world: World) -> None:
     web = world.web("cbrooks")
     web.get(path)
     before = world.events()
-    status, _, body = web.post(f"{path}/steps/fitup/record", [("csrf", web.csrf())])
+    bare = [("csrf", web.csrf()), *page_seen(record_form(text, path, "fitup"))]
+    status, _, body = web.post(f"{path}/steps/fitup/record", bare)
     check(status == 422 and refused(body, EVIDENCE_TEXT), f"the record: {status} {body[:200]!r}")
     check(world.events() == before, "the refused record wrote events")
     ok(
@@ -395,7 +401,7 @@ def web_record(world: World) -> None:
     assert sent is not None
     upload_id = web.upload_photo(png_bytes())
     fields = [("csrf", web.csrf()), ("submission", submission), ("upload_ids", upload_id)]
-    fields.append(("idempotency_key", sent[1]))
+    fields += [("idempotency_key", sent[1]), *page_seen(block)]
     status, _, body = web.post(f"{path}/steps/fitup/record", fields)
     check(status == 200 and b"Step recorded" in body, f"the record: {status} {body[:300]!r}")
     facts = step_facts(world, record_id, "fitup")

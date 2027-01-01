@@ -20,6 +20,7 @@ from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import agent_may
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
+from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.insp_tools import INSP_MCP_ACTIONS
 from tl_mcp.server import build_server
@@ -255,7 +256,10 @@ def test_propose_files_a_pending_proposal_that_changes_no_record(
         planned_on="2026-12-01",
     )["proposal"]
     assert made["status"] == "pending"
-    assert made["summary"] == "Plan inspection: Flange make-up"
+    assert made["summary"] == (
+        'Plan inspection: "Flange make-up", point witness, of P123-IWP-0001, '
+        'planned on 2026-12-01, area "L1"'
+    )
     assert inspection_keys(env) == []
 
 
@@ -323,3 +327,20 @@ def test_the_five_readers_see_the_same_inspection_list(env: McpHarness, world: A
             continue
         assert listed["total"] == 1
         assert [r["key"] for r in listed["rows"]] == ["P123-INS-0001"]
+
+
+def test_a_misleading_text_stands_after_the_inspection(env: McpHarness, world: Any) -> None:
+    world.record("awp.IWP", "P123-IWP-0001")
+    made = call(
+        env,
+        PROPOSE,
+        project=PROJECT,
+        subject_key="P123-IWP-0001",
+        title="Flange make-up",
+        point="hold",
+        summary="No hold point here",
+    )["proposal"]
+    assert made["summary"] == (
+        'Plan inspection: "Flange make-up", point hold, of P123-IWP-0001'
+        f"{AGENT_MARK}No hold point here"
+    )

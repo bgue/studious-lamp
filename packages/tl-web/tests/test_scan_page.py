@@ -268,9 +268,13 @@ def test_signed_out_answers_the_sign_in_page_before_any_lookup(
     assert nexts[5] == [path("ABCDEFGH23456789")]
     assert nexts[2] == [path("ZZZZZZZZZZZZZZZZ")]  # well formed: echoed whether or not it exists
     assert [nexts[i] for i in (3, 4, 6, 7, 8)] == [[]] * 5  # malformed: nothing is echoed
-    base = re.sub(r'<input type="hidden" name="next" value="[^"]*">\n', "", pages[0][1])
+    echo = (  # the two places a well-formed code is echoed; nothing else may differ
+        r'<input type="hidden" name="next" value="[^"]*">\n'
+        r'|<p><a href="[^"]*">Already signed in\? Open the page</a></p>\n'
+    )
+    base = re.sub(echo, "", pages[0][1])
     for _, body, headers in pages:
-        assert re.sub(r'<input type="hidden" name="next" value="[^"]*">\n', "", body) == base
+        assert re.sub(echo, "", body) == base
         quiet = {"content-length": "", "referrer-policy": ""}
         assert headers | quiet == pages[0][2] | quiet
     for (_, _body, headers), found in zip(pages, nexts, strict=True):

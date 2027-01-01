@@ -4,11 +4,16 @@ Insights tabs.
 Esc posts `CloseRecord`, [ and ] post `StepRecord`, h opens the Activity tab, 9 the Insights
 tab. The view reads only through `ClientInterface`; it never touches the ledger or services
 directly.
+
+A permit's stored workflow state is never printed: the header and the Details ``Status`` row show
+the permit's shown state (Lapsed once its validity has passed) with the time it was read, or
+``state not shown`` when the read is refused (the rule of the web record page).
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from rich.text import Text
@@ -28,6 +33,7 @@ from tl_tui.labels_load import forget_labels, load_labels
 from tl_tui.layout import render, state_style
 from tl_tui.locations_text import location_rows, place_rows
 from tl_tui.messages import CloseRecord, RecordChanged, StatusMessage, StepRecord
+from tl_tui.permit_text import STATE_NOT_SHOWN, dates_stored_state, state_as_of
 from tl_tui.reads import Reads
 from tl_tui.record_text import (  # noqa: F401 - the moved names stay importable from here
     _EVENT_WORDS,
@@ -74,6 +80,14 @@ TABS: dict[str, str] = {
 }
 
 
+PERMIT_TYPE = "permits.Permit"
+
+
+def page_now() -> datetime:
+    """The instant a permit's state is shown "as of": one seam, so a test can hold it."""
+    return datetime.now(UTC)
+
+
 class RecordView(Vertical, can_focus=True):
     """Opened by the app for ``OpenRecord``. Posts `CloseRecord` on Esc and `StepRecord` on [ ]."""
 
@@ -118,6 +132,8 @@ class RecordView(Vertical, can_focus=True):
         self.record: dict[str, Any] | None = None
         self._labels: Labels | None = None
         self._badges_text: str = ""  # the last header badges, redrawn on a mode switch
+        # a permit's shown state and its text, read again before every redraw; None: no permit
+        self._permit: tuple[str, str] | None = None
         self.details: str = ""  # the Details tab as text (for tests and the screen tickets)
         self.has_files = False  # the Files tab is shown only then
 
@@ -162,8 +178,11 @@ class RecordView(Vertical, can_focus=True):
             record = reads.get_record(self.scope, self.key)
         except CLIENT_ERRORS as exc:
             self.post_message(StatusMessage(describe_error(exc), "error"))
+            if self._permit is not None:  # the kept display must not keep an old state
+                self._redraw()
             return
         self.record = record
+        self._permit = self._read_permit(record)
         self._badges_text = self._badges(record, reads)
         self._draw_header(record, self._badges_text)
         self._draw_details(record, reads)
@@ -215,6 +234,9 @@ class RecordView(Vertical, can_focus=True):
         project = project_of_scope(self.scope) or ""
         rows = details_for(reads, project, record, self._labels_for(record), mode_of(self.app))
         rows = place_rows(rows, location_rows(reads, project, str(record["id"])))
+        if self._permit is not None:  # never the stored state of a permit
+            status = self._permit[1]
+            rows = [replace(r, value=status) if r.label == "Status" else r for r in rows]
         page = rows_page(rows, technical=True)  # the rows are already filtered for the mode
         self.details = details_lines(rows)
         body.update(render(page, identity=False))
@@ -227,10 +249,33 @@ class RecordView(Vertical, can_focus=True):
         """Draw the header, Details, Activity and Properties again; the tab stays."""
         if self.record is None:
             return
-        self._draw_header(self.record, self._badges_text)
-        self._draw_details(self.record)
+        self._redraw()
         self.query_one("#activity-tab", ActivityTab).refresh_for_display_mode()
         self.query_one("#psets-tab", PsetsTab).refresh_for_display_mode()
+
+    def _redraw(self) -> None:
+        """Draw the header and Details of the record held again; a permit's state is read anew."""
+        if self.record is None:
+            return
+        if self._permit is not None:
+            self._permit = self._read_permit(self.record)
+            self._badges_text = self._badges(self.record)
+        self._draw_header(self.record, self._badges_text)
+        self._draw_details(self.record)
+
+    def _read_permit(self, record: dict[str, Any] | None) -> tuple[str, str] | None:
+        """A permit's shown state and the text for it; ``None`` for any other record. A refused
+        read gives no state and says so. The clock is read first, so a permit that lapses in
+        between never reads Active at a later time."""
+        if record is None or record["type"] != PERMIT_TYPE:
+            return None
+        at = page_now()
+        try:
+            project = project_of_scope(self.scope) or ""
+            state = self.client.get_permit(project, str(record["key"])).row.state
+        except CLIENT_ERRORS:
+            return "", STATE_NOT_SHOWN
+        return state, state_as_of(state, at)
 
     def _badges(self, record: dict[str, Any] | None, client: Any = None) -> str:
         """``since <time>`` (workflow state) and link counts for the header; empty when unknown.
@@ -241,10 +286,11 @@ class RecordView(Vertical, can_focus=True):
         if record is None:
             return ""
         entered: str | None = None
-        try:
-            entered = (client or self.client).workflow_status(record["id"]).entered_at
-        except (*CLIENT_ERRORS, NotImplementedError):
-            pass
+        if self._permit is None or dates_stored_state(self._permit[0]):
+            try:
+                entered = (client or self.client).workflow_status(record["id"]).entered_at
+            except (*CLIENT_ERRORS, NotImplementedError):
+                pass
         try:
             counts = self.client.link_counts([record["id"]]).get(record["id"])
         except (*CLIENT_ERRORS, NotImplementedError):
@@ -257,6 +303,8 @@ class RecordView(Vertical, can_focus=True):
             header.update(f"{self.key} · not found")
             return
         parts = header_parts(record, badges, technical=mode_of(self.app).technical)
+        if self._permit is not None:
+            parts = replace(parts, status=self._permit[1])
         text = Text(f"{parts.identity}\n")
         text.append(
             parts.status, style=state_style(parts.status) or None

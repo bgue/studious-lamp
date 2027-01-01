@@ -742,7 +742,9 @@ def test_a_second_register_is_served_by_the_same_page(site: Site) -> None:
 # --- a phone -----------------------------------------------------------------------------------
 
 #: Opens each path at 390 px (no trace) and prints, per page, how far the document is wider than
-#: the window, and for a log how far its table's card scrolls and whether its end can be reached.
+#: the window, and for a log how far its table scrolls and whether every shown cell of its rows is
+#: inside it (a log reads as cards on a phone; a hidden column has no box). Then it taps a row of
+#: the log and prints whether its panel and buttons are on the screen.
 _JS = """
 const { chromium } = require('playwright');
 (async () => {
@@ -751,7 +753,7 @@ const { chromium } = require('playwright');
   const context = await browser.newContext({ viewport: { width: 390, height: 800 } });
   await context.addCookies([{ name: 'tl_session', value: token, url: base }]);
   const page = await context.newPage();
-  const found = [];
+  const found = [], tapped = [];
   for (const [path, click] of JSON.parse(paths)) {
     await page.goto(base + path);
     if (click) {
@@ -764,12 +766,26 @@ const { chromium } = require('playwright');
       const card = document.querySelector('#log-table');
       if (!card) return [wide, null, null];
       const over = card.scrollWidth - card.clientWidth;
-      card.scrollLeft = card.scrollWidth;
-      const last = card.querySelector('thead th:last-child').getBoundingClientRect();
-      return [wide, over, last.right <= card.getBoundingClientRect().right + 1];
+      const edge = card.getBoundingClientRect();
+      const cells = [...card.querySelectorAll('tbody td')]
+        .map((td) => td.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      const inside = cells.every((box) => box.left >= edge.left - 1 && box.right <= edge.right + 1);
+      return [wide, over, cells.length > 1 && inside];
     }));
+    if (click || !(await page.$('#log-table'))) continue;
+    await page.setViewportSize({ width: 390, height: 420 });  // the row is far below its panel
+    await page.evaluate(() => { document.querySelector('#log-panel').textContent = ''; });
+    await page.click('#log-table tbody tr:last-child');
+    await page.waitForFunction(() => document.querySelector('#log-panel').textContent !== '');
+    tapped.push(await page.evaluate(() => {
+      const top = document.querySelector('#log-panel').getBoundingClientRect().top;
+      const act = document.querySelector('#log-actions button').getBoundingClientRect();
+      return [Math.abs(top) < 2, act.top >= 0 && act.bottom <= innerHeight, act.height >= 44];
+    }));
+    await page.setViewportSize({ width: 390, height: 800 });
   }
-  console.log(JSON.stringify(found));
+  console.log(JSON.stringify({ found, tapped }));
   await browser.close();
 })();
 """
@@ -825,8 +841,11 @@ def test_no_horizontal_scroll_on_a_phone(site: Site) -> None:
         server.should_exit = True
         thread.join(timeout=10)
     assert done.returncode == 0, done.stderr[-2000:]
-    found = json.loads(done.stdout)
+    answer = json.loads(done.stdout)
+    found = answer["found"]
+    # a tap brings the row's panel and its buttons into view
+    assert answer["tapped"] == [[True, True, True]], answer
     assert [wide for wide, _, _ in found] == [0] * len(paths)  # the page never scrolls
-    for wide_table in found[:3]:  # the log: its card scrolls, to the last column
-        assert wide_table[1] > 0 and wide_table[2] is True, found
+    for log in found[:3]:  # the log: nothing of a row is off the screen, and nothing scrolls
+        assert log[1] == 0 and log[2] is True, found
     assert [over for _, over, _ in found[3:]] == [None, None]

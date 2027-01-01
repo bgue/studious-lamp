@@ -36,6 +36,7 @@ from tl_mod_assign.walk_world import (
     answer_of_response,
     assert_hidden_equals_missing,
 )
+from tl_mod_route import errors
 from tl_mod_route.errors import (
     MSG_ASSIGNMENT_MISMATCH,
     MSG_EVIDENCE,
@@ -47,6 +48,7 @@ from tl_testkit.api.harness import Harness
 from tl_testkit.forms.forms_world import World as FormsWorld
 from tl_testkit.forms.forms_world import two_fields
 from tl_web import csrf
+from tl_web.pages import steps
 
 OWN = "http://127.0.0.1"  # the test origin (conftest.OWN)
 PROJECT = "P123"
@@ -109,12 +111,24 @@ class Site:
     ) -> Any:
         """A record-step post as ``who`` (a reader name) for traveler ``key``."""
         session = self.tokens[who] if token is None else token
-        body = {"csrf": self.csrf_of(session), **(fields or {})}
+        body = {"csrf": self.csrf_of(session), **self.seen(key, step), **(fields or {})}
         return self.client.post(
             STEP_PATH.format(project=PROJECT, key=key, step_key=step),
             data=body,
             headers={"Origin": OWN, "Cookie": f"tl_session={session}"},
         )
+
+    def seen(self, key: str, step: str) -> dict[str, str]:
+        """The two hidden values the traveler page renders for the step."""
+        rows = self.w.rows(
+            "SELECT t.route_hash AS h, s.attempt AS a FROM cur_route_traveler t "
+            "JOIN cur_core_record r ON r.id = t.id LEFT JOIN cur_route_traveler_step s "
+            "ON s.traveler_id = t.id AND s.step_key = :s WHERE r.key = :k ORDER BY s.attempt DESC",
+            k=key,
+            s=step,
+        )
+        found = rows[0] if rows else {"h": "0" * 64, "a": None}
+        return {"route_hash": str(found["h"]), "attempt": str(found["a"] or 1)}
 
     def facts(self) -> list[dict[str, Any]]:
         rows = self.w.rows("SELECT payload FROM events WHERE event_type = :t", t="Step.Recorded")
@@ -331,6 +345,20 @@ NOT_A_TIME = "that is not a date and time"
 DONE_ON = 'name="done_on"'
 
 
+def set_site_zone(site: Site) -> None:
+    """Put the site of the walk in ``ZONE``."""
+    change = partial(handle_change_setting, check_writer=False)
+    with open_uow(site.w.db) as uow:
+        change(
+            uow,
+            ChangeSetting(
+                actor="user:ada", source="test", scope="company",
+                key=sitetime.KEY_TIME_ZONE, layer="company", value=ZONE, reason="test",
+                accept_risk=True,
+            ),
+        )  # fmt: skip
+
+
 class Pour:
     """A traveler whose ``pour`` (a form and one photo) is ready, on a site in ``ZONE``."""
 
@@ -348,16 +376,7 @@ class Pour:
         ).stream_id  # fmt: skip
         forms.call("ada", "PublishFormTemplate", template_id=template)
         self.submission = w.key(forms.submit("uma", str(template)).stream_id)
-        change = partial(handle_change_setting, check_writer=False)
-        with open_uow(w.db) as uow:
-            change(
-                uow,
-                ChangeSetting(
-                    actor="user:ada", source="test", scope="company",
-                    key=sitetime.KEY_TIME_ZONE, layer="company", value=ZONE, reason="test",
-                    accept_risk=True,
-                ),
-            )  # fmt: skip
+        set_site_zone(site)
 
     def upload(self, n: int, actor: str = "user:rob") -> str:
         body = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01%08d" % n).ljust(120, b"x")
@@ -374,6 +393,7 @@ class Pour:
             STEP_PATH.format(project=PROJECT, key=self.key, step_key="pour"),
             data={
                 "csrf": self.site.csrf_of(session),
+                **self.site.seen(self.key, "pour"),
                 "quantity": "12.5",
                 "submission": self.submission,
                 "upload_ids": uploads,
@@ -397,16 +417,19 @@ def wall(age: timedelta) -> tuple[str, datetime]:
     return instant.astimezone(ZoneInfo(ZONE)).strftime("%Y-%m-%dT%H:%M"), instant
 
 
-def test_done_on_is_only_on_a_step_that_takes_photos(pour: Pour) -> None:
+def test_done_on_is_on_every_record_form(pour: Pour) -> None:
     session = pour.site.tokens["rob"]
     page = pour.site.client.get(
         f"/web/p/{PROJECT}/travelers/{pour.key}", headers={"Cookie": f"tl_session={session}"}
     ).text
-    # formwork and rebar take no photos and have their record forms; only pour has the field
+    # formwork and rebar take no photos and pour does: every record form has the field
     assert f"{pour.key}/steps/formwork/record" in page
-    assert page.count('name="quantity"') == 1 and page.count('/record" hx-post') > 1
-    assert page.count(DONE_ON) == 1 and "Done on (leave empty for now)" in page
-    assert page.index(DONE_ON) > page.index(f"{pour.key}/steps/pour/record")
+    forms = page.count('/record" hx-post')
+    assert page.count('name="quantity"') == 1 and forms > 1
+    assert page.count(DONE_ON) == forms and "Done on (leave empty for now)" in page
+    for step in ("formwork", "pour"):
+        form = page.split(f'/steps/{step}/record" hx-post', 1)[1].split("</form>", 1)[0]
+        assert DONE_ON in form, step
 
 
 def test_done_on_is_the_sites_wall_clock_and_reaches_back_100_hours_with_a_photo(
@@ -433,6 +456,28 @@ def test_a_time_the_clock_skips_or_repeats_has_one_instant(
     monkeypatch.setattr(sitetime, "zone_of", lambda conn, scope: ZoneInfo("America/Toronto"))
     found = site_instant(site.harness.app.state.ctx, PROJECT, typed)
     assert found == datetime.fromisoformat(instant)
+
+
+def test_a_plain_step_recorded_with_done_on_yesterday_is_dated_yesterday(site: Site) -> None:
+    set_site_zone(site)
+    value, instant = wall(timedelta(hours=24))
+    key = site.w.key(site.w.open_traveler)
+    sent = site.post("rob", key, "formwork", fields={"done_on": value})
+    assert sent.status_code == 200 and CREATED in sent.text, sent.text
+    done_at = site.facts()[-1]["done_at"]
+    assert datetime.fromisoformat(done_at.replace("Z", "+00:00")) == instant
+
+
+def test_a_plain_step_done_on_older_than_the_late_window_is_refused_and_writes_nothing(
+    site: Site,
+) -> None:
+    set_site_zone(site)
+    value, _ = wall(timedelta(hours=100))  # a step with no photo has the 72 hour window
+    key = site.w.key(site.w.open_traveler)
+    before = site.ledger()
+    sent = site.post("rob", key, "formwork", fields={"done_on": value})
+    assert sent.status_code == 422 and f"! {MSG_TOO_LATE}" in sent.text
+    assert site.ledger() == before
 
 
 def test_an_empty_done_on_is_now(pour: Pour) -> None:
@@ -502,3 +547,34 @@ def test_over_http_no_photo_and_an_unknown_file_answer_alike(pour: Pour) -> None
     none = send([])
     assert none[0] == 422 and MSG_TOO_LATE in none[1]
     assert send(["01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"]) == none
+
+
+def test_a_form_without_the_attempt_or_the_hash_or_with_another_writes_nothing(site: Site) -> None:
+    key = site.w.key(site.w.open_traveler)
+    good = site.seen(key, "formwork")
+    before = site.ledger()
+    for wrong in (
+        {"attempt": ""},
+        {"route_hash": ""},
+        {"attempt": "2"},
+        {"route_hash": "0" * 64},
+        {"route_hash": "x"},
+    ):
+        sent = site.post("rob", key, "formwork", fields={**good, **wrong})
+        assert sent.status_code == 409 and f"! {errors.MSG_ROUTE_MOVED}" in sent.text, wrong
+    assert site.ledger() == before
+
+
+def test_the_page_renders_what_its_form_posts_back(site: Site) -> None:
+    key = site.w.key(site.w.open_traveler)
+    page = site.client.get(
+        f"/web/p/{PROJECT}/travelers/{key}",
+        headers={"Cookie": f"tl_session={site.tokens['rob']}"},
+    ).text
+    form = page.split('/steps/formwork/record" hx-post', 1)[1].split("</form>", 1)[0]
+    for name, value in site.seen(key, "formwork").items():
+        assert f'name="{name}" value="{value}"' in form, name
+
+
+def test_the_route_text_is_the_handlers() -> None:
+    assert steps.MSG_ROUTE_MOVED == errors.MSG_ROUTE_MOVED

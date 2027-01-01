@@ -16,6 +16,7 @@ or reviews, voids, publishes or retires anything. The routes of the module stay 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal
 
@@ -24,7 +25,7 @@ from pydantic import Field
 from tl_core import confidentiality
 from tl_core.intent import Intent
 from tl_core.services import proposals
-from tl_core.services.errors import RecordNotFoundError
+from tl_core.services.errors import InvalidProposalError, RecordNotFoundError
 from tl_core.services.queries import get_record
 from tl_mcp.context import McpContext
 from tl_mcp.errors import MAX_PART, guarded, resource_name
@@ -32,8 +33,8 @@ from tl_mcp.intent_param import IntentParam
 from tl_mcp.schedule_read_tools import READ_ONLY
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -158,6 +159,65 @@ def get_form_submission_impl(ctx: McpContext, *, project: str, key: str) -> view
     return found
 
 
+#: How much of a text answer the line shows when not every answer fits.
+MAX_SHOWN = 40
+
+
+def _answer(answer: dict[str, Any]) -> list[str | proposals.Free]:
+    """``<question>=<value>`` and the answer's other parts, as the agent sent them; only a text
+    may be cut."""
+    parts: list[str | proposals.Free] = [
+        proposals.named(str(answer.get("q"))),
+        "=",
+        proposals.quoted(answer.get("value")),
+    ]
+    for name, value in answer.items():
+        if name not in ("q", "value") and value is not None:
+            parts += [f" {proposals.named(name)} ", proposals.quoted(value)]
+    return parts
+
+
+def _listed(answers: Sequence[Sequence[str | proposals.Free]]) -> list[str | proposals.Free]:
+    line: list[str | proposals.Free] = []
+    for number, parts in enumerate(answers):
+        line += [", " if number else "", *parts]
+    return line
+
+
+def _short(part: str | proposals.Free) -> str:
+    if isinstance(part, str):
+        return part
+    return part.text if len(part.text) <= MAX_SHOWN else part.text[:MAX_SHOWN] + "..."
+
+
+def answers_line(
+    head: list[str | proposals.Free], answers: list[dict[str, Any]]
+) -> list[str | proposals.Free]:
+    """The line of a filled form: ``head`` (which holds the full count) and one part per answer.
+    When that does not fit, the answers from the start with every long text cut to ``MAX_SHOWN``,
+    as many as fit beside the whole head, and how many more there are."""
+    parts = [_answer(a) for a in answers]
+    line = [*head, *_listed(parts)]
+    if _fits(line):
+        return line
+    whole: list[str | proposals.Free] = [p if isinstance(p, str) else p.text for p in head]
+    found: list[str | proposals.Free] = []
+    for shown, answer in enumerate(parts):
+        longer = [*found, ", " if shown else "", *map(_short, answer)]
+        if not _fits([*whole, *longer, f", and {len(parts)} more"]):
+            return [*head, *found, f"{', ' if shown else ''}and {len(parts) - shown} more"]
+        found = longer
+    return [*head, *found]
+
+
+def _fits(line: list[str | proposals.Free]) -> bool:
+    try:
+        proposals.program_summary(line, None)
+    except InvalidProposalError:
+        return False
+    return True
+
+
 def propose_form_submission_impl(
     ctx: McpContext,
     *,
@@ -186,12 +246,19 @@ def propose_form_submission_impl(
         subject_id=subject_id,
         answers=answers,
     )
+    line: list[str | proposals.Free] = [
+        "Submit form ",
+        proposals.quoted(template.title or template_key),
+        f" v{template.version}",
+        *proposals.details(("about", subject_key), say=proposals.named),
+        f", {len(answers)} answers: ",
+    ]
     view = proposals.submit(
         ctx.factory,
         tool=PROPOSE_SUBMISSION,
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Submit form {template.title or template_key}",
+        summary=proposals.program_summary(answers_line(line, answers), summary),
     )
     return _result(view)
 
@@ -288,7 +355,7 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
             str | None,
             Field(min_length=1, max_length=MAX_PART, description="The record the form is about."),
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a filled form.

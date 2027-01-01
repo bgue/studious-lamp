@@ -5,9 +5,12 @@
 <h1>Reconfigure traveler</h1>
 <p><a href="{{ back }}">Traveler {{ key }}</a></p>
 <p>Target version {{ version }} of {{ package }}</p>
+<p>Route: {{ route_changes|join("; ") or "no change" }}</p>
 <p>Added: {{ added|join(", ") or "none" }}</p>
 <p>Dropped: {{ dropped|join(", ") or "none" }}</p>
 <p>Changed: {{ changed|join(", ") or "none" }}</p>
+<p>Differences: {{ differences|join("; ") or "none" }}</p>
+<p>Planned quantities: {{ quantities|join("; ") or "none" }}</p>
 <p>Kept: {{ kept|join("; ") or "none" }}</p>
 <p>Inspections to plan: {{ to_plan|join(", ") or "none" }}</p>
 <p>Inspections to cancel: {{ to_cancel|join(", ") or "none" }}</p>

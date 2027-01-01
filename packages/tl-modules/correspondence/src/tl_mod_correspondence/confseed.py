@@ -338,7 +338,7 @@ def seed_hidden_world(
                         domain="general",
                         subtype="letter",
                     ),
-                    summary=f"{TOKENS[kind]} triage",
+                    summary=proposals.program_summary([f"{TOKENS[kind]} triage"], None),
                 )
             extra[f"{kind}_proposal"] = proposal.proposal_id
     _ensure_documents_actor(db)

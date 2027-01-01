@@ -23,8 +23,8 @@ from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.intent_param import IntentParam
 from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     PROPOSES,
+    AgentSummary,
     ProposalResult,
-    Summary,
     _result,
 )
 
@@ -61,12 +61,32 @@ def propose_issue_impl(
         intent=intent,
         **{name: value for name, value in fields.items() if value is not None},
     )
+    # a deficiency with no category is raised as B (the handler's default)
+    category = command.category or ("B" if command.issue_type == "deficiency" else None)
+    line: list[str | proposals.Free] = [
+        "Raise issue: ",
+        proposals.quoted(title),
+        f", {command.issue_type}",
+        *proposals.details(
+            ("severity", command.severity),
+            ("category", category),
+            ("due", command.due_on),
+            ("about", about_key),
+            say=proposals.named,
+        ),
+        *proposals.details(
+            ("area", command.area),
+            ("system", command.system),
+            ("owner", command.owner_ref),
+            ("description", command.description),
+        ),
+    ]
     view = proposals.submit(
         ctx.factory,
         tool="propose_issue",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Raise issue: {title}",
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 
@@ -111,7 +131,7 @@ def register_issue_tools(server: MCPServer, ctx: McpContext) -> None:
         due_on: Annotated[
             str | None, Field(max_length=10, description="The due date, YYYY-MM-DD.")
         ] = None,
-        summary: Summary = None,
+        summary: AgentSummary = None,
         intent: IntentParam = None,
     ) -> ProposalResult:
         """Propose a new quality issue.

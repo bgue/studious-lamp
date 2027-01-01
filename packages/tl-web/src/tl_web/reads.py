@@ -43,10 +43,13 @@ from tl_api.routes import constraints as constraint_routes
 from tl_api.routes import correspondence as correspondence_routes
 from tl_api.routes import documents as documents_routes
 from tl_api.routes import engineering as engineering_routes
+from tl_api.routes import feed as feed_routes
 from tl_api.routes import files as files_routes
+from tl_api.routes import insp as insp_routes
 from tl_api.routes import links as links_routes
 from tl_api.routes import locations as locations_routes
 from tl_api.routes import materials as materials_routes
+from tl_api.routes import punch as punch_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
 from tl_api.routes import registers as register_routes
@@ -58,6 +61,7 @@ from tl_core.auth.module_roles import holder_for_principal
 from tl_core.auth.types import Principal
 from tl_mod_forms import routes as forms_routes
 from tl_mod_models import routes as models_routes
+from tl_mod_permits import routes as permits_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
@@ -75,12 +79,16 @@ if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as
         TravelerDetail,
         TravelerPage,
     )
+    from tl_core.services.feed_queries import FeedPage
     from tl_core.services.link_trace import TraceNode
     from tl_mod_correspondence import reports_technical
     from tl_mod_correspondence import views as correspondence_views
     from tl_mod_correspondence import views_domain as correspondence_domain_views
     from tl_mod_documents import views as document_views
     from tl_mod_models.routes import ModelBody, ModelDetail
+    from tl_mod_permits import iso_views as permit_iso_views
+    from tl_mod_permits import views as permit_views
+    from tl_mod_quality import insp_views as inspection_views
 
 #: Link counts are asked in chunks, as ``ApiClient`` does (the route takes at most 500 ids).
 COUNTS_CHUNK = 200
@@ -164,6 +172,13 @@ MIRRORS: dict[str, str] = {
     "get_register_record": "get_register_record",
     "export_register": "export_register",
     "register_options": "list_register_options",
+    "list_inspections": "list_inspections",
+    "get_inspection": "get_inspection",
+    "list_permits": "list_permits",
+    "get_permit_board": "get_permit_board",
+    "get_permit": "get_permit",
+    "list_gas_tests": "list_gas_tests",
+    "feed_page": "get_feed",
 }
 
 
@@ -745,7 +760,8 @@ class WebReadClient:
     def _call_view(
         self, route: Callable[..., Any], reader: Callable[..., str], word: str, **params: Any
     ) -> Any:
-        """A route read of a module (``route.view``, ``assign.view``): its ``guard(VIEW_WORD)``
+        """A route read of a module (``route.view``, ``assign.view``): the ``guard`` of its
+        ``reader``, whose action is ``word`` (a closed one where agents may not read),
         runs first, in the request's context. The route's ``Reader`` nests that guard, so
         ``guard_action`` cannot see it: this runs the same authorizer checks and then the route
         module's own access-word check (its public ``view_reader``)."""
@@ -793,12 +809,12 @@ class WebReadClient:
     def preview_reconfiguration(
         self, project: str, key: str, target_version: int | None = None
     ) -> ReconfigurationPreview:
-        """What a reconfigure of one traveler would do (``route.view``); a hidden or missing one
-        raises the route's 404, a refused plan the command's own error."""
+        """What a reconfigure of one traveler would do (``route.view``, no agent); a hidden or
+        missing one raises the route's 404, a refused plan the command's own error."""
         found: ReconfigurationPreview = self._call_view(
             route_routes.preview_reconfiguration,
-            route_routes.view_reader,
-            route_routes.VIEW_WORD,
+            route_routes.reconfiguration_reader,
+            route_routes.RECONFIGURATION_ACTION,
             project=project,
             key=key,
             target_version=target_version,
@@ -808,12 +824,12 @@ class WebReadClient:
     def list_reconfiguration_due(
         self, project: str, *, after: str | None = None, limit: int = 50
     ) -> DuePage:
-        """The travelers behind their route, by key (``route.view``), a page of at most ``limit``
-        the viewer may read; ``next`` is the last key examined, ``None`` at the end."""
+        """The travelers behind their route, by key (``route.view``, no agent), a page of at most
+        ``limit`` the viewer may read; ``next`` is the last key examined, ``None`` at the end."""
         found: DuePage = self._call_view(
             route_routes.list_reconfiguration_due,
-            route_routes.view_reader,
-            route_routes.VIEW_WORD,
+            route_routes.reconfiguration_reader,
+            route_routes.RECONFIGURATION_ACTION,
             project=project,
             after=after,
             limit=limit,
@@ -873,8 +889,8 @@ class WebReadClient:
         """The caller's open work whose window holds ``today`` (the server date when absent)."""
         found: list[AssignmentDetail] = self._call_view(
             assign_routes.my_work_today,
-            assign_routes.view_reader,
-            assign_routes.VIEW_WORD,
+            assign_routes.my_work_reader,
+            assign_routes.MY_WORK_ACTION,
             project=project,
             today=today,
         )
@@ -1058,3 +1074,132 @@ class WebReadClient:
             field=field,
             q=query,
         )
+
+    # --- inspections, permits and the feed (P2-WEB A-T02): read mirrors ------------------------
+
+    def list_inspections(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        point: str | None = None,
+        area: str | None = None,
+        inspector: str | None = None,
+        subject: str | None = None,
+        for_key: str | None = None,
+        limit: int = 200,
+    ) -> inspection_views.InspectionPage:
+        """The inspections a viewer may read, by key; hidden ones are left out."""
+        found: inspection_views.InspectionPage = self._call_view(
+            insp_routes.list_inspections,
+            punch_routes._view_reader,
+            "document.read",
+            project=project,
+            state=state,
+            point=point,
+            area=area,
+            inspector=inspector,
+            subject=subject,
+            for_=for_key,
+            limit=limit,
+        )
+        return found
+
+    def get_inspection(self, project: str, key: str) -> inspection_views.InspectionDetail:
+        """One inspection with its answers; a hidden or missing one raises the route's 404."""
+        found: inspection_views.InspectionDetail = self._call_view(
+            insp_routes.get_inspection,
+            punch_routes._view_reader,
+            "document.read",
+            project=project,
+            key=key,
+            principal=self._principal,
+        )
+        return found
+
+    def list_permits(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        permit_kind: str | None = None,
+        area: str | None = None,
+        holder: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> permit_views.PermitPage:
+        """The permits a viewer may read, by key; hidden ones are left out."""
+        found: permit_views.PermitPage = self._call_view(
+            permits_routes.list_permits,
+            permits_routes._view_reader,
+            "document.read",
+            project=project,
+            state=state,
+            permit_kind=permit_kind,
+            area=area,
+            holder=holder,
+            limit=limit,
+            offset=offset,
+        )
+        return found
+
+    def get_permit_board(
+        self, project: str, *, area: str | None = None
+    ) -> permit_views.PermitBoard:
+        """The live permits of a project by area, as the board route answers them."""
+        found: permit_views.PermitBoard = self._call_view(
+            permits_routes.get_permit_board,
+            permits_routes._view_reader,
+            "document.read",
+            project=project,
+            area=area,
+        )
+        return found
+
+    def get_permit(self, project: str, key: str) -> permit_views.PermitDetail:
+        """One permit with its fields; a hidden or missing one raises the route's 404."""
+        found: permit_views.PermitDetail = self._call_view(
+            permits_routes.get_permit,
+            permits_routes._view_reader,
+            "document.read",
+            project=project,
+            key=key,
+            principal=self._principal,
+        )
+        return found
+
+    def list_gas_tests(self, project: str, permit_key: str) -> list[permit_iso_views.GasRow]:
+        """The gas tests of one permit, newest first (the JSON list, not the export text)."""
+        found: list[permit_iso_views.GasRow] = self._call_view(
+            permits_routes.list_gas_tests,
+            permits_routes._view_reader,
+            "document.read",
+            project=project,
+            key=permit_key,
+            fmt=None,
+        )
+        return found
+
+    def feed_page(
+        self,
+        scope: str,
+        *,
+        record_id: str | None = None,
+        include_linked: bool = False,
+        tag: str | None = None,
+        item_type: str | None = None,
+        limit: int = 50,
+        before_seq: int | None = None,
+    ) -> FeedPage:
+        """One page of a scope's feed, newest first, as ``GET /feed`` answers it."""
+        found: FeedPage = self._call(
+            feed_routes.get_feed,
+            scope=scope,
+            record_id=record_id,
+            include_linked=include_linked,
+            tag=tag,
+            item_type=item_type,
+            limit=limit,
+            before_seq=before_seq,
+        )
+        return found

@@ -18,7 +18,9 @@ unset TL_SCHEMA_DIR TL_ENV
 
 # `uv` prints a harmless UV_NATIVE_TLS deprecation warning on every call in the build container.
 quiet() { "$@" 2> >(grep -v 'UV_NATIVE_TLS' >&2); }
-tl() { quiet uv run tl "$@"; }
+# TL_ENV=dev for `tl` only: the demo account and its session work in a dev setup, and the server
+# refusals below set (or leave unset) TL_ENV themselves
+tl() { TL_ENV=dev quiet uv run tl "$@"; }
 step() { printf '\n== %s\n' "$*"; }
 expect() { # expect <text> <pattern>
   if ! grep -Eq -- "$2" <<<"$1"; then
@@ -29,7 +31,9 @@ expect() { # expect <text> <pattern>
 }
 
 step "A temporary dev ledger with three records"
-tl init
+export TL_SESSION_FILE="$workdir/session.json" # the sign-in stays inside the temporary directory
+tl init --dev >/dev/null
+printf 'demo\n' | tl login demo --password-stdin >/dev/null
 tl record create --project P123 --key V-1 --title "Valve one" >/dev/null
 tl record create --project P123 --key V-2 --title "Valve two" >/dev/null
 tl record create --project P123 --key V-3 --title "Valve three" >/dev/null

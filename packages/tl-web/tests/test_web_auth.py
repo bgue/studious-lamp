@@ -258,7 +258,7 @@ def test_home_goes_to_the_rfi_log_of_tl_project(
     assert user.get("/web/").status_code == 404  # no TL_PROJECT
     monkeypatch.setenv("TL_PROJECT", "P123")
     response = user.get("/web/")
-    assert response.status_code == 303 and response.headers["location"] == "/web/p/P123/rfis"
+    assert response.status_code == 303 and response.headers["location"] == "/web/p/P123/today"
     monkeypatch.setenv("TL_PROJECT", "P1/../x\r\nSet-Cookie: a=b")
     assert user.get("/web/").status_code == 404  # a hostile value is not followed
 
