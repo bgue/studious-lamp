@@ -38,3 +38,20 @@ Each on SQLite and Postgres. Mutants: sentinel, `from_id` branch removed, `to_id
 ## Gate
 The touched test files on both databases, `flock /tmp/claude-0/tl-pyright.lock just check`. The full suite runs on GitHub.
 If a `tests/confidentiality` case would need another expectation, do not edit it: give file, line and the new text in the report.
+
+## Round 2 (security review of cceb035f9..fd548f5a9: changes requested; the rule and the acts are right, side reads are not)
+One meaning everywhere: for a reader, a post that tags a record hidden from them does not exist, nor do its links.
+| F | Where | Do |
+|---|---|---|
+| F1 MD | `feed_queries.py` `_about_ids` | The hidden check runs first, with and without `include_linked`, and returns `[]`; the callers answer as for an unknown id. Test with a link made by `AddLink` from the post (a suggested link makes no card) |
+| F2 MD | `tl_core/numbering/detect.py` `suggest_chips`, `resolve_chips` | A `linked_to` that is a hidden record, or a post about one, counts as an unknown id: `link_status` null. Test both, in the service and through `POST /keys/detect` |
+| F3 MD | `tl_lake/sync.py` `_VISIBLE_ENDS`, `_visible_guard`, `_purge_hidden` | The row of `cur_links` also needs both ends to pass `not_hidden_item` for the lowest reader. A row copied before its post became hidden is purged by the same pass; a post that becomes readable again brings its links back (as `_links_of` does for records) |
+| F4 LO | `tl_mod_documents/reports.py` `document_register` | `stale_links` leaves out links from a hidden post |
+| F5 LO | `confidentiality.py` `hidden_event_streams` | No join of links and tags: take the ends the first query already returned, then read `cur_feed_tags` once by `item_id IN (ends)`, chunks of 500. 500 links of one post with 600 tags read at most about 600 tag rows. Keep the statement-count test |
+| F6 LO | `tests/services/test_hidden_post_links.py` | `flag`, `repin`, `verify`, the admin flag and retract, and `RepinDocumentLink` (`RecordNotFoundError`) join the parametrized act test |
+| F7 LO | `docs/reports/P2-READY/S7.md` | Bring it up to date (max 60 lines), checks of both rounds |
+F8 (an edited post's first text is readable again once the restricted tag is edited out) is S8, not here. A card in the
+feed of the open record that names the hidden post goes with S2.
+
+Allowed paths, added: `tl_core/numbering/detect.py`, `tl_lake/sync.py`, `tl_mod_documents/reports.py`, and the test files of
+those three. Mutants: sentinel, and one per F1 to F4. Gate: touched files on both databases, `just check`.
