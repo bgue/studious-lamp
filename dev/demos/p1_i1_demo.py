@@ -109,9 +109,11 @@ async def register(db: str, number: str) -> list[str]:
         async with app.run_test(size=(140, 42)) as pilot:
             await pilot.press("f8")
             await pilot.pause()
+            await app.workers.wait_for_complete()  # the log reads its rows off the UI thread
+            await pilot.pause()
             screen = app.screen
             assert isinstance(screen, TagRegisterScreen)
-            assert screen.query_one("#tags-table", DataTable).row_count >= 1
+            assert screen.query_one("#log-table", DataTable).row_count >= 1
             shown = [v.number for v in screen.shown]
             assert number in shown, shown
             return shown

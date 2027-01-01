@@ -327,7 +327,8 @@ async def record_scenario(pilot: Any) -> dict[str, Any]:
     lines = details.splitlines()
     found: list[int] = []
     for word in TIMELINE:  # each row after the one before it
-        pattern = re.compile(rf"\d{{4}}-\d{{2}}-\d{{2}}\s+\S+: {re.escape(word)}(\s|$)")
+        # a row of the timeline table: date, who (a name has spaces), event
+        pattern = re.compile(rf"\d{{4}}-\d{{2}}-\d{{2}}\s+\S.*?\s{{2,}}{re.escape(word)}(\s|$)")
         start = found[-1] + 1 if found else 0
         hits = [i for i, line in enumerate(lines) if i >= start and pattern.search(line)]
         assert hits, f"no timeline row {word!r} after line {start} on\n{details}"
