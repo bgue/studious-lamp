@@ -230,8 +230,12 @@ def test_a_folded_card_with_a_hidden_record_tells_nothing_of_it(
             )
     assert [c.event_count for c in cards(db, HIGHS["admin"], after)] == [2]
     restrict(db, monkeypatch, IWP, [made[1][0]])
+    # the card stays and counts, names and dates the readable constraint alone (P2-READY S2)
     for name, viewer in LOWS.items():
-        assert cards(db, viewer, after) == [], name
+        (card,) = cards(db, viewer, after)
+        assert (card.event_count, card.record_ids) == (1, (constraints[0],)), name
+        assert card.summary == "sue assigned a constraint", name
+        assert card.seq == max(e.seq for e in events_of(db) if e.stream_id == constraints[0]), name
     assert [c.event_count for c in cards(db, HIGHS["admin"], after)] == [2]
 
 
