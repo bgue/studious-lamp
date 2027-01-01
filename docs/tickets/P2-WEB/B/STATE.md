@@ -31,9 +31,7 @@ D7 2027-01-01 tags say they carry no class; B-T06
 (B-G1 approved by the owner 2027-01-01; B1 to B4 go on with the defaults)
 
 ## NEXT
-1. Dispatch B-S1 if not done; W1: B-T02 to B-T06 off p2/register.
-2. W2: B-T08, B-S2 (after B-T03 mrg). W3: B-T09.
-3. DONE: docs, full gate, demo both backends, one review of the range.
+1. DONE round: hosted full run at the closing head, demo on Postgres, STATUS line.
 
 ## REFS
 Specs docs/tickets/P2-WEB/B/*.md. No provided tests or stubs committed (B-T00 makes the stubs).
