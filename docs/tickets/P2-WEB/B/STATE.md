@@ -6,13 +6,14 @@ B-T01 p mrg f - read mirrors; B-G1 yes
 B-S1 p todo f - demo red; W0
 B-T02 t todo f - proposals; W1 on t00
 B-T03 t mrg f - weeks; W1 on t00
-B-T04 t todo f - commercial; W1 on t00
+B-T04 t mrg f - commercial; W1 on t00
 B-T05 t todo f - submissions; W1, spec ready
 B-T06 t todo f - tags; W1, spec ready
 B-T07 t abn - - folded into B-T08
 B-T08 t todo f - look-ahead; W2, spec ready
 B-S2 p todo f - week acts; W2, spec ready
 B-T09 t todo f - today entries; W3, spec ready
+B-T10 p todo f - rough spots; after S2, T09
 
 ## DEC
 D1 2027-01-01 12 units; intake, evidence trail, certified, checklists, toolcrib dropped; README table
