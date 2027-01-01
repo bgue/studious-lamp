@@ -37,7 +37,8 @@ Owner edits (`tests/confidentiality`, the sent value only): `test_rt1_walk.py` (
 Docs: route README, runbook `route-and-assign.md` (refusal rows), DEFERRED row "Package adoption by scope for a route" removed.
 
 ## Gates
-Before `p2/register` was merged in; for the head see the hosted run in `docs/reports/P2-RT2A.md`.
+At 350f8ef83: full hosted run 53059630081 green; demos P2-QUAL, P2-RT2A, P2-RT1, P2-COMPLETIONS, P2-REGISTER pass on sqlite and
+postgres; review re-check pass. Before `p2/register` was merged in:
 
 | Gate | Result |
 |---|---|
