@@ -695,14 +695,24 @@ def hidden_item_events(viewer: Viewer | None = None) -> tuple[str | None, dict[s
     has a record tag the viewer must not read; ``None`` when the viewer hides nothing.
 
     A card has one record tag per record and event, so a link event is here when either end is
-    hidden, and an action event when any of its targets is.
+    hidden, and an action event when any of its targets is. The other end of a link can be a post:
+    a post that tags a hidden record is hidden (``not_hidden_item``), and so is the event.
+
+    A caller that names the statement in a ``WITH`` writes ``AS MATERIALIZED``: SQLite otherwise
+    runs it once per row it is joined to.
     """
     sql = hidden_sql(viewer)
     if sql is None:
         return None, {}
     statement = (
+        # both lists are made once: a union written inside the ``IN`` is run again per tag row
+        f"WITH _cf_hid(id) AS MATERIALIZED ({sql}), "
+        "_cf_out(id) AS MATERIALIZED (SELECT id FROM _cf_hid UNION ALL "
+        "SELECT p.item_id FROM cur_feed_tags p "
+        "JOIN cur_feed_items q ON q.item_id = p.item_id AND q.item_type = 'post' "
+        "WHERE p.kind = 'record' AND p.record_id IN (SELECT id FROM _cf_hid)) "
         "SELECT h.item_id, h.seq FROM cur_feed_tags h "
-        f"WHERE h.kind = 'record' AND h.record_id IN ({sql})"
+        "WHERE h.kind = 'record' AND h.record_id IN (SELECT id FROM _cf_out)"
     )
     return statement, params_for(sql, viewer)
 
@@ -719,7 +729,7 @@ def not_hidden_item(item_expr: str, viewer: Viewer | None = None) -> tuple[str, 
     if events is None:
         return "1 = 1", {}
     clause = (
-        f"{item_expr} NOT IN (WITH _cf_ev AS ({events}) "
+        f"{item_expr} NOT IN (WITH _cf_ev AS MATERIALIZED ({events}) "
         "SELECT t.item_id FROM cur_feed_tags t "
         "LEFT JOIN _cf_ev e ON e.item_id = t.item_id AND e.seq = t.seq "
         "WHERE t.kind = 'record' AND t.item_id IN (SELECT item_id FROM _cf_ev) "

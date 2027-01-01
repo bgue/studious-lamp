@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.feed.types import FeedItem
@@ -22,7 +26,16 @@ from tl_core.services.feed_actions import (
     handle_retract_post,
 )
 from tl_core.services.feed_queries import get_post, list_feed
-from tl_core.services.links import AddLink, handle_add_link
+from tl_core.services.links import (
+    AcceptLink,
+    AddLink,
+    DeclineLink,
+    RetractLink,
+    handle_accept_link,
+    handle_add_link,
+    handle_decline_link,
+    handle_retract_link,
+)
 from tl_core.services.records import handle_create_record
 from tl_core.util import new_ulid
 from tl_mod_correspondence.testing import CorrWorld
@@ -246,6 +259,23 @@ class Items:
         for name in names:
             self.world.forge_item_event(self.ids[name], TOUCHED, CHANGE)
 
+    def file(self, name: str) -> None:
+        """A raw ``File.Uploaded`` of a new file on the item."""
+        file_id = new_ulid()
+        payload = {"file_id": file_id, "record_id": self.ids[name], "sha256": "0" * 64}
+        payload |= {"size": 1, "content_type": "text/plain", "filename": "a.txt"}
+        with open_uow(self.world.db) as uow:
+            uow.append(
+                stream_id=file_id,
+                stream_type="core.File",
+                scope=P1,
+                expected_version=0,
+                events=[NewEvent(event_type="File.Uploaded", payload=payload)],
+                actor="user:u",
+                source="test",
+                correlation_id="c",
+            )
+
     def link(self, one: str, other: str) -> None:
         """A raw ``Link.Added``: the command asks for access words, which Postgres enforces."""
         with open_uow(self.world.db) as uow:
@@ -369,6 +399,19 @@ def test_the_record_filter_matches_readable_events_only(items: Items) -> None:
     with cf.use_viewer(BOB):
         about_b = feed(items.world.db, item_type="card", record_id=items.ids["b"])
     assert not [i for i in about_b.items if "link" in i.summary]
+    # the link exists now and b has a readable card: a hidden record still has no neighbours
+    items.touch("b")
+    assert [c.record_ids for c in items.cards(BOB, record_id=items.ids["b"])] == [(items.ids["b"],)]
+    assert items.cards(BOB, record_id=items.ids["sec"], include_linked=True) == []
+
+
+def test_two_files_on_one_record_count_two(items: Items) -> None:
+    items.file("a")
+    items.file("a")
+    with cf.use_viewer(BOB):
+        page = feed(items.world.db, item_type="card")
+    (card,) = [i for i in page.items if "file" in i.summary]
+    assert (card.event_count, card.record_ids) == (2, (items.ids["a"],))
 
 
 def test_pages_follow_the_stored_seq_and_lose_nothing(items: Items) -> None:
@@ -403,6 +446,123 @@ def test_a_post_about_a_hidden_record_keeps_its_rule(items: Items) -> None:
         assert len(feed(items.world.db, item_type="post").items) == 1
 
 
+def first_id(items: Items, name: str) -> str:
+    """The card id made from the first touch of the item."""
+    found = items.world.scalar("SELECT event_id FROM events WHERE seq = :s", s=items.seqs(name)[0])
+    return f"card:{found}"
+
+
+def test_a_card_id_never_holds_a_hidden_events_id(items: Items) -> None:
+    items.touch("sec", "a")
+    (bobs,) = items.cards(BOB)
+    assert bobs.id == first_id(items, "a")
+    (all_of_it,) = items.cards(CTL)
+    assert all_of_it.id == first_id(items, "sec")
+    items.touch("b")  # an extended card keeps the reader's id
+    assert [c.id for c in items.cards(BOB)] == [bobs.id]
+
+
+# --- a card names no hidden post --------------------------------------------------------------
+
+BOTH = "see #P123-COR-0001 and #P123-COR-0003"  # a (open) and sec (restricted)
+
+
+def suggested_from_post(items: Items, body: str) -> tuple[str, str]:
+    """A post and its suggested link to item a: ``(post_id, link_id)``."""
+    with cf.system_view():
+        post_id = post(items.world.db, body)
+    link_id = items.world.scalar(
+        "SELECT link_id FROM cur_links WHERE from_id = :p AND to_id = :a",
+        p=post_id,
+        a=items.ids["a"],
+    )
+    return post_id, link_id
+
+
+def act_on_link(items: Items, act: str, link_id: str) -> None:
+    base: dict[str, Any] = {"actor": "user:mlee", "source": "t", "scope": P1, "link_id": link_id}
+    with cf.system_view(), open_uow(items.world.db) as uow:
+        if act == "accept":
+            handle_accept_link(uow, AcceptLink(**base))
+        elif act == "decline":
+            handle_decline_link(uow, DeclineLink(**base))
+        else:
+            handle_retract_link(uow, RetractLink(**base, reason="x"))
+
+
+def link_cards(items: Items, viewer: cf.Viewer, **kw: Any) -> tuple[list[FeedItem], dict[str, str]]:
+    with cf.use_viewer(viewer):
+        page = feed(items.world.db, item_type="card", **kw)
+    return [i for i in page.items if "link" in i.summary], page.labels
+
+
+def assert_names_no_post(items: Items, post_id: str, viewer: cf.Viewer) -> None:
+    for kw in ({}, {"record_id": items.ids["a"]}):
+        cards, labels = link_cards(items, viewer, **kw)
+        assert all(post_id not in c.record_ids for c in cards), (viewer.actor, cards)
+        assert post_id not in labels
+
+
+@pytest.mark.parametrize("act", ["accept", "decline", "retract"])
+def test_a_link_from_a_hidden_post_is_a_hidden_event(items: Items, act: str) -> None:
+    post_id, link_id = suggested_from_post(items, BOTH)
+    act_on_link(items, act, link_id)
+    assert link_cards(items, BOB)[0] == []
+    assert link_cards(items, BOB, record_id=items.ids["a"])[0] == []
+    assert_names_no_post(items, post_id, BOB)
+    (cleared,) = link_cards(items, CTL)[0]  # a suggestion itself makes no card
+    assert cleared.record_ids == (items.ids["a"],)
+    assert_names_no_post(items, post_id, CTL)  # a post is no record of a card
+
+
+def test_a_direct_link_from_a_hidden_post_is_a_hidden_event(items: Items) -> None:
+    with cf.system_view():
+        post_id = post(items.world.db, "only #P123-COR-0003")
+    items.ids["post"] = post_id
+    items.link("post", "a")
+    assert link_cards(items, BOB)[0] == []
+    assert_names_no_post(items, post_id, BOB)
+    (card,) = [c for c in link_cards(items, CTL)[0] if "added" in c.summary]
+    assert card.record_ids == (items.ids["a"],)
+
+
+def test_a_link_from_a_visible_post_names_the_record_alone(items: Items) -> None:
+    post_id, link_id = suggested_from_post(items, "see #P123-COR-0001")
+    act_on_link(items, "accept", link_id)
+    cards, labels = link_cards(items, BOB)
+    assert [(c.record_ids, c.event_count) for c in cards] == [((items.ids["a"],), 1)]
+    assert post_id not in labels
+
+
+# --- the readable events are computed once ------------------------------------------------------
+
+
+@contextmanager
+def statements() -> Iterator[list[str]]:
+    seen: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", note)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", note)
+
+
+def test_the_hidden_events_are_materialized_in_every_feed_statement(items: Items) -> None:
+    items.touch("a", "sec")
+    with statements() as seen:
+        items.cards(BOB, record_id=items.ids["a"])
+    for name in ("_cf_ev", "_tl_ev"):
+        # inlined, SQLite runs the join once per tag row: quadratic in the events of a card
+        with_it = [s for s in seen if f"{name} AS " in s]
+        assert with_it, name
+        assert all(s.count(f"{name} AS ") == s.count(f"{name} AS MATERIALIZED (") for s in with_it)
+    assert sum(s.count("_tl_ev AS MATERIALIZED (") for s in seen) == 2  # the filter and the count
+
+
 def test_a_card_of_5000_events_counts_in_full_and_names_twenty(items: Items) -> None:
     # an event type no projector folds: the 5000 streams are no rows of any table
     kind, change = "ScopeItem.Revised", {"changes": {}, "feed_policy": "none"}
@@ -421,8 +581,12 @@ def test_a_card_of_5000_events_counts_in_full_and_names_twenty(items: Items) -> 
             )
     items.world.forge_item_event(items.ids["sec"], kind, change)
     for viewer, count in ((BOB, 5001), (CTL, 5002)):
+        started = time.monotonic()
         with cf.use_viewer(viewer):
             page = feed(items.world.db, item_type="card")
+            about = feed(items.world.db, item_type="card", record_id=items.ids["a"])
+        assert time.monotonic() - started < 20  # generous: only a gross regression
+        assert about.items
         (card,) = [i for i in page.items if "revised" in i.summary]
         assert card.event_count == count and card.summary == f"u revised {count} scope items"
         assert len(card.record_ids) == 20 and card.record_ids[0] == items.ids["a"]
