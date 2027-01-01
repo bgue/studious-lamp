@@ -40,7 +40,8 @@ NOUN = "permit"
 WHERE = "Where"
 WORK = "Work"
 APPROVALS = "Approvals"
-GAS_TESTS = "Gas tests (UTC)"  # the zone is said once, so a line is ``Pass 14:05 by Uma``
+#: The zone is said once, the day on every line: an old Pass must not read as today's.
+GAS_TESTS = "Gas tests (UTC)"
 HISTORY = "History"
 NO_GAS_TESTS = "none taken"
 #: What a section of only dashes says instead (one line, not a column of ``—``).
@@ -170,10 +171,11 @@ def _state_line(row: PermitRow, renewable: bool) -> str:
 
 
 def _gas_lines(labels: Labels, gas_tests: Sequence[GasRow], technical: bool) -> list[str]:
-    """The newest gas tests, ``Pass 14:05 by Uma`` (UTC, said in the heading); no reading values."""
+    """The newest gas tests, ``Pass 2026-12-01 14:05 by Uma`` (UTC, said in the heading); no reading
+    values."""
     newest = sorted(gas_tests, key=lambda gas: gas.taken_at, reverse=True)[:GAS_LINES]
     return [
-        f"{humanize(gas.result)} {_utc(gas.taken_at):%H:%M} by "
+        f"{humanize(gas.result)} {_utc(gas.taken_at):%Y-%m-%d %H:%M} by "
         f"{_who(labels, gas.tester, technical)}"
         for gas in newest
     ]

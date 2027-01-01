@@ -50,6 +50,7 @@ from tl_tui import (
 )
 from tl_tui.action_ui import (
     ACTION_UI,
+    WEB_ACTION_UI,
     ActionUi,
     FormField,
     carried_unknown,
@@ -68,6 +69,7 @@ __all__ = [
     "ACTION_UI",
     "CREATE_UI",
     "REFUSAL",
+    "WEB_ACTION_UI",
     "ActionUi",
     "carried_unknown",
     "offered",
@@ -121,8 +123,14 @@ __all__ = [
     "visible_columns",
     "wbs_text",
     "without_keys",
+    "web_rows",
     "work_order_text",
 ]
+
+
+def web_rows() -> dict[str, ActionUi]:
+    """The rows the web runs: the terminal's and the web's own."""
+    return {**ACTION_UI, **WEB_ACTION_UI}
 
 
 _TONES = {"green": "done", "yellow": "waiting", "red": "bad"}

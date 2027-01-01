@@ -199,7 +199,11 @@ def test_the_sections_are_in_order_with_the_gas_tests_before_the_history(
 
 def test_the_gas_tests_are_newest_first_and_show_no_readings(client: FakeClient) -> None:
     gas = section_items(client, KEY_ACTIVE, "Gas tests (UTC)")
-    assert gas == ["Pass 08:20 by Uma Patel", "Pass 07:40 by Uma Patel", "Fail 07:10 by Uma Patel"]
+    assert gas == [
+        "Pass 2026-12-01 08:20 by Uma Patel",
+        "Pass 2026-12-01 07:40 by Uma Patel",
+        "Fail 2026-12-01 07:10 by Uma Patel",
+    ]
     text = "\n".join(str(item) for item in gas)
     for reading in ("35", "20.9", "MX6", "ppm", "%"):
         assert reading not in text
@@ -235,7 +239,7 @@ def test_at_most_five_gas_tests_show_on_the_page() -> None:
     page = permit_page(detail.get_permit(PROJECT, KEY_ACTIVE), gas, PEOPLE)
     items = next(s for s in page.sections if s.heading == "Gas tests (UTC)").items
     assert len(items) == 5
-    assert items[0] == "Pass 06:07 by Uma Patel"
+    assert items[0] == "Pass 2026-12-01 06:07 by Uma Patel"
 
 
 def test_the_approvals_show_the_ticked_precautions_and_the_history_the_reasons(
