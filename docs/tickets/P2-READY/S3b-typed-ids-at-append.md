@@ -37,6 +37,23 @@ The S3 spec and report, `tl_core/confidentiality.py` (`SCANNED_STREAM_TYPES`, `p
    `CreateIwp` has for its foreman. `tl_web/pages/step_confirm.py`: an id in the location shows the id message (F9).
 7. Test helpers that build keys with an id (techreg and completions `testing.py` and tests) build them another way.
 
+## Decided after round 1 (ADR-0103 row 16; the table of evidence is in the S3 report on the branch)
+a. **Form answers.** `ProposableCommand` gets an optional last field `reference_paths: Callable[[Connection, Command],
+   frozenset[str]] | None = None`: dotted paths (`answers.3.value`) the module says are references for THIS command. The
+   forms module answers from the named template (questions of kind `record`), never from the value. Unknown template or
+   question: no path. `check_lookups` already answers alike for a hidden and a never-made id. The summary may quote them.
+b. **Append** does not walk `command` and `parameters` of a `core.Proposal`: `proposals.py` is the only writer of that
+   stream and has walked them with (a). A test pins that no other source file appends that stream type.
+c. **Never a reference**, whatever the key's name: anything below `psets`, `values`, `inputs`, `parameters`, `answers` (but
+   for a), or below a change key `psets.*`.
+d. **Per command or event**, not by name alone: `system` is a reference in `AssignMembers`, typed in `RaisePunchItem`;
+   `iwp`, `items` of `AddIwpScope`; `targets` of `InvokeAction`; `target`, `goal_ref` of `intent`; `cause_ref` of
+   `Step.Added`; `gate_inspections.*`; `trigger` of `SampleSelected`; `checks[].resolve_via[].key`.
+e. `Proposal.Failed.error` is the program's text, `result_stream_id` may be `thread:<id>`: both pass.
+f. `PostToFeed.post_id` in a proposal is not a reference: an id there is refused.
+g. The recording hook is `scratchpad/s3b/hook/s3b_record.py` (the brief gives the path). The recording is done: do not
+   repeat it. Use it once at the end only for a module whose tests go red.
+
 ## Tests (red first)
 Use a really RESTRICTED register item against a never-made id, as a viewer without clearance (F7). For each of: proposal
 `key`, proposal property value, padded value, value nested ten deep, `propose_action` parameter, `foreman`, CreateItem
@@ -47,7 +64,7 @@ an emoji with U+FE0F passes. Both databases. Mutants: sentinel, whole-value test
 walked, append call removed, one unseen range removed.
 
 ## Allowed paths
-S3's, and `tl_core/typed_ids.py`, `tl_adapters/_unit.py`, `tl_api/errors.py` (one row), `tl_web/pages/step_confirm.py`,
+S3's, and `tl_core/typed_ids.py`, `tl_core/modules.py` (the one field), `tl_mod_forms/module.py` and `lookups.py`, `tl_adapters/_unit.py`, `tl_api/errors.py` (one row), `tl_web/pages/step_confirm.py`,
 the named test helpers, `packages/tl-core/tests/test_typed_ids.py`, `docs/reports/P2-READY/S3.md` (rewrite, max 60 lines).
 Never `tests/confidentiality`: if one of its files writes an id as typed text, give file, line and new text in the report.
 

@@ -3,11 +3,11 @@
 ## BOARD
 S2 p blk f 88bf9708d review passed; held, two protected test lines (ADR-0103)
 S7 p todo f - links of hidden posts; spec ready, off p2/register
-S3 p disp f 7c9e84578 review: changes (F1 HI, F2-F8 MD); round 2 is S3b
+S3 p disp f 8853063a6 S3b: evidence done, question answered (ADR-0103 row 16)
 S5 p todo f - impact counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
-T3 t todo f - null character 422
+T3 t mrg f f7c2488f8 null character 422
 S4 p todo f - after T2 merged
 S1 p todo f - spec ready; after S2 S3 mrg
 T1 t todo f - spec ready; after S1

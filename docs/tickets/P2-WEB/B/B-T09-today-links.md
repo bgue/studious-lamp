@@ -29,7 +29,7 @@ Update the module docstring: these six have no count.
 ## Acceptance
 ```
 just check
-uv run pytest packages/tl-web/tests/test_web_today.py -q
+uv run pytest packages/tl-web/tests/test_web_today.py packages/tl-web/tests/test_web_imports.py -q
 ```
 ## Tests to add
 In `test_web_today.py`: the six paths in `ORDER` and `NO_COUNT` at their places; six rows more in the parametrized
