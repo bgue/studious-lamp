@@ -12,9 +12,11 @@ from __future__ import annotations
 import re
 from datetime import date
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
+from tl_api.routes.route import site_wall, site_zone
 from tl_core.auth.types import Principal
 
 from tl_web.app import PROJECT_ID, render
@@ -40,9 +42,9 @@ def _day(value: str) -> date | None:
         return None
 
 
-def _when(value: str) -> str:
-    """A timestamp as minutes, for the history list."""
-    return value[:16].replace("T", " ")
+def _when(value: str, zone: ZoneInfo) -> str:
+    """A timestamp as minutes on the site's clock, for the history list."""
+    return site_wall(zone, value)
 
 
 def _line(line: Any, project: str) -> dict[str, Any]:
@@ -147,17 +149,18 @@ def assignment_page(request: Request, project: str, key: str) -> Response:
     if not PROJECT_ID.fullmatch(project):
         return not_found_page(request)
     client = _client(request)
+    zone = site_zone(request.app.state.ctx, project)  # read once per request
     detail = client.get_assignment(project, key)
     names = {p.actor: p.display_name for p in client.project_people(project)}
     history: list[tuple[str, str]] = [("Offered by", names.get(detail.offered_by, STRANGER))]
     if detail.accepted_at:
-        history.append(("Accepted", _when(detail.accepted_at)))
+        history.append(("Accepted", _when(detail.accepted_at, zone)))
     if detail.done_at:
-        history.append(("Done", _when(detail.done_at)))
+        history.append(("Done", _when(detail.done_at, zone)))
     if detail.confirmed_by:
         history.append(("Confirmed by", names.get(detail.confirmed_by, STRANGER)))
     if detail.confirmed_at:
-        history.append(("Confirmed", _when(detail.confirmed_at)))
+        history.append(("Confirmed", _when(detail.confirmed_at, zone)))
     if detail.cancel_reason:
         history.append(("Cancel reason", detail.cancel_reason))
     if detail.decline_reason:
@@ -169,9 +172,9 @@ def assignment_page(request: Request, project: str, key: str) -> Response:
     if detail.counter_reason:
         history.append(("Counter reason", detail.counter_reason))
     if detail.on_the_way_at:
-        history.append(("On the way", _when(detail.on_the_way_at)))
+        history.append(("On the way", _when(detail.on_the_way_at, zone)))
     if detail.on_site_at:
-        history.append(("On site", _when(detail.on_site_at)))
+        history.append(("On site", _when(detail.on_site_at, zone)))
     if detail.missed_reason:
         history.append(("Missed reason", detail.missed_reason))
     if detail.reassigned_from_key:  # None for a reader who may not read the source

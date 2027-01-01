@@ -18,6 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import PRINCIPAL_KEY, guard
 from tl_api.commands import command_spec, run_command
+from tl_api.routes.route import site_wall, site_zone
 from tl_core.auth.types import Principal
 
 from tl_web import csrf
@@ -74,6 +75,7 @@ def _page(request: Request, project: str, key: str) -> Response:
     if PROJECT_ID.fullmatch(project) is None:
         return not_found_page(request)
     client, _principal = _client(request)
+    zone = site_zone(request.app.state.ctx, project)  # read once per request
     detail = client.get_assignment(project, key)  # a hidden or missing one is the 404 page
     if detail.row.state != DONE:
         return render(request, "confirm.html", project=project, key=key, waiting=False, lines=[])
@@ -102,7 +104,7 @@ def _page(request: Request, project: str, key: str) -> Response:
                 "unit": step.unit if step is not None else None,
                 "recorders": step.recorders if step is not None else 0,
                 "disagrees": bool(step is not None and step.disagrees),
-                "done_at": step.done_at if step is not None else None,
+                "done_at": site_wall(zone, step.done_at if step is not None else None),
                 "attempt": step.attempt if step is not None else 0,
                 "seen": ",".join(seen[line.line_no]),
             }

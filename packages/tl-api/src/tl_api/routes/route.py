@@ -14,8 +14,9 @@ reconfiguration reads are ``tl_mod_route.reconfigure_reads`` (ADR-0070 d5).
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Final, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from tl_core import sitetime
@@ -23,6 +24,7 @@ from tl_core.auth.module_roles import holder_for_principal, normalise_word, requ
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.util import utcnow
 from tl_mod_route import reconfigure_reads
 from tl_mod_route import views as route_views
 from tl_mod_route.reconfigure_reads import DuePage, ReconfigurationPreview
@@ -41,6 +43,9 @@ __all__ = [
     "TravelerRow",
     "router",
     "site_instant",
+    "site_today",
+    "site_wall",
+    "site_zone",
     "view_reader",
 ]
 
@@ -113,6 +118,38 @@ def site_instant(ctx: ApiContext, project: str, wall: str) -> datetime | None:
         return datetime.fromisoformat(wall).replace(tzinfo=zone).astimezone(UTC)
     except (ValueError, OverflowError):  # no such day, or before year 1 in UTC
         return None
+
+
+def site_today(ctx: ApiContext, project: str) -> date:
+    """The day on the site of ``project`` now (its zone, not UTC). Not a route."""
+    with ctx.backend(True) as uow:
+        return sitetime.site_day(uow.conn(), f"project:{project}", utcnow())
+
+
+def site_zone(ctx: ApiContext, project: str) -> ZoneInfo:
+    """The zone of the site of ``project``. Not a route: a page reads it once per request."""
+    with ctx.backend(True) as uow:
+        return sitetime.zone_of(uow.conn(), f"project:{project}")
+
+
+def site_wall(zone: ZoneInfo, stamp: str | datetime | None) -> str:
+    """A stamp as ``YYYY-MM-DD HH:MM`` on the site's clock. Text is read as ISO; a naive value is
+    UTC. ``None`` and empty give ``""``; text that is not a date and time comes back unchanged."""
+    if stamp is None or stamp == "":
+        return ""
+    if isinstance(stamp, datetime):
+        value = stamp
+    else:
+        try:
+            value = datetime.fromisoformat(stamp)
+        except ValueError:
+            return stamp
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    try:
+        return value.astimezone(zone).strftime("%Y-%m-%d %H:%M")
+    except OverflowError:  # the instant is outside the range the zone can show
+        return str(stamp)
 
 
 @router.get("/projects/{project}/travelers", operation_id="list_travelers")

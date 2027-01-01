@@ -15,9 +15,11 @@ from __future__ import annotations
 import secrets
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
+from tl_api.routes.route import site_wall, site_zone
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
@@ -94,14 +96,17 @@ def evidence_options(
     return [(r.key, f"{r.key}, submitted {r.submitted_on[:10]}") for r in rows[:MAX_OPTIONS]]
 
 
-def _step_dict(project: str, key: str, step: Any, mine: str | None) -> dict[str, Any]:
-    """One step of the detail page; ``step`` is a ``StepRow`` (its class is not re-exported)."""
+def _step_dict(
+    project: str, key: str, step: Any, mine: str | None, zone: ZoneInfo
+) -> dict[str, Any]:
+    """One step of the detail page; ``step`` is a ``StepRow`` (its class is not re-exported). The
+    done time is shown on the site's clock."""
     return {
         "name": step.name,
         "instruction": step.instruction,
         "state": "not ready" if step.state == "not_ready" else step.state,
         "quantity": _quantity_text(step.quantity, step.quantity_planned, step.unit),
-        "done_at": step.done_at or "",
+        "done_at": site_wall(zone, step.done_at),
         "recorders": step.recorders,
         "disagrees": step.disagrees,
         "held_reason": step.held_reason or "",
@@ -144,6 +149,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         return not_found_page(request)
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
+    zone = site_zone(request.app.state.ctx, project)  # read once per request
     detail = client.get_traveler(project, key)
     row = detail.row
     mine = client.working_steps(project, row.id)
@@ -154,7 +160,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
     steps = []
     for step in detail.steps:
-        shown = _step_dict(project, row.key, step, mine.get(step.step_key))
+        shown = _step_dict(project, row.key, step, mine.get(step.step_key), zone)
         need = step.evidence
         if shown["record_form"]:
             shown["idempotency_key"] = secrets.token_urlsafe(18)  # one per form and render
