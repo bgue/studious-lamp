@@ -96,4 +96,5 @@ def feed_page(request: Request, project: str) -> Response:
         project=project,
         items=[_entry(item, labels, page.labels, project) for item in page.items],
         older=older,
+        paged=before is not None,
     )

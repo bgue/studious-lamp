@@ -31,3 +31,8 @@ No test added after the run.
 ## Open
 - The page shows `someone` for a person the reader's people source cannot name, and the card
   wording is the ledger's (`defined a technical`), both as in the terminal.
+
+## Security review: pass for the page; F4 and F5 fixed by the orchestrator
+- An empty older page says "Nothing older."; the hidden-post test says in its name that it starts after a closed card.
+- F1 to F3 and F6 are older faults of the core card builder (`tl_core/feed/cards.py`), also in the API and the terminal: a hidden
+  event can remove or split a visible card, and enrichment cards name no record. They are in DEFERRED, before first site use.

@@ -9,6 +9,6 @@
 {% if item.links %}<p class="tl-feed-links">{% for href, key in item.links %}<a href="{{ href }}">{{ key }}</a> {% endfor %}</p>
 {% endif %}{% if item.reactions %}<p class="tl-feed-reactions">{{ item.reactions }}</p>
 {% endif %}</article>
-{% else %}<p>Nothing in the feed.</p>
+{% else %}<p>{{ "Nothing older." if paged else "Nothing in the feed." }}</p>
 {% endfor %}{% if older %}<p class="tl-home"><a class="tl-btn" href="{{ older }}">Older</a></p>
 {% endif %}{% endblock %}

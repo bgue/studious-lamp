@@ -99,7 +99,7 @@ def test_one_article_per_item_the_reader_may_read(
         assert len(articles(htmlkit, html)) == len(page.items) == 50, name
 
 
-def test_a_hidden_post_and_card_change_nothing_on_the_page(fresh_world: Any) -> None:
+def test_a_hidden_post_and_card_after_a_closed_card_change_nothing_on_the_page(fresh_world: Any) -> None:
     client = fresh_world.web("bob").client
     post(fresh_world, "bob", "seen")
     before = client.get(FEED).text
@@ -161,6 +161,7 @@ def test_older_pages_do_not_repeat_and_junk_before_is_ignored(
     for junk in ("zz", "-1", "1e3", "%205", "9" * 30, "%D9%A1", ""):
         response = client.get(f"{FEED}?before={junk}")
         assert response.status_code == 200 and response.text == first, junk
+    assert "Nothing older." in client.get(f"{FEED}?before=1").text
 
 
 def test_a_record_without_a_label_shows_nothing(
