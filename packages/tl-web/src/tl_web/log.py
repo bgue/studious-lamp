@@ -227,7 +227,8 @@ class WebLog[Row]:
         return None
 
     def panel_links(self, row: Row) -> list[tuple[str, str]]:
-        """The links (url, label) under the panel of ``row``; none by default."""
+        """The links (url, label) of ``row``'s panel, shown in the action bar before Open (the
+        panel scrolls); none by default."""
         return []
 
     def page_context(self) -> dict[str, Any]:

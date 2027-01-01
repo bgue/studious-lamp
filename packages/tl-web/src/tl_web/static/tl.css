@@ -114,6 +114,10 @@ table.tl-mini td { padding: 6px 8px 6px 0; text-align: left; border-bottom: 1px 
 .tl-note { margin: 4px 0; color: var(--muted); font-style: italic; }
 .tl-line { margin: 4px 0; }
 
+/* The record page's form panel takes no room until a form is in it */
+.tl-record > .tl-panel:empty { display: none; }
+.tl-record > .tl-actions { margin: 8px 0 12px; }
+
 /* Buttons: ghost by default (the header's sign-out too); primary for the submit buttons in the page and .tl-btn.tl-primary */
 .tl-btn, .tl-action, header.tl-bar button { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 32px; padding: 0 12px; font: inherit; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); text-decoration: none; cursor: pointer; }
 .tl-btn:hover, .tl-action:hover, header.tl-bar button:hover { background: var(--surface-2); }
@@ -179,11 +183,12 @@ main:has(.tl-sign-in) button[type="submit"] { width: 100%; justify-content: cent
   .tl-log .tl-table table, .tl-log .tl-table tbody { display: block; width: 100%; }
   .tl-log .tl-table tbody tr { display: block; margin: 0 0 8px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
   .tl-log .tl-table tbody tr[aria-selected="true"] { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
-  .tl-log .tl-table td:not(.tl-drop) { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: baseline; justify-items: start; max-width: none; padding: 3px 12px; white-space: normal; overflow-wrap: anywhere; border: 0; }
+  .tl-log .tl-table td:not(.tl-drop) { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; justify-items: start; max-width: none; padding: 3px 12px; white-space: normal; overflow-wrap: anywhere; border: 0; }
   .tl-log .tl-table .tl-drop { display: none; }
-  .tl-log .tl-table .tl-flex { max-width: none; overflow: visible; text-overflow: clip; }
+  .tl-log .tl-table .tl-flex { width: auto; max-width: none; overflow: visible; text-overflow: clip; }
   .tl-log .tl-table td::before { content: attr(data-label); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .tl-log .tl-body { display: contents; }
+  .tl-log .tl-panel-text, .tl-record .tl-panel-text { white-space: pre-wrap; overflow-wrap: anywhere; }
   .tl-log .tl-panel { order: 1; }
   .tl-log .tl-status { order: 3; }
   .tl-log .tl-table { order: 4; }

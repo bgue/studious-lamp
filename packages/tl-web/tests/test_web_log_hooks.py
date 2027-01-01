@@ -52,23 +52,20 @@ def test_with_the_flag_a_refused_reader_gets_the_one_404_page(
     assert panel.status_code == 404 and panel.content == unknown.content
 
 
-def test_a_patched_panel_link_shows_escaped_with_no_id(
+def test_a_patched_panel_link_shows_in_the_action_bar_escaped_with_no_id(
     req_world_ro: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rw = req_world_ro
     bob = rw.world.web("bob").client
     plain = bob.get(f"{PAGE}/panel/{rw.req['approved']}").text
-    assert "tl-links" not in plain  # the default is no links
+    assert "/web/x" not in plain  # the default is no links
 
     def links(self: Any, row: Any) -> list[tuple[str, str]]:
         return [("/web/x?a=1&b=2", "Open <b>it</b>")]
 
     monkeypatch.setattr(RequisitionWebLog, "panel_links", links)
     panel = bob.get(f"{PAGE}/panel/{rw.req['approved']}").text
-    assert (
-        '<p class="tl-links"><a class="tl-btn" href="/web/x?a=1&amp;b=2">'
-        "Open &lt;b&gt;it&lt;/b&gt;</a> </p>"
-    ) in panel
+    link = '<a class="tl-btn" href="/web/x?a=1&amp;b=2">Open &lt;b&gt;it&lt;/b&gt;</a>'
+    assert panel.count(link) == 1
+    assert panel.index('id="log-actions"') < panel.index(link) < panel.index('id="log-open"')
     assert "<b>it</b>" not in panel
-    link = panel[panel.index('<a class="tl-btn"') :]
-    assert "id=" not in link[: link.index("</a>")]

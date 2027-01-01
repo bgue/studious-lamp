@@ -315,9 +315,12 @@ def test_record_result_is_offered_only_where_the_server_offers_it(iw: IW, htmlki
             if offered:
                 offers.append((reader, name))
             panel = world.web(reader).client.get(f"{PAGE}/panel/{key}")
-            links = [a.get("href") for a in htmlkit.parse(panel.text).root.find_all("a")]
+            doc = htmlkit.parse(panel.text)
             wanted = f"/web/forms/for/{key}?project=P123"
-            assert (wanted in links) is offered, (reader, name)
+            # in the action bar, next to Open, and nowhere else (the panel scrolls)
+            found = [a for a in doc.root.find_all("a") if a.get("href") == wanted]
+            assert len(found) == int(offered), (reader, name)
+            assert all(a.within("log-actions") for a in found), (reader, name)
             assert ("Record result" in panel.text) is offered, (reader, name)
     assert offers, "no reader is offered a result: the link test would prove nothing"
 

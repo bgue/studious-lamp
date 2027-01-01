@@ -372,7 +372,9 @@ def clause_2(world: World) -> str:
             if path not in shown:
                 continue
             label, numbers = shown[path]
-            check(len(numbers) == 1, f"{who}: the entry {label!r} holds no one count")
+            # the permits entry also says how many are Active, after the count of rows
+            wanted_numbers = 2 if path == permits else 1
+            check(len(numbers) == wanted_numbers, f"{who}: the entry {label!r} holds no count")
             rows = rows_on(page_of(web, path, f"{who} follows {label!r}"), path.split("?")[0])
             check(numbers[0] == rows, f"{who}: {label!r} counts {numbers[0]}, the page has {rows}")
             ok(f"{who}: {label!r} equals the rows of its page")

@@ -79,7 +79,7 @@ def entries(client: Any) -> dict[str, str]:
 
 
 def count_of(label: str) -> int:
-    found = re.search(r": (\d+) items?$", label)
+    found = re.search(r": (\d+) items?(?: \(\d+ active\))?$", label)
     assert found is not None, label
     return int(found.group(1))
 
