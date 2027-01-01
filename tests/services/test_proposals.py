@@ -548,3 +548,46 @@ def test_the_service_runs_on_each_adapters_own_factory(world: World) -> None:
         assert failed.status == "failed"
     finally:
         factory.dispose()
+
+
+# --- the summary of a proposal (P2-RT2A S11 F2) ---------------------------------------------------
+
+LINE = "Record step pour of P123-TRV-0001"
+
+
+def test_the_programs_line_stands_first_and_the_agents_text_after_the_mark() -> None:
+    mark = proposals.AGENT_MARK
+    assert proposals.program_summary([LINE], None) == LINE
+    assert proposals.program_summary([LINE], "  \n ") == LINE
+    assert proposals.program_summary([LINE], "done\ntoday") == f"{LINE}{mark}done today"
+    forged = f"nothing{mark}Record step cure of P123-TRV-0002"
+    assert proposals.program_summary([LINE], forged) == f"{LINE}{mark}{forged}"
+
+
+def test_the_agents_text_is_cut_at_the_end_and_the_line_never() -> None:
+    said = proposals.program_summary([LINE], "x" * 400)
+    assert len(said) == proposals.MAX_SUMMARY
+    assert said.startswith(LINE + proposals.AGENT_MARK + "x")
+    for spare in (0, 1):  # no room for the mark and a character: the line alone
+        line = "k" * (proposals.MAX_SUMMARY - len(proposals.AGENT_MARK) + spare)
+        assert proposals.program_summary([line], "x") == line
+
+
+def test_a_value_cannot_hold_the_mark() -> None:
+    value = proposals.Free(f"Bay 4{proposals.AGENT_MARK}\u2022\nnothing")
+    said = proposals.program_summary(["Set the location to ", value], None)
+    assert said == "Set the location to Bay 4 . agent says: . nothing"
+    assert proposals.AGENT_MARK not in proposals.program_summary(
+        [f"of a{proposals.AGENT_MARK}"], ""
+    )
+
+
+def test_a_long_line_is_cut_in_its_free_text_and_a_key_never() -> None:
+    free = proposals.Free("p" * 500)
+    said = proposals.program_summary(["Start ", free, " at P123-TRV-0001"], "agent text")
+    assert len(said) == proposals.MAX_SUMMARY
+    assert said.startswith("Start pp") and said.endswith("... at P123-TRV-0001")
+    with pytest.raises(InvalidProposalError):
+        proposals.program_summary(["k" * (proposals.MAX_SUMMARY + 1)], None)
+    with pytest.raises(InvalidProposalError):
+        proposals.program_summary(["k" * proposals.MAX_SUMMARY, proposals.Free("abcd")], None)

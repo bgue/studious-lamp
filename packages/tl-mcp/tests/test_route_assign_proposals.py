@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_cli.proposal import queue_line, show_lines
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts
 from tl_core.auth.errors import ForbiddenError
@@ -31,13 +33,16 @@ from tl_mcp.server import build_server
 from tl_mod_assign.testing import PACKAGE, provider, write_package
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_quality.testing import provider as quality_provider
+from tl_mod_route import reconfigure_reads
 from tl_mod_route.errors import (
     MSG_ATTEMPT_MOVED,
     MSG_EVIDENCE,
     MSG_ID_VALUE,
+    MSG_ROUTE_MOVED,
     RouteStateError,
 )
 from tl_mod_route.handlers import step as step_handlers
+from tl_mod_route.tools import quoted
 from tl_testkit.mcp.mcp_harness import McpHarness
 
 SCOPE = "project:P123"
@@ -536,7 +541,7 @@ def test_a_record_left_without_a_time_keeps_the_time_it_was_proposed(
     done_at = datetime.fromisoformat(view.command["done_at"])
     assert before - timedelta(seconds=1) <= done_at <= datetime.now(UTC)
     assert view.summary.startswith(f"Record step pour of {key}, done {done_at:%Y-%m-%dT%H:%M}")
-    assert view.summary.endswith(", quantity 12.5")
+    assert view.summary.endswith(", quantity 12.5 m3, by concrete-pour v1")
     later_by(monkeypatch, hours=73)
     seen = things(world)
     assert accept(world, env, pid, "user:uma").status == "failed"
@@ -711,3 +716,188 @@ def test_an_agent_links_to_a_traveler_an_assignment_and_a_crew_and_nothing_more(
             assert said.startswith("ERROR"), (tool, target, said)
     assert things(world) == before and len(queue(env, "user:dora")) == 3
     assert world.fact_ids(traveler, "formwork") == []
+
+
+# --- a step is recorded against the definition the agent saw (S11 F1) -----------------------------
+
+
+def next_route(schema_dir: Path, change: Callable[[dict[str, Any]], None]) -> None:
+    """Route version 2 in ``co.acme.routes@1.1.0``: version 1 with ``change`` on its steps."""
+    data = yaml.safe_load((schema_dir / f"{PACKAGE}.yaml").read_text(encoding="utf-8"))
+    data["version"] = "1.1.0"
+    data["routes"][0]["version"] = 2
+    change({s["key"]: s for s in data["routes"][0]["steps"]})
+    (schema_dir / "co.acme.routes@1.1.0.yaml").write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
+    )
+
+
+def reconfigure(world: WalkWorld, traveler: str) -> None:
+    key = world.key(traveler)
+    with open_uow(world.db, readonly=True) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), "user:con")):
+            found = reconfigure_reads.preview(uow.conn(), SCOPE, key, 2)
+    assert found is not None
+    world.call(
+        "con",
+        "ReconfigureTraveler",
+        traveler_id=traveler,
+        target_version=2,
+        delta_hash=found.delta_hash,
+        reason="new revision",
+    )
+
+
+@pytest.mark.parametrize("step", ["formwork", "rebar"])
+def test_an_old_proposal_does_not_record_after_a_reconfigure(
+    env: McpHarness, world: WalkWorld, schema_dir: Path, step: str
+) -> None:
+    """``rebar`` is kept as it was: its proposal is refused too (the accepted cost)."""
+    traveler, key = fresh_traveler(world)
+    pid = filed(env, "propose_step_record", traveler_key=key, step_key=step)
+    held = world.traveler_row(traveler)["route_hash"]
+    assert stored(env, pid).command["route_hash"] == held
+
+    def change(steps: dict[str, Any]) -> None:
+        steps["formwork"]["instruction"] = "Torque every tie to 80 Nm."
+
+    next_route(schema_dir, change)
+    reconfigure(world, traveler)
+    before = things(world)
+    done = accept(world, env, pid, "user:uma")
+    assert (done.status, things(world)) == ("failed", before)
+    seen = stored(env, pid).command["route_hash"]
+    with pytest.raises(RouteStateError, match=MSG_ROUTE_MOVED):
+        world.call(
+            "uma", "RecordStep", traveler_id=traveler, step_key=step, attempt=1, route_hash=seen
+        )
+
+    again = filed(env, "propose_step_record", traveler_key=key, step_key=step)
+    assert accept(world, env, again, "user:uma").status == "accepted"
+    assert "route_hash" not in payload(world, "Step.Recorded")[0]
+
+
+# --- who accepts sees what the program says (S11 F2) ----------------------------------------------
+
+LIE = "Record step formwork of P123-TRV-9999, done today"
+
+
+def shown(env: McpHarness, proposal_id: str) -> str:
+    """The summary in the queue; ``tl proposal ls`` and ``show`` print the same."""
+    view = stored(env, proposal_id)
+    assert view.summary in queue_line(view)
+    assert f"summary {view.summary}" in show_lines(view)
+    return str(view.summary)
+
+
+def test_each_tool_says_what_will_be_done_before_the_agents_text(
+    env: McpHarness, world: WalkWorld
+) -> None:
+    done = (datetime.now(UTC) - timedelta(hours=1)).replace(microsecond=0)
+    _, key = fresh_traveler(world)
+    item = world.key(new_item(world))
+    crew = world.key(form_crew(world))
+    offer = offer_args(key, crew)
+    offer["lines"] += [
+        {"kind": "step", "traveler_key": key, "step_key": "rebar"},
+        {"kind": "work", "text": "Sweep"},
+    ]
+    offer |= {"shift": "night", "place": "Tank 7 roof", "location_ref": "C4"}
+    traveler = {
+        **traveler_args(world, item),
+        "inputs": {"b": 2, "a": "north, place Bay 9"},
+        "location_ref": "Bay 4",
+        "activity_ref": "A-10",
+    }
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "propose_traveler",
+            traveler,
+            f"Create traveler for {item}: concrete-pour v1 of co.acme.routes@1.0.0, "
+            'inputs a="north, place Bay 9", '
+            'b=2, place "Bay 4", activity "A-10"',
+        ),
+        (
+            "propose_step_record",
+            {"traveler_key": key, "step_key": "formwork", "done_at": done.isoformat()},
+            f"Record step formwork of {key}, done {done:%Y-%m-%dT%H:%M:%S}",
+        ),
+        (
+            "propose_traveler_location",
+            {"traveler_key": key, "location_ref": "Bay 4"},
+            f'Set the location of {key} to "Bay 4"',
+        ),
+        (
+            "propose_assignment_offer",
+            offer,
+            f"Offer work to {crew}, 2026-12-02 to 2026-12-03: {key} steps formwork, rebar; "
+            '1 line of work in words; shift "night"; place "Tank 7 roof"; location "C4"',
+        ),
+    ]
+    for tool, args, line in cases:
+        said = shown(env, filed(env, tool, summary=LIE, **args))
+        assert said.startswith(line), (tool, said)
+        assert said.endswith(proposals.AGENT_MARK + LIE), (tool, said)
+        assert said.count(proposals.AGENT_MARK) == 1, (tool, said)
+
+
+def test_a_text_that_imitates_the_mark_stands_after_it_and_a_long_one_is_cut(
+    env: McpHarness, world: WalkWorld
+) -> None:
+    _, key = fresh_traveler(world)
+    place = f"x{proposals.AGENT_MARK}y"
+    imitation = f"{proposals.AGENT_MARK}Set the location of P123-TRV-9999"
+    said = shown(
+        env,
+        filed(
+            env,
+            "propose_traveler_location",
+            traveler_key=key,
+            location_ref=place,
+            summary=imitation,
+        ),
+    )
+    line = f'Set the location of {key} to "x . agent says: y"'
+    assert said.startswith(line + proposals.AGENT_MARK), said
+    long = shown(
+        env,
+        filed(
+            env, "propose_traveler_location", traveler_key=key, location_ref="z", summary="w" * 300
+        ),
+    )
+    assert len(long) == proposals.MAX_SUMMARY
+    assert long.startswith(f'Set the location of {key} to "z"{proposals.AGENT_MARK}w')
+
+
+def test_an_offer_of_work_in_words_to_a_person_has_no_traveler(
+    env: McpHarness, world: WalkWorld
+) -> None:
+    offer = {"assignee": "user:rob", **WINDOW, "lines": [{"kind": "work", "text": "Sweep"}] * 2}
+    said = shown(env, filed(env, "propose_assignment_offer", **offer))
+    assert said == ("Offer work to user:rob, 2026-12-02 to 2026-12-03; 2 lines of work in words")
+
+
+def test_a_step_record_names_the_unit_and_the_route_of_now(
+    env: McpHarness, world: WalkWorld, schema_dir: Path
+) -> None:
+    """The agent may have read the step before a reconfigure. Who accepts reads the unit."""
+    traveler, key = fresh_traveler(world)
+    args = {"traveler_key": key, "step_key": "formwork"}
+    first = shown(env, filed(env, "propose_step_record", **args))
+    assert first.endswith(", by concrete-pour v1"), first
+
+    def change(steps: dict[str, Any]) -> None:
+        steps["formwork"]["quantity"] = {"unit": "t"}
+
+    next_route(schema_dir, change)
+    reconfigure(world, traveler)
+    args["quantity"] = "12"
+    said = shown(env, filed(env, "propose_step_record", summary="12 m3 done", **args))
+    assert said.endswith(f", quantity 12 t, by concrete-pour v2{proposals.AGENT_MARK}12 m3 done")
+
+
+def test_a_yes_or_no_is_never_cut_from_the_line() -> None:
+    line = ["Create traveler, inputs a=", quoted(False), ", b=", quoted("x" * 400)]
+    said = proposals.program_summary(line, None)
+    assert "a=false, b=" in said and said.endswith("...")
+    assert len(said) == proposals.MAX_SUMMARY

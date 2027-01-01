@@ -13,12 +13,15 @@ import importlib.util
 import re
 import sys
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, get_type_hints
 
 import pytest
 import yaml
 from tl_adapters.db import DbTarget, create_schema
+from tl_api.routes.route import RECONFIGURATION_ACTION
+from tl_core.auth.errors import ForbiddenError
 from tl_core.confidentiality import use_viewer, viewer_for
 from tl_mod_assign.testing import PACKAGE, provider
 from tl_mod_assign.walk_world import (
@@ -27,7 +30,9 @@ from tl_mod_assign.walk_world import (
     answer_of_response,
     assert_hidden_equals_missing,
 )
+from tl_mod_route.reconfigure import QuantityMove, RouteChange
 from tl_mod_route.reconfigure_reads import KeptStep, ReconfigurationPreview
+from tl_web.pages import step_confirm
 from tl_web.reads import WebReadClient
 
 Steps = list[dict[str, Any]]
@@ -50,6 +55,7 @@ OWN, P, Site, hidden = _AC.OWN, _AC.P, _AC.Site, _AC.hidden
 PROJECT = "P123"
 
 CANNOT = "this traveler cannot be reconfigured"
+MOVED = "the route of this traveler changed; look at it again"
 #: The command's access check: a person with neither the controller word nor the admin role.
 NO_WORD = "control.command.ReconfigureTraveler needs the controller access word or the admin role"
 AGAIN = "the traveler changed; preview again"
@@ -375,3 +381,85 @@ def test_a_hidden_traveler_answers_as_a_missing_one_on_get_and_post(
     assert unknown_post.status_code == 404
     assert_hidden_equals_missing(answer_of_response(hidden_post), answer_of_response(unknown_post))
     assert site.ledger() == before
+
+
+# --- a page that a reconfigure overtook (P2-RT2A S11 F1) ------------------------------------------
+
+
+def record_form(person: Any, w: WalkWorld, traveler: str, step_key: str) -> dict[str, str]:
+    page = person.get(f"{P}/travelers/{key_of(w, traveler)}").text
+    form = hidden(page.split(f'/steps/{step_key}/record" hx-post', 1)[1].split("</form>", 1)[0])
+    form.pop("csrf", None)
+    return form
+
+
+def test_a_record_posted_from_a_page_older_than_a_reconfigure_is_refused(
+    site: Any, world: WalkWorld, schema_dir: Path
+) -> None:
+    traveler = world.open_traveler_on_new_item()
+    uma = site.who("uma")
+    form = record_form(uma, world, traveler, "formwork")
+    url = f"{P}/travelers/{key_of(world, traveler)}/steps/formwork/record"
+    publish(schema_dir, 2, reword("formwork"))
+    con = site.who("con")
+    applied = hidden(con.get(page_url(world, traveler, "2")).text)
+    applied.pop("csrf", None)
+    assert DONE in con.post(page_url(world, traveler), {**applied, "reason": REASON}).text
+    before = site.ledger()
+    answer = uma.post(url, form)
+    assert answer.status_code == 409 and status(answer, MOVED)
+    assert site.ledger() == before
+    answer = uma.post(url, record_form(uma, world, traveler, "formwork"))
+    assert answer.status_code == 200 and site.ledger() > before
+
+
+# --- what differs (S11 F3) ------------------------------------------------------------------------
+
+
+def test_the_page_names_the_parts_that_differ_and_the_quantities_that_move(
+    site: Any, world: WalkWorld, schema_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish(schema_dir, 2, both)
+    con = site.who("con")
+    text = visible(con.get(page_url(world, version="2")).text)
+    assert "Differences: Cure (instruction)" in text and "Planned quantities: none" in text
+    assert "Route: no change" in text
+    shown = replace(
+        preview_as(site, "con", world),
+        quantities=[QuantityMove("formwork", "10", None, "m3")],
+        route_changes=[RouteChange("strictness", "controlled", "strict")],
+    )
+    monkeypatch.setattr(WebReadClient, "preview_reconfiguration", lambda *_a, **_k: shown)
+    text = visible(con.get(page_url(world, version="2")).text)
+    assert "Planned quantities: Formwork 10 to - m3" in text
+    assert "Route: strictness controlled to strict" in text
+
+
+# --- the reads no agent has (S11 F5) --------------------------------------------------------------
+
+
+def test_an_agent_reads_a_traveler_and_none_of_the_three_closed_reads(
+    site: Any, world: WalkWorld
+) -> None:
+    for module in ("route", "assign"):
+        world.grant("bot", module, "user")
+    principal = site.app.state.ctx.resolver.resolve(site.who("bot").token)
+    assert principal is not None
+    with use_viewer(viewer_for(principal)):
+        client = WebReadClient(site.app.state.ctx, principal)
+        assert client.get_traveler(PROJECT, key_of(world)).row.key == key_of(world)
+        assert client.list_assignments(PROJECT).total >= 0
+        for read in (
+            lambda: client.preview_reconfiguration(PROJECT, key_of(world)),
+            lambda: client.list_reconfiguration_due(PROJECT),
+            lambda: client.my_work_today(PROJECT),
+        ):
+            with pytest.raises(ForbiddenError):
+                read()
+
+
+def test_the_pages_guard_with_the_routes_closed_action() -> None:
+    hint = get_type_hints(step_confirm.reconfigure_page, include_extras=True)["_actor"]
+    assert hint.__metadata__[0].dependency.action == RECONFIGURATION_ACTION
+    for page in (step_confirm.reconfiguration_due, step_confirm.apply_reconfiguration):
+        assert get_type_hints(page, include_extras=True)["_actor"] == hint

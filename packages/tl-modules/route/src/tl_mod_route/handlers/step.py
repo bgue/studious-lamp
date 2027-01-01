@@ -48,6 +48,7 @@ from tl_mod_route.errors import (
     MSG_NOT_HOLDABLE,
     MSG_NOT_READY,
     MSG_QUANTITY_NEEDED,
+    MSG_ROUTE_MOVED,
     MSG_TOO_LATE,
     MSG_TRAVELER_STATE,
     RouteRuleError,
@@ -326,6 +327,8 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
     assert step is not None
     if cmd.attempt is not None and cmd.attempt != view.attempt:
         raise RouteStateError(MSG_ATTEMPT_MOVED)
+    if cmd.route_hash is not None and cmd.route_hash != traveler.route_hash:
+        raise RouteStateError(MSG_ROUTE_MOVED)
     check_recordable(view, step)
     if step.quantity is not None and cmd.quantity is None:
         raise RouteRuleError(MSG_QUANTITY_NEEDED)

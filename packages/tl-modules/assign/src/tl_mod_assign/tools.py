@@ -38,7 +38,7 @@ from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
     Summary,
     _result,
 )
-from tl_mod_route.tools import proposing_scope, refuse_ids, traveler_id_of
+from tl_mod_route.tools import proposing_scope, quoted, refuse_ids, traveler_id_of
 
 from tl_mod_assign import MODULE
 from tl_mod_assign import views as assign_views
@@ -166,6 +166,30 @@ def _assignee_id(uow: UnitOfWork, scope: str, assignee: str) -> tuple[str, str]:
     raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
 
 
+def _offer_line(
+    assignee: str, command: OfferAssignment, lines: list[OfferLine]
+) -> list[str | proposals.Free]:
+    """What the offer says: who (a crew by its key), when, the traveler and its steps, how many
+    lines are work in words, the shift and where. Every value is the one the
+    agent sent, and it read the traveler and the crew to file it."""
+    said = f"Offer work to {assignee}, {command.window_start} to {command.window_end}"
+    steps = [x for x in lines if x.kind == "step"]
+    if steps:
+        keys = ", ".join(str(x.step_key) for x in steps)
+        said += f": {steps[0].traveler_key} steps {keys}"
+    if words := len(lines) - len(steps):
+        said += f"; {words} {'line' if words == 1 else 'lines'} of work in words"
+    found: list[str | proposals.Free] = [said]
+    for name, value in (
+        ("shift", command.shift),
+        ("place", command.place),
+        ("location", command.location_ref),
+    ):
+        if value is not None:
+            found += [f"; {name} ", quoted(value)]
+    return found
+
+
 def propose_assignment_offer_impl(
     ctx: McpContext,
     *,
@@ -238,13 +262,13 @@ def propose_assignment_offer_impl(
             "assignee_id": assignee_id,
         }
     )
-    default = f"Offer work to {assignee}, {window_start} to {window_end}"
+    line = _offer_line(assignee, command, lines)
     view = proposals.submit(
         ctx.factory,
         tool="propose_assignment_offer",
         agent=ctx.actor,
         command=command,
-        summary=summary or default[: proposals.MAX_SUMMARY],
+        summary=proposals.program_summary(line, summary),
     )
     return _result(view)
 

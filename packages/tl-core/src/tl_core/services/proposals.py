@@ -39,6 +39,7 @@ import re
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
 
@@ -238,6 +239,50 @@ def _invoke_action(uow: UnitOfWork, cmd: InvokeAction) -> CommandResult:
 
 
 # --- naming ------------------------------------------------------------------------------------
+
+
+#: What stands between the program's line and the agent's own text in a proposal's summary.
+AGENT_MARK = " \u00b7 agent says: "
+#: The middle dot of the mark and the signs that look like it: a value in a line has none.
+_DOTS = re.compile("[\u00b7\u0387\u2022\u2027\u2219\u22c5\u30fb\uff65]")
+_ELLIPSIS = "..."
+
+
+@dataclass(frozen=True)
+class Free:
+    """A free text inside a program line: the part that may be cut. A key is a plain ``str``."""
+
+    text: str
+
+
+def _plain(value: str) -> str:
+    return _DOTS.sub(".", re.sub(r"\s+", " ", value))
+
+
+def program_summary(line: Sequence[str | Free], said: str | None) -> str:
+    """The summary of a proposal: the program's ``line`` first, always whole, then the agent's
+    ``said`` after :data:`AGENT_MARK`, cut at the end to ``MAX_SUMMARY``.
+
+    No part of the line can hold the mark, so what the agent writes always stands after it. A line
+    that is too long is shortened in its :class:`Free` parts, never elsewhere; one that is still too
+    long is refused (``InvalidProposalError``), so that no proposal is filed with part of a key.
+    """
+    parts = [_plain(p.text if isinstance(p, Free) else p) for p in line]
+    free = [i for i, p in enumerate(line) if isinstance(p, Free)]
+    while (excess := sum(map(len, parts)) - MAX_SUMMARY) > 0:
+        longest = max(free, key=lambda i: len(parts[i]), default=None)
+        if longest is None or len(parts[longest]) <= len(_ELLIPSIS):
+            raise InvalidProposalError(
+                f"what this proposes does not fit in {MAX_SUMMARY} characters; propose less at once"
+            )
+        keep = max(len(parts[longest]) - excess - len(_ELLIPSIS), 0)
+        parts[longest] = parts[longest][:keep] + _ELLIPSIS
+    program = "".join(parts)
+    agent = " ".join((said or "").split())
+    room = MAX_SUMMARY - len(program) - len(AGENT_MARK)
+    if not agent or room <= 0:
+        return program
+    return program + AGENT_MARK + agent[:room].rstrip()
 
 
 def source_for(agent: str) -> str:
