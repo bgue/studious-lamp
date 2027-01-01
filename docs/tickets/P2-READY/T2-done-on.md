@@ -27,6 +27,6 @@ The three files above and `docs/reports/P2-READY/T2.md`.
 ## Acceptance
 ```
 just check
-just gate packages/tl-web/tests
+just gate packages/tl-web/tests/test_web_record_step.py packages/tl-web/tests/test_web_traveler.py
 ```
 Expected: `gate: PASS`, no drift.

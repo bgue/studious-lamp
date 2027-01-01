@@ -11,7 +11,7 @@ version (Q34, Q35: asked again below, no work).
 | Fault (DEFERRED row) | Example | Unit |
 |---|---|---|
 | Lapsed permit reads Active in general reads | `GET /records/{id}` and the terminal list say Active for a permit whose time ran out | `S1`, `T1` |
-| Feed: a hidden event removes or splits a visible card | A burst of 2 you may see plus 1 you may not: the whole card goes | `S2` |
+| Feed: a hidden event removes a visible card | A burst of 2 you may see plus 1 you may not: the whole card goes | `S2` |
 | Feed: `Enrichment.*`, `Action.Requested` cards name no record | Everyone sees "requested an action" on a restricted item | `S2` |
 | Feed: counts are events; raw wording | "moved 2 records" for one record moved twice; "threadassigned a correspondence" | `S2` |
 | "Done on" only on photo steps | A step done Monday evening, recorded Tuesday, is dated Tuesday; crew rule reads the wrong day | `T2` |
@@ -41,13 +41,13 @@ kit CLI output, certificate and instrument pickers (Q3). Rows "before agents get
 | `T2` | t | "Done on" on every step form | full | nothing |
 | `T3` | t | null character answers 422 | full | nothing |
 | `S4` | p | check page links to sheet and photos | full | `T2` merged |
-| `S1` | p | core hook "shown state", permits, API, MCP, link and trace reads | full | gate G1 |
+| `S1` | p | core hook "shown state", permits, API, MCP, link and trace reads | full | gate G1; `S2`, `S3` merged |
 | `T1` | t | screens and CLI print the shown state | full | `S1` merged |
 | `T4` | t | demo `dev/demos/P2-READY.sh`, runbooks, DEFERRED rows | full | all |
 
 ## Waves (at most 3 agents)
 1. `S2`, `S3`, `T2`+`T3` (one workflow); then `S5`, `S6` as slots free.
-2. `S4`; `S1` once G1 is answered.
+2. `S4`; `S1` once G1 is answered and `S2`, `S3` are merged (shared `link_queries.py`, `services/workflow.py`).
 3. `T1`, `T4`.
 
 Shared files: `traveler.html` (`T2` then `S4`); `confidentiality.py` (`S2` only); `proposals.py` (`S3` only).
@@ -59,9 +59,9 @@ Shared files: `traveler.html` (`T2` then `S4`); `confidentiality.py` (`S2` only)
   event (today per card and record); feed projector changes, so rebuild that projector once
   (`just rebuild-projections`, no migration, ADR-0034); two read-side queries (visibility, count).
   Cost of the other: the same rebuild, plus the projector reading class tables; no schema change either.
-- Left over after `S2`: a hidden event that extends a visible card still moves it up the list. Closing that needs a time
-  column on `cur_feed_tags` (core schema gate). Not done.
-- `status` keeps meaning the stored workflow state everywhere inside the program; the shown word is a second field.
+- Left over after `S2` (one DEFERRED row): a hidden event that extends a visible card still moves it up the list, and one
+  between two events still splits the card. Closing that needs a time column on `cur_feed_tags` (core schema gate).
+- `status` stays the stored workflow state in tables and handlers; every answer to a reader gives the shown state.
 
 ## Sec rows (one review at the end, range `<base>..head`)
 | Row | Must hold |
@@ -83,18 +83,21 @@ Shared files: `traveler.html` (`T2` then `S4`); `confidentiality.py` (`S2` only)
 
 ## Gate block (owner). One block; each line is answered by name
 ```
-G1  core interface. I approve these additions:
+G1  core interface. I approve this addition:
     packages/tl-core/src/tl_core/modules.py, class ModuleSpec, after `detail_sections`:
         #: Per record type, "<dotted.module>:<Name>" in the module's own tl_mod_<name> package:
-        #: (conn, record_ids, now) -> {id: shown state}, only for records whose shown state differs
-        #: from the stored one. Called after the viewer's filter. An error is an error of the read.
+        #: (conn, record_ids, now) -> {id: shown state}, only for records, not voided, whose stored
+        #: state is out of date at `now` (a permit: Active to Lapsed). A record with no stored state
+        #: is left out. Called after the viewer's filter, at most 500 ids a call, never for a page
+        #: without such a type. `now` is read once per read. A ref that does not resolve, or an
+        #: error of the hook, is an error of the read, never the stored state.
         shown_states: Mapping[str, str] = field(default_factory=_no_words)
-    Optional field `shown_status: str | None = None` on RecordOut, TraceNode and LinkTarget,
-    `other_shown_status` on LinkView, `shown_state_label` on WorkflowStatus; in record dicts the key
-    `shown_status` is present only when it differs. `status` does not change. Filters and sorting by
-    status use the stored state. (ADR-0102, written by S1.)
+    The general reads (record, lists, search, links, trace, link picker, key detection, MCP, webhook
+    record) give the shown state in `status` (`other_status` on a link) and in `state_label` on the
+    workflow read. No new response field. The stored state stays `state` on the workflow read.
+    Filters, counts, sorting by status and the lake use the stored state. (ADR-0102, written by S1.)
     Your line: "G1 approved"   (or "G1 no: <what instead>")
-Q1  Your line: "Q1 default" or "Q1 replace status"
+Q1  Your line: "Q1 default" (`status` says Lapsed) or "Q1 second field" (`status` stays Active)
 Q2  Your line: "Q2 default" or "Q2 warn only"
 Q3  Your line: "Q3 default" or "Q3 build the pickers"
 Q4  Your line: "Q4 default" or "Q4 leave free text"
@@ -104,9 +107,9 @@ Q6  Your line: "Q34 keep" / "Q34 change"; "Q35 keep" / "Q35 change"
 No schema, access word, permission snapshot or walk row changes in this increment. A unit that finds it needs one stops.
 
 ## Owner questions (plain words)
-1. **What should an outside program read for a lapsed permit?** Example: a program asks for permit PTW-12 and gets
-   `status: Active`, `shown_status: Lapsed`. Default: both, so nothing that relies on `status` changes. The other way,
-   `status: Lapsed`, is safer for a program that ignores the new field but then disagrees with the `status:Active` filter.
+1. **What should an outside program read for a lapsed permit?** Example: a program asks for permit PTW-12, whose time ran
+   out. Default: `status: Lapsed`, as the permit screens already say. Price: a search for `status:Active` still finds it.
+   The other way keeps `status: Active` and adds a second field; a program that ignores that field reads Active.
 2. **A controller restricts an item they could not see afterwards. Stop them?** Example: without the document
    controller role, they restrict weld W-7 and it is gone for them. Default: refuse, with a text that says which role.
 3. **Screens cannot choose instruments or a certificate.** Example: a pressure result recorded on the phone names no
@@ -117,3 +120,7 @@ No schema, access word, permission snapshot or walk row changes in this incremen
    Default: no, decide when agents first go to a site.
 6. **Asked again (Q34, Q35):** someone who cannot see a restricted item can still learn who acted on its package, its
    type from a refusal, and that a hold point on it was rejected. Keep for now? No default; you allowed it for v1.
+
+## Plan check
+2027-01-01, planner tier, 15 findings, all accepted: F1, F3, F4 gate G1 and Q1 (the shown state goes in `status`); F2 falls away;
+F5 to F8 `S2`; F9 to F11 `S3`; F12 `T3`; F13 `S6`; F14 `S5`; F15 waves. `S1`, `T1`, `T4` get their specs before dispatch.

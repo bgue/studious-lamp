@@ -14,7 +14,8 @@ T4 t todo f - last: demo, runbooks, DEFERRED
 
 ## DEC
 D1 2027-01-01 feed counted per reader at read, no schema change; README Decisions
-D2 2027-01-01 status stays stored, shown state is a second field (default Q1); README
+D2 2027-01-01 the shown state goes in `status` of every read, no second field (plan check F1, default Q1); README
+D5 2027-01-01 plan check: all 15 accepted; README Plan check
 D3 2027-01-01 classify permits.kinds row already gone; README
 D4 2027-01-01 pickers, offline draft, person names stay deferred; README
 
@@ -24,10 +25,9 @@ D4 2027-01-01 pickers, offline draft, person names stay deferred; README
 ## OPEN
 G1 shown_states hook needs owner raised S1
 Q1-Q6 README owner questions need owner; Q2 holds S6 part B
-PLANCHK needs orch: core interface (rule 8)
 
 ## NEXT
-1. Plan check; send owner the gate block.
+1. Send owner the gate block.
 2. Dispatch wave 1: S2, S3, T2+T3; then S5, S6.
 3. After T2 merge: S4. After G1: write S1 spec, dispatch.
 4. After S1: T1, then T4, then security review and full gate.
