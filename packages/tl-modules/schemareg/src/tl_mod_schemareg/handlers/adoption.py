@@ -122,7 +122,9 @@ def handle_adopt_schema_package(uow: UnitOfWork, cmd: AdoptSchemaPackage) -> Com
     if not additive and cmd.impact_sha256 != impact.digest:
         raise ImpactReviewRequiredError(
             f"adopting {target.key()} for {cmd.project} is a {worst} change; read the impact "
-            f"report and pass its digest ({impact.digest}) to confirm"
+            f"report and pass its digest ({impact.digest}) to confirm; the digest covers the "
+            "counts of the report, open travelers included, so it changes when they have "
+            "changed since you read it"
         )
     payload = {
         "project": cmd.project,

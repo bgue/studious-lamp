@@ -4,7 +4,7 @@
 S2 p blk f 88bf9708d review passed; held, two protected test lines (ADR-0103)
 S7 p todo f fd548f5a9 review: changes (F1-F3 MD, F4-F7 LO); round 2 in the spec on the branch
 S3 p disp f 8853063a6 S3b: evidence done, question answered (ADR-0103 row 16)
-S5 p todo f - impact counts travelers
+S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
