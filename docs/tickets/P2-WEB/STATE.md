@@ -5,10 +5,10 @@ A-T08 t mrg f - log hooks, page clock; W0
 A-T02 t mrg f - read mirrors; W0
 A-T06 t mrg f - site day and time; W0
 A-S6 p mrg f - demo red; W0
-A-S5 p disp f - record page; W1
+A-S5 p mrg f - record page; W1
 A-S4 p disp f - suspend, resume; W1
 A-T05 t disp l - phone layout; W1
-A-S7 p todo f - terminal permit state; after S5
+A-S7 p disp f - terminal permit state; after S5
 A-T00 t todo f - stubs, walk; held A-G1
 A-S2 p todo f - next list; held A-G2
 A-T03 t todo f - inspections; on t00

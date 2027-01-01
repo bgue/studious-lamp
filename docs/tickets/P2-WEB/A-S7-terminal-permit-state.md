@@ -9,7 +9,8 @@ validity has passed reads "Active" there, while the permit log, the board and th
 
 ## Do
 Type `permits.Permit`: status line and Details "Status" from `client.get_permit(project, key).row.state` (terminal client protocol,
-embedded and fake have it) with "as of HH:MM"; a refused read gives no status. Put what A-S5 and this share in the pure text module
+embedded and fake have it) with the "as of" text of the web page; a refused read says `state not shown`. Read the clock BEFORE the state (a permit that lapses
+in between must not show Active at a later time; A-S5 review F1) and leave "since <time>" out beside Lapsed or no state. Put what A-S5 and this share in the pure text module
 `permit_text`, and let `tl_web/pages/record.py` use it. No other record type changes.
 
 ## Tests
