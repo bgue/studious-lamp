@@ -28,6 +28,7 @@ from tl_mod_assign.walk_world import (
     assert_hidden_equals_missing,
 )
 from tl_testkit.api.harness import Harness
+from tl_testkit.forms.forms_world import World as Forms
 
 OWN = "http://127.0.0.1"  # the test origin (conftest.OWN)
 PROJECT = "P123"
@@ -239,3 +240,26 @@ def test_signed_out_is_the_sign_in_bounce(world: WalkWorld, web: Web) -> None:
     for url, to in ((LIST, "/web/sign-in"), (one, kept)):
         out = web.get(None, url)
         assert out.status_code == 303 and out.headers["location"] == to
+
+
+def test_the_inspection_the_sheet_and_the_photos_are_links_only_where_the_read_gives_them(
+    world: WalkWorld, web: Web
+) -> None:
+    key = world.key(world.open_traveler)
+    plain = web.get("controller", detail(key)).text
+    assert "Check sheet" not in plain and "Photos (" not in plain
+    gate = world.key(world.gate_inspection(world.open_traveler))
+    href = f'href="/web/p/{PROJECT}/records/{gate}"'
+    assert f"<a {href}>{gate}</a>" in plain
+    hop = web.get("controller", f"/web/p/{PROJECT}/records/{gate}")
+    assert hop.status_code == 303
+    assert web.get("controller", hop.headers["location"]).status_code == 200
+    forms = Forms(world.db)
+    sheet = str(forms.submit("uma", forms.template()).stream_id)
+    world.step("rob", world.open_traveler, "formwork", evidence={"submission_id": sheet})
+    after = web.get("controller", detail(key)).text
+    name = world.key(sheet)
+    url = f"/web/p/{PROJECT}/submissions?q={name}&amp;sel={name}"
+    assert f'<a href="{url}">Check sheet {name}</a>' in after
+    assert "Photos (" not in after  # none was cited
+    assert sheet not in after

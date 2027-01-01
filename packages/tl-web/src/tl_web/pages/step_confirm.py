@@ -72,7 +72,34 @@ DUE_WHY = {
 }
 
 
-def _page(request: Request, project: str, key: str, step_key: str) -> Response:
+def mode_of(mode: str) -> str:
+    """The query a link carries on: ``mode=technical`` or nothing."""
+    return "mode=technical" if mode == "technical" else ""
+
+
+def evidence_links(project: str, key: str, step: Any, mode: str) -> dict[str, str | None]:
+    """The places what was done on ``step`` of traveler ``key`` opens: ``None`` where the read
+    gave the reader nothing."""
+    base = f"/web/p/{project}"
+    tail = mode_of(mode)
+
+    def url(path: str, query: str = "") -> str:
+        joined = "&".join(q for q in (query, tail) if q)
+        return f"{base}/{path}?{joined}" if joined else f"{base}/{path}"
+
+    def record(found: str | None) -> str | None:
+        return url(f"records/{quote(found, safe='')}") if found else None
+
+    sheet = step.submission_key
+    return {
+        "sheet_url": url("submissions", urlencode({"q": sheet, "sel": sheet})) if sheet else None,
+        "photos_url": url(f"records/{quote(key, safe='')}", "tab=files") if step.photos else None,
+        "inspection_url": record(step.inspection_key),
+        "assignment_url": record(step.assignment_key),
+    }
+
+
+def _page(request: Request, project: str, key: str, step_key: str, mode: str) -> Response:
     if PROJECT_ID.fullmatch(project) is None:
         return not_found_page(request)
     client, _principal = _client(request)
@@ -88,9 +115,12 @@ def _page(request: Request, project: str, key: str, step_key: str) -> Response:
         # ids, so the command refuses; the other order would sign a fact the page never showed
         step = _step_of(client.get_traveler(project, key), step_key)
     back = f"/web/p/{project}/travelers/{quote(key, safe='')}"
+    query = f"?{mode_of(mode)}" if mode_of(mode) else ""
     return render(
         request,
         "step_confirm.html",
+        links=evidence_links(project, key, step, mode),
+        query=query,
         key=key,
         step=step,
         waiting=step.state == RECORDED,
@@ -193,9 +223,9 @@ def _send(
 
 @router.get(STEP + "/confirm")
 async def step_page(
-    request: Request, project: str, key: str, step_key: str, _actor: Reader
+    request: Request, project: str, key: str, step_key: str, _actor: Reader, mode: str = ""
 ) -> Response:
-    return await run_in_threadpool(_page, request, project, key, step_key)
+    return await run_in_threadpool(_page, request, project, key, step_key, mode)
 
 
 @router.post(STEP + "/confirm", dependencies=[Depends(csrf.verify)])

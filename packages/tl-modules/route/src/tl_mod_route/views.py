@@ -6,8 +6,9 @@ list, not counted, and ``None`` in a detail, exactly as one that never existed. 
 hidden with its scope item (its subject link, ``ModuleSpec.subjects``). Nothing here reads the
 clock, and a list never asks a question for each row:
 the page's travelers, steps, linked inspections and blocking
-constraints are read in a fixed number of statements (at most five a call) and the pure
-``effective_states`` of S3 runs for each traveler.
+constraints are read in a fixed number of statements (at most five a call; a detail whose steps
+cite a sheet or photos asks up to two more) and the pure ``effective_states`` of S3 runs for each
+traveler.
 
 A step's name, instruction and unit come from the route the traveler pinned (the package is read
 once for the page and its hash must equal ``route_hash``); a traveler whose route no longer
@@ -41,6 +42,7 @@ from tl_mod_route.names import (
     READY,
     START_PHASE,
     STEP_TABLE,
+    SUBMISSION,
     TRAVELER_TABLE,
     VOID,
 )
@@ -98,6 +100,18 @@ class StepRow:
     #: The sign code and counts, only in ``traveler_detail``, for a ``done`` signed step a code
     #: covers and no linked record holds. ``None`` too when the code cannot be worked out.
     attest: Attestation | None = None
+    #: What the first fact of this attempt cited, only in ``traveler_detail`` and only as the
+    #: viewer reads it (``cited_evidence``). A hidden sheet or file is as if never cited.
+    submission_id: str | None = None
+    submission_key: str | None = None
+    photos: int = 0  # the cited files the traveler's files list holds
+
+
+@dataclass(frozen=True)
+class Cited:
+    submission_id: str | None = None
+    submission_key: str | None = None
+    photos: int = 0
 
 
 @dataclass(frozen=True)
@@ -141,7 +155,8 @@ _COLUMNS = (
 )
 _STEPS_SQL = (
     "SELECT s.traveler_id, s.step_key, s.attempt, s.state, s.done_at, s.quantity, "
-    "s.recorded_by_json, s.disagrees, s.held_reason, s.refused_reason, ar.key AS assignment_key "
+    "s.recorded_by_json, s.disagrees, s.held_reason, s.refused_reason, ar.key AS assignment_key, "
+    "s.evidence_json "
     f"FROM {STEP_TABLE} s LEFT JOIN cur_core_record ar ON ar.id = s.assignment_id AND {{visible}} "
     "WHERE s.traveler_id IN :ids ORDER BY s.traveler_id, s.step_key, s.attempt"
 )
@@ -187,6 +202,52 @@ def _in_ids(statement: str) -> TextClause:
     return text(statement).bindparams(bindparam("ids", expanding=True))
 
 
+def cited_evidence(
+    conn: Connection,
+    traveler_id: str,
+    evidence: Mapping[str, Mapping[str, Any]],
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> dict[str, Cited]:
+    """Per step key of ``evidence`` (the stored ``evidence_json``), what ``viewer`` may open: the
+    cited submission (readable, not voided, with a number) and how many of the cited files are
+    current files of the traveler. At most two statements, none when nothing is cited."""
+    sheets = [str(i) for e in evidence.values() if (i := e.get("submission_id"))]
+    files = [str(i) for e in evidence.values() for i in e.get("file_ids") or ()]
+    keys: dict[str, str] = {}
+    if sheets:
+        visible, extra = confidentiality.not_hidden_each("r.id", viewer)
+        found = conn.execute(
+            _in_ids(
+                "SELECT r.id, r.key FROM cur_core_record r WHERE r.id IN :ids "
+                f"AND r.type = :type AND r.voided = :no AND r.key IS NOT NULL AND {visible}"
+            ),
+            {"ids": sheets, "type": SUBMISSION, "no": False, **extra},
+        )
+        keys = {str(r[0]): str(r[1]) for r in found}
+    listed: set[str] = set()
+    if files:
+        visible, extra = confidentiality.not_hidden_each("f.record_id", viewer)
+        found = conn.execute(
+            _in_ids(
+                "SELECT f.file_id FROM cur_files f WHERE f.file_id IN :ids "
+                "AND f.record_id = :traveler AND f.status = 'available' "
+                f"AND f.superseded_by IS NULL AND {visible}"
+            ),
+            {"ids": files, "traveler": traveler_id, **extra},
+        )
+        listed = {str(r[0]) for r in found}
+    out: dict[str, Cited] = {}
+    for step_key, given in evidence.items():
+        sheet = str(given.get("submission_id") or "")
+        out[step_key] = Cited(
+            submission_id=sheet if sheet in keys else None,
+            submission_key=keys.get(sheet),
+            photos=len(listed.intersection(str(i) for i in given.get("file_ids") or ())),
+        )
+    return out
+
+
 def steps_of(
     conn: Connection,
     travelers: Sequence[Pinned],
@@ -204,10 +265,11 @@ def steps_of(
 
 def _read_steps(
     conn: Connection, travelers: Sequence[Pinned], viewer: confidentiality.Viewer
-) -> tuple[dict[str, list[StepRow]], dict[str, Collection[str]]]:
-    """``steps_of``, with the steps a linked record holds by subject id."""
+) -> tuple[dict[str, list[StepRow]], dict[str, Collection[str]], dict[str, dict[str, Any]]]:
+    """``steps_of``, with the steps a linked record holds by subject id and the newest stored
+    attempt of each step by ``traveler id/step key``."""
     if not travelers:
-        return {}, {}
+        return {}, {}, {}
     ids = [t.id for t in travelers]
     visible, extra = confidentiality.not_hidden_each("ar.id", viewer)
     latest: dict[str, dict[str, Any]] = {}  # traveler id + step key -> the newest attempt
@@ -244,7 +306,34 @@ def _read_steps(
             traveler.id in blocked,
             linked.get(traveler.subject_id, ()),
         )
-    return found_steps, linked
+    return found_steps, linked, latest
+
+
+def _with_evidence(
+    conn: Connection,
+    traveler_id: str,
+    steps: list[StepRow],
+    latest: Mapping[str, Mapping[str, Any]],
+    viewer: confidentiality.Viewer,
+) -> list[StepRow]:
+    given = {
+        s.step_key: readiness.parse_json(row.get("evidence_json"), {})
+        for s in steps
+        if (row := latest.get(f"{traveler_id}/{s.step_key}")) is not None
+        and row.get("evidence_json") is not None
+    }
+    found = cited_evidence(conn, traveler_id, given, viewer=viewer)
+    return [
+        replace(
+            s,
+            submission_id=c.submission_id,
+            submission_key=c.submission_key,
+            photos=c.photos,
+        )
+        if (c := found.get(s.step_key)) is not None
+        else s
+        for s in steps
+    ]
 
 
 def _steps_of_one(
@@ -409,9 +498,11 @@ def traveler_detail(
     *,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
     codes: bool = True,
+    cited: bool = True,
 ) -> TravelerDetail | None:
     """One traveler with its steps; ``None`` when it is absent, in another project or hidden.
-    ``codes=False`` for a caller that shows no sign code: none is worked out."""
+    ``codes=False`` for a caller that shows no sign code, ``cited=False`` for one that shows no
+    evidence: none is worked out."""
     if "\0" in key:  # no key holds one; Postgres refuses it
         return None
     visible, extra = confidentiality.not_hidden_each("r.id", viewer)
@@ -427,8 +518,10 @@ def traveler_detail(
     if raw is None:
         return None
     pinned = _pinned(raw)
-    read, held = _read_steps(conn, [pinned], viewer)
+    read, held, latest = _read_steps(conn, [pinned], viewer)
     steps = read[pinned.id]
+    if cited:
+        steps = _with_evidence(conn, pinned.id, steps, latest, viewer)
     if codes:
         steps = _with_codes(conn, pinned, steps, held.get(pinned.subject_id, ()))
     return TravelerDetail(
@@ -449,14 +542,19 @@ def traveler_detail_for(
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> TravelerDetail | None:
     """``traveler_detail`` as ``actor`` is answered. For an agent the traveler of an issue is
-    missing too: issues are closed to agents (ADR-0051), and it carries the key and title of one."""
+    missing too: issues are closed to agents (ADR-0051), and it carries the key and title of one.
+    An agent gets no cited submission either: it holds no ``forms.read``. Every role a person can
+    hold carries ``forms.view``."""
     found = traveler_detail(conn, scope, key, viewer=viewer)
     if found is None:
         return None
     # the kind is the account's: a dev token may name an agent after a person's account
     if not actor.startswith("agent:") and holder_for_actor(conn, actor).kind != "agent":
         return found
-    return None if is_issue_traveler(conn, found.row.id) else found
+    if is_issue_traveler(conn, found.row.id):
+        return None
+    steps = [replace(s, submission_id=None, submission_key=None) for s in found.steps]
+    return replace(found, steps=steps)
 
 
 def next_ready_step(
@@ -468,7 +566,7 @@ def next_ready_step(
 ) -> StepRow | None:
     """The first ``ready`` step in file order; ``None`` when none is, or the traveler is absent,
     in another project or hidden."""
-    found = traveler_detail(conn, scope, key, viewer=viewer, codes=False)
+    found = traveler_detail(conn, scope, key, viewer=viewer, codes=False, cited=False)
     if found is None:
         return None
     return next((s for s in found.steps if s.state == READY), None)
@@ -477,12 +575,14 @@ def next_ready_step(
 __all__ = [
     "MAX_LIMIT",
     "Attestation",
+    "Cited",
     "Pinned",
     "StepFormNeed",
     "StepRow",
     "TravelerDetail",
     "TravelerPage",
     "TravelerRow",
+    "cited_evidence",
     "next_ready_step",
     "steps_of",
     "traveler_detail",

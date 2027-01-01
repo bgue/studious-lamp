@@ -55827,6 +55827,11 @@
             "title": "Name",
             "type": "string"
           },
+          "photos": {
+            "default": 0,
+            "title": "Photos",
+            "type": "integer"
+          },
           "quantity": {
             "anyOf": [
               {
@@ -55871,6 +55876,28 @@
           "step_key": {
             "title": "Step Key",
             "type": "string"
+          },
+          "submission_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Id"
+          },
+          "submission_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Key"
           },
           "unit": {
             "anyOf": [
