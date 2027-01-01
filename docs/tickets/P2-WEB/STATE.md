@@ -1,13 +1,14 @@
-# P2-WEB STATE  r=2 base=7a5ef3ef4 C=C0 ck=- gate=n/a wt=/home/user/wt/web-plan
+# P2-WEB STATE  r=3 base=7a5ef3ef4 C=C0 ck=- gate=n/a wt=/home/user/wt/web-plan
 
 ## BOARD
-A-T08 t todo f - log hooks, page clock; W0
-A-T02 t todo f - read mirrors; W0
-A-T06 t todo f - site day and time; W0
-A-S6 p todo f - demo red; W0
+A-T08 t disp f - log hooks, page clock; W0
+A-T02 t disp f - read mirrors; W0
+A-T06 t disp f - site day and time; W0
+A-S6 p disp f - demo red; W0
 A-S5 p todo f - record page; W1
 A-S4 p todo f - suspend, resume; W1
 A-T05 t todo l - phone layout; W1
+A-S7 p todo f - terminal permit state; after S5
 A-T00 t todo f - stubs, walk; held A-G1
 A-S2 p todo f - next list; held A-G2
 A-T03 t todo f - inspections; on t00
@@ -23,6 +24,8 @@ D4 2027-01-01 plan check r1 all accepted; PLANCHECK-r1.md, README
 D5 2027-01-01 record page split out (A-S5) so it merges without A-G1; README
 D6 2027-01-01 fill code is account-bound, survives sign-in; README OQ1
 D7 2027-01-01 docs ticket folded into DONE round; README
+D8 2027-01-01 Resume: confirm and version, no reason (the command has no field); orch
+D9 2027-01-01 F1 terminal: A-S7; records API and MCP read: DEFERRED, before first site use; orch
 
 ## SEC
 F1 HI open today: lapsed permit reads "Active" on web record page (header, Details Status),
@@ -35,8 +38,6 @@ F2 HI planned, not in the tree (web has no Resume yet): A-S4.
 
 ## OPEN
 Q1 A-G1 (three test files) and A-G2 (next patterns), README blocks needs owner raised r2
-Q2 OQ2 asks a reason on Resume; ResumePermit has no field; default: confirm and version only needs orch raised r2
-Q3 F1 on the terminal record screen and records API: own ticket or leave needs orch raised r2
 Q4 W1..W8 defaults stand unless owner answers needs owner raised r1
 
 ## NEXT

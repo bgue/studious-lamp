@@ -61,6 +61,7 @@ row) are written in the DONE round from the merged code.
 | W1 (held) | A-T00, A-S2 | after A-G1 / A-G2 | `p2/register` after W0 |
 | W2 (held) | A-T03, A-T04, A-S3 | after A-G1 | **unmerged `p2/register-web-t00`** |
 | W3 (held) | A-S1 | after A-G1 | **unmerged** t00 with t03 and t04 merged in |
+| W1b | A-S7 (terminal permit state) | at once | `p2/register` after A-S5 |
 | WA | DONE: docs, `just check`, `just gate`, `just gate-pg packages/tl-web/tests`, demo on both backends, the demos below, A security review | | |
 
 Before A-G1 everything in W0 and W1 except A-T00 merges (A-S2 needs only A-G2): the notice-link 404, the lapsed-permit page,
