@@ -510,6 +510,30 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   out.form = [await page.textContent('.tl-form-about'),
     await page.getAttribute('.tl-action-form', 'hx-post')];
 
+  // an act that is refused while another row is tapped: the row, the form and the refusal stay
+  out.refused = [];
+  for (const wait of [1200, 50]) {  // the answer after, then before, a panel would have come
+    await page.route(/SuspendPermit\\?/, async (route) => {
+      await sleep(wait);
+      return route.fulfill({
+        status: 409,
+        headers: { 'HX-Retarget': '#log-status', 'HX-Reswap': 'outerHTML' },
+        contentType: 'text/html',
+        body: `<div id="log-status">! refused after ${wait}</div>`,
+      });
+    });
+    await page.fill('.tl-action-form [name=reason]', 'wind');
+    await page.click('.tl-action-form button[type=submit]');
+    const box = await page.locator(row(first)).boundingBox();
+    await page.mouse.click(box.x + 20, box.y + 10);
+    await page.keyboard.press('ArrowUp');
+    await sleep(1900);
+    out.refused.push([await page.textContent('#log-status'), (await crumb()).includes(second),
+      await page.locator('.tl-action-form').count(),
+      await page.getAttribute(row(second), 'aria-selected')]);
+    await page.unroute(/SuspendPermit\\?/);
+  }
+
   // a row whose panel does not come leaves no live button behind
   gone = true;
   await page.click(row(first));
@@ -565,4 +589,6 @@ def test_on_a_slow_line_no_form_stands_under_another_permits_number(site: Site) 
     assert out["early"] == 0, out
     assert out["late"][:2] == [1, 0] and second in out["late"][2], out
     assert out["form"][0].startswith(f"{second} · ") and permits[1] in out["form"][1], out
+    stays = [True, 1, "true"]
+    assert out["refused"] == [[f"! refused after {ms}", *stays] for ms in (1200, 50)], out
     assert out["dead"] == [True, True], out

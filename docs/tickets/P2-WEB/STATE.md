@@ -42,6 +42,7 @@ F-link MD fixed in A-S5 and A-S2: every notice link /web/p/{p}/records/{KEY} is 
 F2 HI fixed in A-S4.
 WA-F1 HI fixed in WA: a form under another permit's number on a slow line; forms name their record, old panel inert.
 WA-F2, F3 LO fixed in WA.
+WA-F4 MD, F5 LO (older) fixed in WA: list inert while an act is sent, no request from an inert part.
 
 ## OPEN
 Q4 W1..W8 defaults stand unless owner answers needs owner raised r1

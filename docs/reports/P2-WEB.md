@@ -33,6 +33,7 @@ Reviews: A-S2, A-S3, A-S4, A-S5 one by one, then one review of the whole range (
 |---|---|
 | HI, plan: a lapsed permit read Active on the record pages | fixed (A-S5, A-S7); the general API reads are deferred |
 | HI, closing review: on a slow line the Suspend form of one permit could stand under the number of another | fixed: every action form names its record, and the old panel takes no input until the new one is there; browser test |
+| MD, older: a refusal was lost when another row was tapped while the act was being sent | fixed: the list takes no input until the answer is there |
 | MD: a blind Resume; Suspend refused by harmless changes; a late failed gas test missed; an old Pass read as today's | fixed in A-S4 |
 | MD, older: a hidden event can remove or split a feed card; enrichment cards name no record | deferred, core, before first site use |
 | LO: 500 cut before the day filter; plain-text walk on empty pages; one-use code in the access log; others | fixed |
