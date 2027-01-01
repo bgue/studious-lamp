@@ -25,6 +25,7 @@ _LINKED_SQL = text(
     "SELECT status FROM cur_links WHERE status <> 'retracted' AND "
     "((from_id = :a AND to_id = :b) OR (from_id = :b AND to_id = :a))"
 )
+_TAGGED_SQL = text("SELECT record_id FROM cur_feed_tags WHERE item_id = :id AND kind = 'record'")
 _RANK = {"active": 0, "stale": 1, "broken": 2, "suggested": 3}
 
 
@@ -95,8 +96,13 @@ def resolve_chips(
     A key is looked up in ``scope`` first, then in ``company``. A key no record has gives a chip
     with ``record_id=None``. Matches that resolve to ``exclude_id`` (the record being edited) are
     dropped. With ``linked_to`` the chip carries the status of the live (not retracted) link between
-    that record and the chip's record, in either direction.
+    that record and the chip's record, in either direction; a ``linked_to`` that is a record, or a
+    post about a record, the viewer may not read counts as an unknown id (ADR-0016).
     """
+    if linked_to is not None:
+        tagged = uow.conn().execute(_TAGGED_SQL, {"id": linked_to}).scalars().all()
+        if confidentiality.hidden_among(uow.conn(), [linked_to, *tagged]):
+            linked_to = None
     chips: list[KeyChip] = []
     for match in matches:
         rows = uow.conn().execute(_LOOKUP_SQL, {"key": match.key, "scope": scope}).all()

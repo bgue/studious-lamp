@@ -15,6 +15,7 @@ Order inside the transaction:
 
 A sync with no new event runs the same steps, with nothing to append, when step 3 has work: a record
 to bring back or to remove (below). Otherwise it writes nothing.
+A link of a post that tags a hidden record is hidden too, and is judged the same way.
 
 The caller passes a ledger connection inside a read transaction that sees one consistent snapshot
 (see :func:`tl_lake.source.read_snapshot`). Events and current-state rows are then from the same
@@ -301,16 +302,30 @@ def _hidden_ids(ledger: Connection) -> set[str]:
     return {str(v) for v in ledger.execute(statement, params).scalars()}
 
 
-def _links_of(ledger: Connection, record_ids: Sequence[str]) -> list[str]:
-    """Ids of the links with an end in ``record_ids`` (for links to be copied again)."""
-    found: set[str] = set()
-    statement = text(
-        "SELECT link_id FROM cur_links WHERE from_id IN :ids OR to_id IN :ids"
-    ).bindparams(bindparam("ids", expanding=True))
-    for start in range(0, len(record_ids), KEY_BATCH):
-        batch = list(record_ids[start : start + KEY_BATCH])
-        found.update(str(v) for v in ledger.execute(statement, {"ids": batch}).scalars())
-    return sorted(found)
+def _post_guard() -> tuple[str, dict[str, Any]]:
+    """``(clause, params)``: neither end of a ``cur_links`` row is a post about a record the
+    lowest reader may not read: for that reader the post does not exist, nor do its links."""
+    from_ok, params = confidentiality.not_hidden_item("from_id", confidentiality.LOWEST)
+    to_ok, more = confidentiality.not_hidden_item("to_id", confidentiality.LOWEST)
+    return f"{from_ok} AND {to_ok}", {**params, **more}
+
+
+def _link_changes(
+    con: Duck, ledger: Connection, tables: Mapping[str, Any]
+) -> tuple[list[str], list[str]]:
+    """``(back, gone)``: the ids of the links the lowest reader may read and the lake lacks, and of
+    those it holds whose post became hidden. Compared as a whole: a link's own row does not change
+    when its post or an end of it does (a hidden record's rows go by ``_purge_hidden``)."""
+    if "links" not in tables:
+        return [], []
+    held = {str(r[0]) for r in con.execute(f"SELECT link_id FROM {table_ref('links')}").fetchall()}
+    guard, params = _visible_guard(ledger, "cur_links")
+    readable = text(f"SELECT link_id FROM cur_links WHERE {guard}").bindparams(**params)
+    posts, post_params = _post_guard()
+    hidden = text(f"SELECT link_id FROM cur_links WHERE NOT ({posts})").bindparams(**post_params)
+    back = {str(v) for v in ledger.execute(readable).scalars()} - held
+    gone = {str(v) for v in ledger.execute(hidden).scalars()} & held
+    return sorted(back), sorted(gone)
 
 
 def _visible_guard(conn: Connection, source: str) -> tuple[str, dict[str, Any]]:
@@ -326,6 +341,10 @@ def _visible_guard(conn: Connection, source: str) -> tuple[str, dict[str, Any]]:
         quoted = _q(conn, column)
         clause, params = confidentiality.not_hidden(quoted, confidentiality.LOWEST)
         clauses.append(f"({quoted} IS NULL OR {clause})")
+        visible.update(params)
+    if source == "cur_links":
+        clause, params = _post_guard()
+        clauses.append(clause)
         visible.update(params)
     return " AND ".join(clauses), visible
 
@@ -496,7 +515,8 @@ def _sync(
     held = _held_records(con, tables)
     visible_again = _visible_again(ledger, hidden_now, held) if watermark > 0 else []
     removed = held & hidden_now
-    if watermark == head and not visible_again and not removed:
+    links_back, links_gone = _link_changes(con, ledger, tables) if watermark > 0 else ([], [])
+    if watermark == head and not any((visible_again, removed, links_back, links_gone)):
         return SyncResult(None, None, head, 0, {})
 
     sources = {t.source: _read_table(ledger, t.source) for t in SILVER_TABLES}
@@ -533,12 +553,12 @@ def _sync(
         # ADR-0041). A record that is readable now and not in the lake is copied (with its links,
         # values and events), and every record that is hidden now is deleted from every silver
         # table that holds one of its ends.
-        if _had_events(ledger, visible_again, watermark):
+        if _had_events(ledger, [*visible_again, *links_back], watermark):
             _restore_events(con, ledger, watermark, tmp, chunk)
         record_keys = sorted(
             {*_changed_keys(ledger, sources[RECORD_SOURCE], "id", watermark), *visible_again}
         )
-        again = _Again(visible_again, _links_of(ledger, visible_again) if visible_again else [])
+        again = _Again(visible_again, links_back)
         for silver in SILVER_TABLES:
             silver_rows[silver.name] = _sync_silver(
                 con,
@@ -552,7 +572,7 @@ def _sync(
                 tmp,
                 chunk,
             )
-        _purge_hidden(con, hidden_now, chunk)
+        _purge_hidden(con, hidden_now, links_gone, chunk)
         build_document_marts(con)
         build_gold_marts(con)
 
@@ -638,14 +658,17 @@ def _restore_events(con: Duck, ledger: Connection, watermark: int, tmp: Path, ch
 
 @dataclass(frozen=True)
 class _Again:
-    """What became readable again since the last sync: record ids and the ids of their links."""
+    """What is readable and was not in the lake: record ids and link ids."""
 
     records: list[str]
     links: list[str]
 
 
-def _purge_hidden(con: Duck, hidden: set[str], chunk: int) -> None:
-    """Delete from every silver table the rows that have a hidden record at one end."""
+def _purge_hidden(con: Duck, hidden: set[str], links: list[str], chunk: int) -> None:
+    """Delete from every silver table the rows that have a hidden record at one end, and the
+    ``links`` of a hidden post."""
+    if links:
+        delete_keys(con, "links", "link_id", links, chunk=chunk)
     if not hidden:
         return
     for silver in SILVER_TABLES:
