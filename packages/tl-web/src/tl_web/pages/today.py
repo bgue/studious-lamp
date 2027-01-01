@@ -18,7 +18,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
 from tl_web.app import PROJECT_ID, render
-from tl_web.pages import inspections, permits
+from tl_web.pages import channels, inspections, permits
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
@@ -85,7 +85,7 @@ def _entries(request: Request, project: str) -> list[tuple[str, str]]:
     if registers:
         add(f"{base}/registers", "Registers")
     add(f"/web/forms/my?project={project}", "My forms")
-    add("/web/me/channels", "Text and chat")
+    add(channels.PAGE, "Text and chat")
     return found
 
 
