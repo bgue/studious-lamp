@@ -123,7 +123,7 @@ run_backend() {
   driver prepare "$workdir"
 
   step "[$backend] clause 1: a controller defines the schedule; a user uploads two updates; the worker builds them"
-  refuse "needs the document_controller or admin role" as amy tl xer define MAIN "${P[@]}" --name "Pipe rack schedule"
+  refuse "needs the controller access word" as amy tl xer define MAIN "${P[@]}" --name "Pipe rack schedule"
   out="$(as demo tl xer define MAIN "${P[@]}" --name "Pipe rack schedule" --type current)"; echo "$out"
   expect "defined MAIN" "$out"
   out="$(as amy tl xer upload "$workdir/update-1.xer" "${P[@]}" "${S[@]}")"; echo "$out"
@@ -151,7 +151,7 @@ run_backend() {
   echo "PASS 2: A1230's float eroded from 9 to 4 days; dates shifted; A2500 came, A1990 went; the critical path moved"
 
   step "[$backend] clause 3: links by activity id resolve now and as of an earlier snapshot; orphans are flagged"
-  refuse "needs the document_controller or admin role" as amy tl xer publish 1 "${P[@]}" "${S[@]}"
+  refuse "needs the controller access word" as amy tl xer publish 1 "${P[@]}" "${S[@]}"
   as demo tl xer publish 1 "${P[@]}" "${S[@]}" >/dev/null
   as amy tl record create "${P[@]}" --key REC-A --title "Pipe rack supports work package" >/dev/null
   as amy tl record create "${P[@]}" --key REC-B --title "Temporary fencing permit" >/dev/null

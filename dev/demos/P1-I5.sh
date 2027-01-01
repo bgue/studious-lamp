@@ -134,7 +134,7 @@ run_backend() {
   [ -n "$reply" ] || fail "no item number for the reply"
   if out="$(as amy tl corr issue "$reply" --project P123 2>&1)"; then fail "a user issued a letter"; fi
   echo "$out"
-  expect "needs the document_controller or admin role" "$out"
+  expect "needs the controller access word" "$out"
   out="$(as dora tl corr issue "$reply" --project P123)"; echo "$out"
   expect "nothing was sent" "$out"
   due="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t + d.timedelta(days=14))')"

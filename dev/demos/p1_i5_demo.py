@@ -62,6 +62,7 @@ def make_eml(path: str) -> None:
 async def clocks_screen(db: str) -> tuple[str, str]:
     """Open the correspondence screen (F5) as demo, show the clocks (3): the table, the detail."""
     from textual.widgets import DataTable, Static
+    from tl_mod_correspondence.views import ClockView
     from tl_tui.app import TlApp
     from tl_tui.embedded import EmbeddedClient
     from tl_tui.widgets.correspondence_screen import CorrespondenceScreen
@@ -76,17 +77,24 @@ async def clocks_screen(db: str) -> tuple[str, str]:
             assert isinstance(screen, CorrespondenceScreen)
             await pilot.press("3")
             await pilot.pause()
-            assert screen.query_one("#corr-table", DataTable).row_count >= 1
-            wanted = os.environ["TL_DEMO_REPLY"]
-            keys = [c.item_number for c in screen.clocks]
-            assert wanted in keys, keys
-            screen.query_one("#corr-table", DataTable).move_cursor(row=keys.index(wanted))
+            await app.workers.wait_for_complete()  # the log reads its rows off the UI thread
             await pilot.pause()
-            clock = screen.current_clock()
-            assert clock is not None
+            assert screen.query_one("#log-table", DataTable).row_count >= 1
+            wanted = os.environ["TL_DEMO_REPLY"]
+            keys = [c.item_number for c in screen.shown if isinstance(c, ClockView)]
+            assert len(keys) == len(screen.shown), screen.shown  # every row is a clock
+            assert wanted in keys, keys
+            screen.query_one("#log-table", DataTable).move_cursor(row=keys.index(wanted))
+            await pilot.pause()
+            app.display_mode.technical = True  # plain mode leaves the calendar out
+            screen.refresh_for_display_mode()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            clock = screen.current()
+            assert isinstance(clock, ClockView), clock
             return (
                 "\n".join(str(c) for c in (clock.key, clock.due_on, clock.days_left)),
-                str(screen.query_one("#corr-detail", Static).render()),
+                str(screen.query_one("#log-panel-text", Static).content),
             )
     finally:
         client.close()
@@ -101,7 +109,7 @@ def clocks() -> None:
     today = datetime.now(ZoneInfo("America/Toronto")).date()  # the site's day
     assert due == (today + timedelta(days=14)).isoformat(), due
     assert left == "14", left
-    assert "calendar P123-default@1" in detail, detail
+    assert "Calendar P123-default@1" in " ".join(detail.split()), detail
     say(f"clocks screen: {key} due {due}, {left} days left")
     passed(3, "the clocks screen shows the reply's 14-calendar-day clock with 14 days left")
 
