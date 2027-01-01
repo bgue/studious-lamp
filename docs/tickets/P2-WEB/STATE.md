@@ -9,7 +9,7 @@ A-S5 p mrg f - record page; W1
 A-S4 p disp f - suspend, resume; W1
 A-T05 t mrg l - phone layout; W1
 A-S7 p mrg f - terminal permit state; after S5
-A-T00 t todo f - stubs, walk; held A-G1
+A-T00 t mrg f - stubs, walk; A-G1 yes
 A-S2 p disp f - next list; held A-G2
 A-T03 t todo f - inspections; on t00
 A-T04 t todo f - permits; on t00
@@ -28,6 +28,7 @@ D8 2027-01-01 Resume: confirm and version, no reason (the command has no field);
 D9 2027-01-01 F1 terminal: A-S7; records API and MCP read: DEFERRED, before first site use; orch
 D10 2027-01-01 no account lacks a module read: tests without the word patch `module_roles.holds_word` as `test_web_log_hooks.py` does (A-S1, A-T03, A-T04, A-S5)
 D11 2027-01-01 A-S4 review: Resume shows reason, holder, validity, newest gas test and checks both; Suspend never needs a version (stop wins); A-S4 rulings
+D12 2027-01-01 owner: yes to gate A-G1 (test_web_imports.py, walk.py, clock fixture), exactly the README block
 
 ## SEC
 F1 HI open today: lapsed permit reads "Active" on web record page (header, Details Status),
@@ -39,7 +40,7 @@ F-link MD open today: every notice link /web/p/{p}/records/{KEY} is 404 on the w
 F2 HI planned, not in the tree (web has no Resume yet): A-S4.
 
 ## OPEN
-Q1 A-G1 (three test files) and A-G2 (next patterns), README blocks needs owner raised r2
+Q1 A-G2 (next patterns), README block needs owner raised r2
 Q4 W1..W8 defaults stand unless owner answers needs owner raised r1
 
 ## NEXT
