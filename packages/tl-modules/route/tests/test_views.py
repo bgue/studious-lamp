@@ -3,13 +3,19 @@ states, the statement bound, and a traveler hidden with its scope item (real fil
 
 from __future__ import annotations
 
+import hashlib
+import io
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
+from tl_adapters.objectstore.fs import FsObjectStore
 from tl_core import confidentiality as cf
+from tl_core.files.service import CompleteUpload, FileService, RegisterUpload
+from tl_core.modules import ConfidentialSource, confidential_sources
 from tl_mod_assign.testing import PACKAGE, RtWorld, write_package
 from tl_mod_assign.walk_world import (
     MAY_READ_SECRET,
@@ -20,6 +26,7 @@ from tl_mod_assign.walk_world import (
     count_statements,
 )
 from tl_mod_route import views
+from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.quality.punch_world import SCOPE
 
 
@@ -318,3 +325,274 @@ def test_the_total_and_the_page_agree_for_a_reader_who_hides_some(walk: WalkWorl
     full = walk.read("user", views.traveler_list)
     assert page.rows == full.rows[:2] and full.total == 4
     assert walk.read("controller", views.traveler_list).total == 5
+
+
+# --- the evidence a step cites (P2-READY S4) -----------------------------------------------------
+
+SHEET_TABLE = "test_sheet_class"
+
+
+def attach(world: RtWorld, tmp_path: Path, record: str, name: str = "a.jpg") -> str:
+    """A scanned, available file of ``record`` (its id)."""
+    service = FileService(FsObjectStore(tmp_path / "docs", secret=b"s"), secret=b"s",
+                          scan_inline=True)  # fmt: skip
+    data = b"\xff\xd8\xff " + f"{record}/{name}".encode()
+    base: dict[str, Any] = {"actor": "user:dora", "source": "test", "scope": SCOPE}
+    declared = RegisterUpload(
+        **base, record_id=record, filename=name, content_type="image/jpeg", size=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+    )  # fmt: skip
+    with cf.system_view(), open_uow(world.db) as uow:
+        ticket = service.register_upload(uow, declared, by_module=True)
+        made = service.complete_upload(
+            uow,
+            CompleteUpload(**base, upload_id=ticket.upload_id),
+            io.BytesIO(data),
+            by_module=True,
+        )
+    assert made.status == "available"
+    return made.file_id
+
+
+def sheet(walk: WalkWorld, who: str = "uma") -> str:
+    forms = Forms(walk.db)
+    return str(forms.submit(who, forms.template()).stream_id)
+
+
+def restrict_sheets(walk: WalkWorld, hidden: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``hidden`` becomes a restricted submission after it was cited (the other sheets stay)."""
+    with open_uow(walk.db) as uow:
+        conn = uow.conn()
+        conn.execute(text(f"CREATE TABLE {SHEET_TABLE} (id TEXT PRIMARY KEY, cls TEXT)"))
+        for row in walk.rows("SELECT id FROM cur_core_record WHERE type = 'forms.Submission'"):
+            cls = "restricted" if row["id"] == hidden else "internal"
+            conn.execute(
+                text(f"INSERT INTO {SHEET_TABLE} (id, cls) VALUES (:i, :c)"),
+                {"i": row["id"], "c": cls},
+            )
+    source = ConfidentialSource(
+        record_types=frozenset({"forms.Submission"}),
+        table=SHEET_TABLE,
+        id_column="id",
+        class_column="cls",
+    )
+    before = list(confidential_sources())
+    monkeypatch.setattr(cf, "confidential_sources", lambda: [*before, source])
+
+
+def formwork(walk: WalkWorld, reader: str, traveler: str) -> views.StepRow:
+    found = walk.read(reader, views.traveler_detail, key_of(walk, traveler))
+    assert found is not None
+    return found.steps[0]
+
+
+def test_the_detail_gives_the_cited_sheet_and_the_number_of_photos(
+    walk: WalkWorld, tmp_path: Path
+) -> None:
+    traveler = walk.open_traveler
+    made = sheet(walk)
+    files = [attach(walk, tmp_path, traveler, n) for n in ("a.jpg", "b.jpg")]
+    walk.step("rob", traveler, "formwork", evidence={"submission_id": made, "file_ids": files})
+    step = formwork(walk, "user", traveler)
+    assert named(step) == [(made, key_of(walk, made))]
+    assert step.files == 2
+    other = walk.read("user", views.traveler_detail, key_of(walk, traveler)).steps[1]
+    assert (other.sheets, other.files) == ([], 0)
+
+
+def test_a_file_the_traveler_does_not_list_is_not_counted(walk: WalkWorld, tmp_path: Path) -> None:
+    traveler = walk.open_traveler
+    here = attach(walk, tmp_path, traveler)
+    elsewhere = attach(walk, tmp_path, walk.open_item)
+    walk.step("rob", traveler, "formwork", evidence={"file_ids": [here, elsewhere]})
+    assert formwork(walk, "user", traveler).files == 1
+    with open_uow(walk.db) as uow:  # as a superseded revision of a slot would be
+        uow.conn().execute(
+            text("UPDATE cur_files SET superseded_by = 'x' WHERE file_id = :f"), {"f": here}
+        )
+    assert formwork(walk, "user", traveler).files == 0
+
+
+def test_a_voided_sheet_is_not_shown(walk: WalkWorld) -> None:
+    traveler = walk.open_traveler
+    made = sheet(walk)
+    walk.step("rob", traveler, "formwork", evidence={"submission_id": made})
+    Forms(walk.db).call("ada", "VoidFormSubmission", submission_id=made, reason="Wrong area")
+    assert formwork(walk, "user", traveler).sheets == []
+
+
+def test_a_hidden_sheet_is_as_if_not_cited_for_five_kinds_of_reader(
+    walk: WalkWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traveler = walk.open_traveler
+    made = sheet(walk)
+    photo = attach(walk, tmp_path, traveler)
+    walk.step("rob", traveler, "formwork", evidence={"submission_id": made, "file_ids": [photo]})
+    key = key_of(walk, made)
+    restrict_sheets(walk, made, monkeypatch)
+    for reader in READERS:
+        step = formwork(walk, reader, traveler)
+        shown = [(made, key)] if reader in MAY_READ_SECRET else []
+        assert named(step) == shown, reader
+        assert step.files == 1  # the photo is the traveler's, which the reader reads
+
+
+def test_a_photo_of_a_hidden_traveler_is_counted_for_no_one_who_may_not_read_it(
+    walk: WalkWorld, tmp_path: Path
+) -> None:
+    traveler = walk.secret_traveler
+    photo = attach(walk, tmp_path, traveler)
+    walk.step("dora", traveler, "formwork", evidence={"file_ids": [photo]})
+    cited = {"formwork": [views.Citation("no-such-fact", None, (photo,))]}
+    for reader, viewer in READERS.items():
+        with open_uow(walk.db, readonly=True) as uow:
+            found = views.cited_evidence(uow.conn(), traveler, cited, viewer=viewer)
+        assert found["formwork"].files == (1 if reader in MAY_READ_SECRET else 0), reader
+
+
+def test_an_agent_gets_no_sheet_since_it_has_no_forms_read(walk: WalkWorld) -> None:
+    traveler = walk.open_traveler
+    made = sheet(walk)
+    walk.step("rob", traveler, "formwork", evidence={"submission_id": made})
+    key = key_of(walk, traveler)
+    got: dict[str, list[tuple[str, str]]] = {}
+    for actor in ("user:rob", "agent:bot"):
+        with open_uow(walk.db, readonly=True) as uow:
+            found = views.traveler_detail_for(uow.conn(), SCOPE, key, actor)
+        assert found is not None
+        got[actor] = named(found.steps[0])
+    assert got == {"user:rob": [(made, key_of(walk, made))], "agent:bot": []}
+
+
+def test_a_detail_with_evidence_asks_two_statements_more(walk: WalkWorld, tmp_path: Path) -> None:
+    traveler = walk.open_traveler
+    key = key_of(walk, traveler)
+    with open_uow(walk.db, readonly=True) as uow:
+        with count_statements(uow.conn()) as without:
+            views.traveler_detail(uow.conn(), SCOPE, key)
+    for step in ("formwork", "rebar"):
+        walk.step(
+            "rob", traveler, step,
+            evidence={"submission_id": sheet(walk),
+                      "file_ids": [attach(walk, tmp_path, traveler, step)]},
+        )  # fmt: skip
+    with open_uow(walk.db, readonly=True) as uow:
+        with count_statements(uow.conn()) as seen:
+            views.traveler_detail(uow.conn(), SCOPE, key)
+    assert len(seen) == len(without) + 2
+
+
+# --- every fact of the attempt (round 2) ---------------------------------------------------------
+
+
+def named(step: views.StepRow) -> list[tuple[str, str]]:
+    return [(s.id, s.key) for s in step.sheets]
+
+
+def two_recorders(
+    walk: WalkWorld, step: str, first: dict[str, Any], second: dict[str, Any]
+) -> None:
+    for who, evidence in (("rob", first), ("ria", second)):
+        more = {"evidence": evidence} if evidence else {}
+        walk.step(who, walk.open_traveler, step, **more)
+
+
+def test_the_sheet_and_photos_of_the_second_recorder_show(walk: WalkWorld, tmp_path: Path) -> None:
+    made = sheet(walk)
+    photo = attach(walk, tmp_path, walk.open_traveler)
+    two_recorders(walk, "formwork", {}, {"submission_id": made, "file_ids": [photo]})
+    step = formwork(walk, "user", walk.open_traveler)
+    assert (named(step), step.files) == ([(made, key_of(walk, made))], 1)
+
+
+def test_sheets_are_in_the_order_recorded_and_files_are_counted_once(
+    walk: WalkWorld, tmp_path: Path
+) -> None:
+    first, second = sheet(walk), sheet(walk)
+    a, b = (attach(walk, tmp_path, walk.open_traveler, n) for n in ("a.jpg", "b.jpg"))
+    two_recorders(
+        walk,
+        "formwork",
+        {"submission_id": first, "file_ids": [a]},
+        {"submission_id": second, "file_ids": [a, b]},
+    )
+    step = formwork(walk, "user", walk.open_traveler)
+    assert [s.id for s in step.sheets] == [first, second]
+    assert step.files == 2
+
+
+def test_a_sheet_cited_twice_is_named_once(walk: WalkWorld) -> None:
+    made = sheet(walk)
+    two_recorders(walk, "formwork", {"submission_id": made}, {"submission_id": made})
+    assert [s.id for s in formwork(walk, "user", walk.open_traveler).sheets] == [made]
+
+
+def test_a_hidden_second_sheet_is_left_out_for_five_kinds_of_reader(
+    walk: WalkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = sheet(walk), sheet(walk)
+    two_recorders(walk, "formwork", {"submission_id": first}, {"submission_id": second})
+    restrict_sheets(walk, second, monkeypatch)
+    for reader in READERS:
+        shown = [first, second] if reader in MAY_READ_SECRET else [first]
+        step = formwork(walk, reader, walk.open_traveler)
+        assert [s.id for s in step.sheets] == shown, reader
+    with open_uow(walk.db, readonly=True) as uow:  # the agent rule holds for every fact
+        found = views.traveler_detail_for(
+            uow.conn(), SCOPE, key_of(walk, walk.open_traveler), "agent:bot"
+        )
+    assert found is not None and found.steps[0].sheets == []
+
+
+def test_a_returned_sheet_is_not_shown_even_when_sent_again(walk: WalkWorld) -> None:
+    forms = Forms(walk.db)
+    template = forms.template()
+    first, second = (str(forms.submit("uma", template).stream_id) for _ in range(2))
+    two_recorders(walk, "formwork", {"submission_id": first}, {"submission_id": second})
+    forms.call("ada", "ReturnFormSubmission", submission_id=first, note="Wrong area")
+    assert [s.id for s in formwork(walk, "user", walk.open_traveler).sheets] == [second]
+    forms.call("uma", "SubmitForm", draft_id=first, answers=[{"q": "topic", "value": "Again"}])
+    assert [s.id for s in formwork(walk, "user", walk.open_traveler).sheets] == [second]
+
+
+def test_a_sheet_sent_again_before_it_is_cited_is_shown(walk: WalkWorld) -> None:
+    forms = Forms(walk.db)
+    made = sheet(walk)
+    forms.call("ada", "ReturnFormSubmission", submission_id=made, note="Wrong area")
+    forms.call("uma", "SubmitForm", draft_id=made, answers=[{"q": "topic", "value": "Again"}])
+    walk.step("rob", walk.open_traveler, "formwork", evidence={"submission_id": made})
+    assert [s.id for s in formwork(walk, "user", walk.open_traveler).sheets] == [made]
+
+
+def test_five_steps_with_two_recorders_ask_one_statement_more(
+    walk: WalkWorld, tmp_path: Path
+) -> None:
+    traveler, key = walk.open_traveler, key_of(walk, walk.open_traveler)
+
+    def count() -> int:
+        with open_uow(walk.db, readonly=True) as uow:
+            with count_statements(uow.conn()) as seen:
+                views.traveler_detail(uow.conn(), SCOPE, key, codes=False)
+        return len(seen)
+
+    without = count()
+
+    def both(step: str, **more: Any) -> None:
+        for who in ("rob", "ria"):
+            photo = attach(walk, tmp_path, traveler, f"{step}-{who}")
+            evidence = {"submission_id": sheet(walk), "file_ids": [photo]}
+            walk.step(who, traveler, step, evidence=evidence, **more)
+
+    for step in ("formwork", "rebar", "embeds"):
+        both(step)
+    walk.verify_gate(traveler)
+    both("pour", quantity="12")
+    walk.call("con", "ConfirmStep", traveler_id=traveler, step_key="pour",
+              attempt=1, seen_fact_event_ids=walk.fact_ids(traveler, "pour"))  # fmt: skip
+    both("cure")
+    with open_uow(walk.db, readonly=True) as uow:
+        found = views.traveler_detail(uow.conn(), SCOPE, key, codes=False)
+    assert found is not None
+    assert [len(s.sheets) for s in found.steps if s.sheets] == [2] * 5
+    assert [s.files for s in found.steps if s.sheets] == [2] * 5
+    assert count() == without + 3  # the sheets, the files, and the ledger once

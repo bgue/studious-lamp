@@ -6,6 +6,9 @@ drafts (a draft is listed for its author alone). A submission the viewer may not
 the rows, not in the count and not in a link; its panel answers as the one 404 page, as a key that
 never existed does.
 
+``?sel=<key>`` (or a panel URL) of a sheet older than the page of rows is read by its key and its
+row added; a ``sel`` that is not found selects nothing.
+
 The page has no button and no Open link: accepting and returning a form are not built yet. A
 record answer is shown as the record's key (or ``not available``), never as the id it is stored by.
 """
@@ -39,10 +42,12 @@ SUBMISSION_LIMIT = 500
 class SubmissionWebLog(WebLog["SubmissionRow"]):
     LOG_NAME = "Form submissions"
     HIDE_FORBIDDEN = True
+    SEL_OR_NOTHING = True
 
     def __init__(self, request: Request, project: str, *, technical: bool = False) -> None:
         super().__init__(request, project, technical=technical)
         self._summary = ""
+        self._wanted = ""  # the number asked for (``sel`` or a panel URL)
         self._template_map: dict[str, TemplateRow] | None = None
 
     def _templates(self) -> dict[str, TemplateRow]:
@@ -70,7 +75,32 @@ class SubmissionWebLog(WebLog["SubmissionRow"]):
         self._summary = present.form_runner_text.submission_summary(
             present.form_runner_text.counts_of(page.rows), page.total, len(page.rows)
         )
-        return list(page.rows)
+        rows = list(page.rows)
+        if self._wanted and all(self.row_record(r)[0] != self._wanted for r in rows):
+            rows += self._read_wanted()
+        return rows
+
+    def _read_wanted(self) -> list[SubmissionRow]:
+        """The asked-for row by its key, when the viewer may read it; else nothing."""
+        if "\0" in self._wanted:  # no key holds one; Postgres refuses it
+            return []
+        try:
+            row = self.client.get_form_submission(self.project, self._wanted).row
+        except Exception as exc:
+            answer = body_for(exc)
+            if answer is None or answer[0] != 404:
+                raise
+            return []
+        # the read also takes an id: only the row whose number was asked for is added
+        return [row] if self.row_record(row)[0] == self._wanted else []
+
+    def _render_page(self, q: str, sel: str, notice: str | None) -> Response:
+        self._wanted = sel
+        return super()._render_page(q, sel, notice)
+
+    def row_for(self, number: str) -> SubmissionRow | None:
+        self._wanted = number
+        return super().row_for(number)
 
     def row_key(self, row: SubmissionRow) -> str:
         return row.id

@@ -5,12 +5,12 @@ S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
 S7 p mrg f e5bf07a10 links of hidden posts
 S8 p disp f - first text of an edited post; building
 S9 p disp f - every cited sheet must stand; building
-S3 p gr f 406dad9b5 S3b built; review and full run; one protected line (ADR-0103)
+S3 p disp f 406dad9b5 review: 3 HI 2 MD; round 3 building; one protected line (ADR-0103)
 S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
-S4 p gr f 41cc61315 review round 2 passed; full run going
+S4 p mrg f 41cc61315 check page links; every recorder
 S1 p todo f - spec ready; after S2 S3 mrg
 T1 t todo f - spec ready; after S1
 T4 p todo f - spec ready; last

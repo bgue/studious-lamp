@@ -1,6 +1,6 @@
 # P2-WEB increment B: the office pages
 
-Status: planned 2027-01-01 at `b78c5ab05`; nothing built. Integration branch `p2/register`; unit branches
+Status: built 2027-01-01, report `docs/reports/P2-WEB-B.md`; planned at `b78c5ab05`. Integration branch `p2/register`; unit branches
 `p2/register-web-b-<id>`, worktrees `/home/user/wt/web-b-<id>`. Replaces the 2026-12-20 B table in `../README.md`.
 Rules of A stand: pages are `WebLog` pages over existing JSON routes (`packages/tl-web/README.md`, recipe); hidden is
 missing; English only; no offline; old punch has no page; no viewer file is touched (`viewer.py`, `viewer_open.py`,

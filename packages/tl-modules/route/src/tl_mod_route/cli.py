@@ -139,7 +139,7 @@ def traveler_show(
     scope = scope_of(project)
     _, viewer = enter(db, scope, actor)
     with service_errors(), open_uow(db, readonly=True) as uow:
-        found = views.traveler_detail(uow.conn(), scope, key, viewer=viewer)
+        found = views.traveler_detail(uow.conn(), scope, key, viewer=viewer, cited=False)
     if found is None:
         fail(f"no traveler {key}")
     r = found.row
@@ -177,7 +177,7 @@ Yes = Annotated[bool, typer.Option("--yes", help="Do not ask.")]
 def _read(uow: UnitOfWork, scope: str, key: str, who: str) -> views.TravelerDetail:
     """The traveler as ``who`` reads it; a hidden one answers as one that does not exist."""
     viewer = viewer_for_actor(uow.conn(), who)
-    found = views.traveler_detail(uow.conn(), scope, key, viewer=viewer)
+    found = views.traveler_detail(uow.conn(), scope, key, viewer=viewer, cited=False)
     if found is None:
         fail(f"no traveler {key}")
     return found
