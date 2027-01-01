@@ -287,7 +287,8 @@ def _permit(model: type[Command], **more: Callable[[dict[str, str]], Any]) -> Bu
 
 
 #: The web's own rows, never merged into ``ACTION_UI``: the terminal does not offer them. A row
-#: with no key is a button. A command here runs only with the version the person was shown.
+#: with no key is a button. The web runs Resume only with the version the person was shown, and
+#: Suspend with none: stop work is never refused for a stale page.
 WEB_ACTION_UI: Mapping[str, ActionUi] = {
     "SuspendPermit": ActionUi(
         "", (_reason(),), build=_permit(SuspendPermit, reason=lambda v: v["reason"])

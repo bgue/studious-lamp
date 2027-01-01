@@ -17,27 +17,39 @@ A register's command also takes ``?version=``, the version the person was shown 
 answers the command's own conflict), and its ``record`` fields are picked from
 ``register_options``: the posted id must be among the options read again as the acting person.
 
-A ``WEB_ACTION_UI`` command (suspend and resume a permit) takes ``?version=`` too and is refused
-without a readable one: its command model would take ``None`` as "do not check".
+The web's own commands suspend and resume a permit. Stop wins: ``SuspendPermit`` is sent with no
+version, so a stale page never refuses it (the state guard still does). ``ResumePermit`` is refused
+without a readable ``?version=`` (its command model would take ``None`` as "do not check") and
+without ``?gas=``, the newest gas test its form showed (``none`` when there was none). The form
+shows what the resume lifts, and no form opens for a version that is not current; a gas test
+recorded since then stops the command, compared inside the command's own unit of work.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from tl_api.auth import PRINCIPAL_KEY
 from tl_api.commands import command_spec, run_command
+from tl_api.errors import body_for
 from tl_api.routes import registers as register_routes
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
+from tl_core.confidentiality import viewer_for
+from tl_mod_permits.iso_views import gas_tests_for
 
 from tl_web import csrf, present
 from tl_web.app import PROJECT_ID, render
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, status_fragment, web_router
+
+if TYPE_CHECKING:
+    from tl_core.services.commands import Command
+    from tl_core.uow import UnitOfWork
 
 router = web_router()
 
@@ -48,6 +60,13 @@ PICKER_LIMIT = 50
 #: A longer ``?version=`` is no record's version (and no number a database column holds).
 MAX_VERSION_DIGITS = 18
 BAD_VERSION = "That version is not one of this record."
+STALE_PERMIT = "the permit changed since this was shown; look again"
+NOT_SHOWN = "the permit cannot be shown, so it cannot be resumed here"
+NEW_GAS_TEST = "a gas test was recorded since this was shown; look again"
+STOP_WORK = "SuspendPermit"
+RESUME = "ResumePermit"
+NO_GAS_TEST = "none"  # ``?gas=`` when the form showed no test (a key never reads so)
+SHIFT_LIMIT = "Valid to the end of this shift at most"
 
 
 def _gate(
@@ -167,6 +186,56 @@ def _answers(
     return answers, None
 
 
+class _NewGasTest(Exception):
+    """The newest gas test is not the one the Resume form showed."""
+
+
+def _shown_version(request: Request) -> int | None:
+    """``?version=`` as a number; ``None`` when it is missing, too long or not ASCII digits."""
+    shown = request.query_params.get("version", "")
+    readable = len(shown) <= MAX_VERSION_DIGITS and shown.isascii() and shown.isdigit()
+    return int(shown) if readable else None
+
+
+def _resume_facts(request: Request, project: str, record_id: str) -> tuple[list[str], str] | str:
+    """``(lines, query)``: what the Resume would lift, read as the person, and the form's query
+    (the version and the newest gas test of those lines). A message instead when the permit
+    cannot be read or is not at ``?version=``."""
+    client = WebReadClient(
+        request.app.state.ctx, request.scope[PRINCIPAL_KEY], path=request.url.path
+    )
+    try:
+        record = client.get_record_by_id(record_id)
+        if record is None:
+            return NOT_SHOWN
+        detail = client.get_permit(project, str(record["key"]))
+        tests = client.list_gas_tests(project, str(record["key"]))
+    except Exception as exc:
+        if body_for(exc) is None:
+            raise
+        return NOT_SHOWN
+    if detail.version != _shown_version(request):
+        return STALE_PERMIT
+    labels = present.load_labels(
+        present.as_client(client), f"project:{project}", ("core.Record", str(record["type"]))
+    )
+    text = present.permit_text
+    cells = dict(zip(text.PERMIT_COLUMNS, text.permit_cells(detail.row, labels), strict=True))
+    page = text.permit_page(detail, tests[:1], labels)
+    gas = next(s for s in page.sections if s.heading == text.GAS_TESTS)
+    newest = f"{gas.items[0]} UTC" if tests else text.NO_GAS_TESTS
+    lines = [
+        f"Suspend reason: {detail.suspend_reason or present.layout.EMPTY}",
+        f"Holder: {cells['Holder']}",
+        f"Location: {detail.location_text or present.layout.EMPTY}",
+        f"Valid until: {cells['Valid until']}",
+        f"Newest gas test: {newest}",
+        SHIFT_LIMIT,
+    ]
+    key = tests[0].key if tests else NO_GAS_TEST
+    return lines, f"?version={detail.version}&gas={quote(key, safe='')}"
+
+
 def _run(
     request: Request, project: str, record_id: str, command: str, values: dict[str, str]
 ) -> Response:
@@ -176,30 +245,42 @@ def _run(
     spec = command_spec(command)
     assert entry is not None and spec is not None  # _gate checked them
     version: int | None = None
+    gas = ""
     options: dict[str, list[tuple[str, str]]] = {}
-    if command not in present.ACTION_UI:  # a register's command, or one of the web's own
-        shown = request.query_params.get("version", "")
-        if len(shown) > MAX_VERSION_DIGITS:
-            return status_fragment(request, BAD_VERSION, 422)
-        version = int(shown) if shown.isascii() and shown.isdigit() else None
-        if command in present.WEB_ACTION_UI:
-            if version is None:
+    if command in present.WEB_ACTION_UI:
+        if command != STOP_WORK:  # stop wins: a Suspend sends no version
+            version = _shown_version(request)
+            gas = request.query_params.get("gas", "")
+            if version is None or not gas:
                 return status_fragment(request, BAD_VERSION, 422)
-        else:
-            options = picks(request, project, command, entry.questions, values)
+    elif command not in present.ACTION_UI:  # a register's command
+        if len(request.query_params.get("version", "")) > MAX_VERSION_DIGITS:
+            return status_fragment(request, BAD_VERSION, 422)
+        version = _shown_version(request)
+        options = picks(request, project, command, entry.questions, values)
     answers, problem = _answers(entry, values, options)
     if problem is not None:
         return status_fragment(request, problem, 422)
     principal: Principal = request.scope[PRINCIPAL_KEY]
     built = entry.build(answers, record_id, version)
     stamped = present.stamp(built, actor=principal.actor, scope=f"project:{project}")
-    run_command(
-        request.app.state.ctx,
-        spec,
-        stamped,
-        principal=principal,
-        path=request.url.path,
-    )
+
+    def same_gas_test(uow: UnitOfWork, _: Command) -> None:
+        tests = gas_tests_for(uow.conn(), record_id, viewer=viewer_for(principal))
+        if (tests[0].key if tests else NO_GAS_TEST) != gas:
+            raise _NewGasTest
+
+    try:
+        run_command(
+            request.app.state.ctx,
+            spec,
+            stamped,
+            principal=principal,
+            path=request.url.path,
+            before=same_gas_test if command == RESUME else None,
+        )
+    except _NewGasTest:
+        return status_fragment(request, NEW_GAS_TEST, 409)
     done = status_fragment(request, f"{label}: done", error=False)
     done.headers["HX-Refresh"] = "true"  # the rows and the bar follow what the command changed
     return done
@@ -223,19 +304,26 @@ def action_form(request: Request, project: str, record_id: str, command: str) ->
     assert entry is not None  # _gate checked it
     options: dict[str, list[tuple[str, str]]] = {}
     find = query = ""
+    shows = list(entry.shows)
     if command not in present.ACTION_UI:  # a register's command, or one of the web's own
         if command not in present.WEB_ACTION_UI:
             options = picks(request, project, command, entry.questions, {})
             find = find_base(project, command)
         if request.url.query:
             query = f"?{request.url.query}"  # the version the person was shown
+    if command == RESUME:
+        facts = _resume_facts(request, project, record_id)
+        if isinstance(facts, str):
+            return status_fragment(request, facts, 409)
+        lines, query = facts
+        shows += lines
     return render(
         request,
         "action_form.html",
         label=label,
         confirm=entry.confirm,
         fields=field_views(entry.questions, options, find=find),
-        shows=entry.shows,
+        shows=shows,
         hidden=list(entry.carries.items()),
         url=f"/web/p/{project}/records/{record_id}/do/{command}{query}",
     )

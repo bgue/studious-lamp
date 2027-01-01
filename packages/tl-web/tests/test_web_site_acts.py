@@ -8,8 +8,9 @@ are permits superusers (both), ``vera`` views only (neither). Every account read
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -17,17 +18,20 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from tl_adapters.backend import open_backend
-from tl_adapters.db import create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, make_uow_factory, open_uow
 from tl_api.app import create_app
 from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore
+from tl_core.auth.errors import ForbiddenError
 from tl_core.schema_provider import use_provider
 from tl_core.settings.service import set_setting
+from tl_mod_permits import lapse
 from tl_mod_permits.handlers import common as common_handlers
 from tl_mod_permits.handlers import permit as permit_handlers
-from tl_testkit.permits.permit_world import PASSWORD, World, shared_provider
+from tl_testkit.permits.permit_world import PASSWORD, World, shared_provider, stage_pin
 from tl_tui.action_ui import ACTION_UI, WEB_ACTION_UI
 from tl_web import actions as web_actions
+from tl_web.reads import WebReadClient
 
 P = "P123"
 OWN = "http://127.0.0.1"
@@ -80,8 +84,14 @@ def kinds() -> Iterator[None]:
 
 
 @pytest.fixture
-def site(tmp_path: Path, k: Any, htmlkit: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Site]:
-    db = tmp_path / "permits.db"
+def site(
+    new_db: Callable[[], DbTarget],
+    tmp_path: Path,
+    k: Any,
+    htmlkit: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Site]:
+    db = new_db()
     create_schema(db)
     world = World(db)
     world.people()
@@ -185,7 +195,7 @@ def test_both_forms_open_with_the_shown_version_and_run(site: Site) -> None:
     shown = site.world.version(permit)
     form, url = form_of(sue, permit, "ResumePermit")
     assert url == f"{do(permit, 'ResumePermit')}/form?version={shown}"
-    assert form.get("hx-post") == f"{do(permit, 'ResumePermit')}?version={shown}"
+    assert form.get("hx-post") == f"{do(permit, 'ResumePermit')}?version={shown}&gas=none"
     assert "Resume this permit?" in sue.get(url).text
     assert form.find("input", name="reason") is None
     done = sue.post(form.get("hx-post"))
@@ -210,24 +220,156 @@ def test_a_stale_resume_is_refused(site: Site) -> None:
 
     bare = old.partition("?")[0]
     assert bare != old
-    unreadable = ("", "?version=", "?version=x", "?version=-1", "?version=1.0", "?version=%C2%B2")
-    for query in (*unreadable, "?version=" + "9" * 19):
-        refused = sue.post(bare + query)
+    unreadable = ("", "version=", "version=x", "version=-1", "version=1.0", "version=%C2%B2")
+    for query in (*unreadable, "version=" + "9" * 19):
+        refused = sue.post(f"{bare}?{query}&gas=none")
         assert refused.status_code == 422, (query, refused.text)
         assert web_actions.BAD_VERSION in said(refused), query
         assert (world.count(), world.state(permit)) == (events, "Suspended"), query
-    zero = sue.post(bare + "?version=0")
+    zero = sue.post(bare + "?version=0&gas=none")
     assert zero.status_code == 422 and said(zero).startswith("!")
+    current = f"{bare}?version={world.version(permit)}"
+    for url in (current, current + "&gas="):
+        refused = sue.post(url)
+        assert refused.status_code == 422 and said(refused).startswith("!"), url
     assert (world.count(), world.state(permit)) == (events, "Suspended")
 
 
-def test_a_suspend_without_a_version_is_refused(site: Site) -> None:
-    permit = site.world.active()
+def test_the_resume_form_shows_what_it_lifts(site: Site) -> None:
+    world = site.world
+    permit = world.active(location_text="Pump <i>room</i>")
+    world.call("uma", "SuspendPermit", permit=permit, reason="gas <b>alarm</b>")
     sue = site.person("sue")
-    events = site.world.count()
-    refused = sue.post(do(permit, "SuspendPermit"), REASON)
-    assert refused.status_code == 422 and web_actions.BAD_VERSION in said(refused)
-    assert (site.world.count(), site.world.state(permit)) == (events, "Active")
+    form, url = form_of(sue, permit, "ResumePermit")
+    assert "Newest gas test: none taken" in form.text()
+    assert form.get("hx-post").endswith("&gas=none")
+
+    world.gas_test(permit, result="fail", at=world.at - timedelta(hours=1))
+    newest = world.gas_test(permit, result="pass")
+    form = sue.doc(url).root.find("form")
+    shown = [li.text() for li in form.find_all("li")]
+    until = datetime.fromisoformat(str(world.row(permit)["valid_until"]))
+    assert shown == [
+        "Suspend reason: gas <b>alarm</b>",
+        "Holder: Rob",
+        "Location: Pump <i>room</i>",
+        f"Valid until: {until:%Y-%m-%d %H:%M} UTC",
+        f"Newest gas test: Pass {world.at:%H:%M} by someone UTC",  # no project member to name
+        "Valid to the end of this shift at most",
+    ]
+    assert "<b>alarm" not in sue.get(url).text and "<i>room" not in sue.get(url).text
+    key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=newest))
+    assert form.get("hx-post").endswith(f"&gas={key}")
+    done = sue.post(form.get("hx-post"))
+    assert done.status_code == 200 and world.state(permit) == "Active"
+
+
+def test_a_gas_test_since_the_form_was_shown_stops_the_resume(site: Site) -> None:
+    world = site.world
+    permit = suspended(site)
+    sue = site.person("sue")
+    for _ in range(2):  # from no test, then from an earlier one
+        old = form_of(sue, permit, "ResumePermit")[0].get("hx-post")
+        world.at += timedelta(minutes=1)
+        world.gas_test(permit, result="fail")
+        events = world.count()
+        refused = sue.post(old)
+        assert refused.status_code == 409 and web_actions.NEW_GAS_TEST in said(refused)
+        assert (world.count(), world.state(permit)) == (events, "Suspended")
+
+
+def test_no_resume_form_for_an_old_version_or_a_refused_read(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = site.world
+    permit = suspended(site)
+    sue = site.person("sue")
+    url = buttons(sue, permit)["ResumePermit"].get("hx-get")
+
+    def no_form(at: str, words: str) -> None:
+        answer = sue.get(at)
+        assert answer.status_code == 409 and words in said(answer), (at, answer.text)
+        assert "<form" not in answer.text
+
+    for read in ("get_permit", "list_gas_tests"):
+        with monkeypatch.context() as patch:
+            patch.setattr(WebReadClient, read, refuse)
+            no_form(url, web_actions.NOT_SHOWN)
+    no_form(url.partition("?")[0], web_actions.STALE_PERMIT)
+    world.call("pam", "ResumePermit", permit=permit)
+    world.call("uma", "SuspendPermit", permit=permit, reason="again")
+    no_form(url, web_actions.STALE_PERMIT)
+
+
+def refuse(*args: Any, **kwargs: Any) -> Any:
+    raise ForbiddenError("no")
+
+
+def test_a_suspend_without_a_version_goes_through(site: Site) -> None:
+    sue = site.person("sue")
+    for query in ("", "?version=x", "?version=1", "?version=" + "9" * 19):
+        permit = site.world.active()
+        done = sue.post(do(permit, "SuspendPermit") + query, REASON)
+        assert done.status_code == 200 and "Suspend: done" in said(done), (query, done.text)
+        assert site.world.state(permit) == "Suspended"
+
+
+def test_stop_work_wins_over_a_stale_page(site: Site) -> None:
+    world = site.world
+    sue = site.person("sue")
+
+    signed = world.active()
+    old = form_of(sue, signed, "SuspendPermit")[0].get("hx-post")
+    pin = stage_pin(world.provider, "sign_on", "general")
+    world.call("uma", "SignOnPermit", permit=signed, form_pin=pin, answers=[])
+    assert old.endswith(f"?version={world.version(signed) - 1}")
+    assert sue.post(old, REASON).status_code == 200
+    assert world.state(signed) == "Suspended"
+
+    lapsed = world.active()
+    old = form_of(sue, lapsed, "SuspendPermit")[0].get("hx-post")
+    shown = world.version(lapsed)
+    world.at += timedelta(days=1)
+    factory = make_uow_factory(world.db)
+    try:
+        assert lapse.run_once(factory, P, world.at) >= 1
+    finally:
+        factory.dispose()
+    assert world.version(lapsed) > shown
+    assert sue.post(old, REASON).status_code == 200
+    assert world.state(lapsed) == "Suspended"
+
+    # a Suspend that no longer applies is still refused
+    events = world.count()
+    again = sue.post(old, REASON)
+    assert again.status_code == 409 and web_actions.NOT_OFFERED in said(again)
+    assert world.count() == events
+
+
+def test_the_record_page_reads_the_version_before_the_state(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = site.world
+    permit = suspended(site)
+    sue = site.person("sue")
+    shown = world.version(permit)
+    real = WebReadClient.get_permit
+
+    def changed_then_read(client: WebReadClient, project: str, key: str) -> Any:
+        monkeypatch.setattr(WebReadClient, "get_permit", real)
+        world.call("pam", "ResumePermit", permit=permit)
+        world.call("uma", "SuspendPermit", permit=permit, reason="a newer danger")
+        return real(client, project, key)
+
+    monkeypatch.setattr(WebReadClient, "get_permit", changed_then_read)
+    url = buttons(sue, permit)["ResumePermit"].get("hx-get")
+    assert world.version(permit) > shown
+    assert url == f"{do(permit, 'ResumePermit')}/form?version={shown}"
+    events = world.count()
+    assert sue.get(url).status_code == 409
+    refused = sue.post(f"{do(permit, 'ResumePermit')}?version={shown}&gas=none")
+    assert refused.status_code == 409 and said(refused).startswith("!")
+    assert (world.count(), world.state(permit)) == (events, "Suspended")
 
 
 def test_without_the_word_none_is_offered_and_a_forged_post_writes_nothing(site: Site) -> None:
