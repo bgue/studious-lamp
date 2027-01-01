@@ -23,7 +23,7 @@ import tl_web
 
 SOURCE = Path(tl_web.__file__).resolve().parent
 MODULE_PREFIX = "tl_mod_"
-KNOWN_UNDECLARED = {"tl-mod-awp", "tl-mod-correspondence", "tl-mod-documents", "tl-mod-materials"}
+KNOWN_UNDECLARED = {"tl-mod-documents", "tl-mod-materials"}
 
 
 def declared() -> set[str]:

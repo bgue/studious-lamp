@@ -345,6 +345,20 @@ NOT_A_TIME = "that is not a date and time"
 DONE_ON = 'name="done_on"'
 
 
+def set_site_zone(site: Site) -> None:
+    """Put the site of the walk in ``ZONE``."""
+    change = partial(handle_change_setting, check_writer=False)
+    with open_uow(site.w.db) as uow:
+        change(
+            uow,
+            ChangeSetting(
+                actor="user:ada", source="test", scope="company",
+                key=sitetime.KEY_TIME_ZONE, layer="company", value=ZONE, reason="test",
+                accept_risk=True,
+            ),
+        )  # fmt: skip
+
+
 class Pour:
     """A traveler whose ``pour`` (a form and one photo) is ready, on a site in ``ZONE``."""
 
@@ -362,16 +376,7 @@ class Pour:
         ).stream_id  # fmt: skip
         forms.call("ada", "PublishFormTemplate", template_id=template)
         self.submission = w.key(forms.submit("uma", str(template)).stream_id)
-        change = partial(handle_change_setting, check_writer=False)
-        with open_uow(w.db) as uow:
-            change(
-                uow,
-                ChangeSetting(
-                    actor="user:ada", source="test", scope="company",
-                    key=sitetime.KEY_TIME_ZONE, layer="company", value=ZONE, reason="test",
-                    accept_risk=True,
-                ),
-            )  # fmt: skip
+        set_site_zone(site)
 
     def upload(self, n: int, actor: str = "user:rob") -> str:
         body = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01%08d" % n).ljust(120, b"x")
@@ -412,16 +417,19 @@ def wall(age: timedelta) -> tuple[str, datetime]:
     return instant.astimezone(ZoneInfo(ZONE)).strftime("%Y-%m-%dT%H:%M"), instant
 
 
-def test_done_on_is_only_on_a_step_that_takes_photos(pour: Pour) -> None:
+def test_done_on_is_on_every_record_form(pour: Pour) -> None:
     session = pour.site.tokens["rob"]
     page = pour.site.client.get(
         f"/web/p/{PROJECT}/travelers/{pour.key}", headers={"Cookie": f"tl_session={session}"}
     ).text
-    # formwork and rebar take no photos and have their record forms; only pour has the field
+    # formwork and rebar take no photos and pour does: every record form has the field
     assert f"{pour.key}/steps/formwork/record" in page
-    assert page.count('name="quantity"') == 1 and page.count('/record" hx-post') > 1
-    assert page.count(DONE_ON) == 1 and "Done on (leave empty for now)" in page
-    assert page.index(DONE_ON) > page.index(f"{pour.key}/steps/pour/record")
+    forms = page.count('/record" hx-post')
+    assert page.count('name="quantity"') == 1 and forms > 1
+    assert page.count(DONE_ON) == forms and "Done on (leave empty for now)" in page
+    for step in ("formwork", "pour"):
+        form = page.split(f'/steps/{step}/record" hx-post', 1)[1].split("</form>", 1)[0]
+        assert DONE_ON in form, step
 
 
 def test_done_on_is_the_sites_wall_clock_and_reaches_back_100_hours_with_a_photo(
@@ -448,6 +456,28 @@ def test_a_time_the_clock_skips_or_repeats_has_one_instant(
     monkeypatch.setattr(sitetime, "zone_of", lambda conn, scope: ZoneInfo("America/Toronto"))
     found = site_instant(site.harness.app.state.ctx, PROJECT, typed)
     assert found == datetime.fromisoformat(instant)
+
+
+def test_a_plain_step_recorded_with_done_on_yesterday_is_dated_yesterday(site: Site) -> None:
+    set_site_zone(site)
+    value, instant = wall(timedelta(hours=24))
+    key = site.w.key(site.w.open_traveler)
+    sent = site.post("rob", key, "formwork", fields={"done_on": value})
+    assert sent.status_code == 200 and CREATED in sent.text, sent.text
+    done_at = site.facts()[-1]["done_at"]
+    assert datetime.fromisoformat(done_at.replace("Z", "+00:00")) == instant
+
+
+def test_a_plain_step_done_on_older_than_the_late_window_is_refused_and_writes_nothing(
+    site: Site,
+) -> None:
+    set_site_zone(site)
+    value, _ = wall(timedelta(hours=100))  # a step with no photo has the 72 hour window
+    key = site.w.key(site.w.open_traveler)
+    before = site.ledger()
+    sent = site.post("rob", key, "formwork", fields={"done_on": value})
+    assert sent.status_code == 422 and f"! {MSG_TOO_LATE}" in sent.text
+    assert site.ledger() == before
 
 
 def test_an_empty_done_on_is_now(pour: Pour) -> None:

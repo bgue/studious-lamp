@@ -1,0 +1,48 @@
+# ADR-0103 — Decisions taken while the owner was away, 1 to 3 January 2027
+
+Status: proposed
+Date: 2027-01-01
+Deciders: orchestrator session; the owner reviews it on return
+Brief sections: none
+
+## Context
+On 2027-01-01 the owner approved three gates ("Yes- proceed without askjng"), then wrote: "I'm offline for 36 hours" and "Just add
+things to the adr". Questions that would have gone to the owner are decided here with the recommended default, and the work goes on.
+Every row can be undone as its last column says. A row the owner turns down becomes a fix ticket.
+
+## Decision
+Take the safer reading where the default was open, keep what the owner allowed before, and write each choice below.
+
+| # | Question | Chosen | Why | To undo |
+|---|---|---|---|---|
+| 1 | P2-READY Q1: what an outside program reads for a lapsed permit | `status: Lapsed` (gate G1, approved) | A program that ignores a second field would read Active | ADR-0102; one hook line of the permits module |
+| 2 | P2-READY Q2: a controller restricts an item they could not see afterwards | Refused, with the role that is needed | They lock themselves out and cannot undo it | One check in `techreg/handlers/classify.py` |
+| 3 | P2-READY Q3: instrument and certificate pickers | Later | A missing feature; the runbook says so | Plan a unit |
+| 4 | P2-READY Q4: record ids in reasons and locations | Refused; keys still work | A typed id tells whether a hidden record exists | One helper in `tl_core/text.py` |
+| 5 | P2-READY Q5: the agents' two gaps | Later, before agents get a first site | No agent works on a site yet | Plan a unit |
+| 6 | P2-READY Q6: Q34 and Q35, the hints about hidden items | Kept as allowed for the initial version | The owner's earlier answer | Register slice 2 |
+| 7 | P2-WEB B1, B2: decide proposals and sent forms on the web | No, read only | A new way to approve is the owner's | Held unit `B-S3` |
+| 8 | P2-WEB B3: a toolcrib page | No | The terminal line stays | Plan a unit |
+| 9 | P2-WEB B4: run the weekly plan from the web | Yes; confirm on Open, Commit and Close; Close for controllers only | The same rights as in the terminal | Leave out `B-S2` |
+| 10 | The start check of the lapsed-permit hook | A wrong hook reference fails at the first read, not at start-up | Gate G1 lists the lines of `modules.py` exactly; a start check would be one more | Ask for the extra line, move the check |
+| 11 | Sent forms on the web: answers that point to a record | The record's key as the reader may see it, never the stored id; no Open link | An id of a hidden record would be told | `pages/submissions.py` |
+| 12 | Weekly plan forms | "Done" also asks once; the lists of IWPs and reasons start blank | No act on a wrong line by one tap | `pages/weeks.py` |
+
+## Not decided here: waits for the owner
+- A merge to `main`, a release, publishing anything, the event baseline (`just compat-update`), deleting remote branches.
+- ADR-0045, 0100 and 0101, still `proposed`; SMS and chat providers; the model and drawing viewers.
+- Lines in protected files beyond the ones the owner saw. A unit that needs one is built and held, and listed here:
+
+| Unit | What it needs | State |
+|---|---|---|
+
+## Consequences
+- Contracts changed: none beyond the gates named above.
+- Tickets re-issued: none.
+- Gates affected: the owner reviews this file; `docs/reports/APPROVALS.md` holds the merges.
+
+## Alternatives considered
+| Option | Why not |
+|---|---|
+| Stop and wait 36 hours | The owner asked for the work to go on |
+| Take every open question as approved | Some cannot be undone; those wait |

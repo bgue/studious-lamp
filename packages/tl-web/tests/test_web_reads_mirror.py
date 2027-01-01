@@ -7,6 +7,9 @@ the JSON route would not. Twin tickets raise the number pinned here in their own
 
 from __future__ import annotations
 
+import functools
+import importlib
+import inspect
 import json
 import re
 from datetime import date
@@ -52,8 +55,13 @@ ABSENT = frozenset(
         "get_inspection",
         "get_permit",
         "list_gas_tests",
+        "get_weekly_plan",
+        "get_awp_look_ahead",
+        "get_tag",
     }
 )
+#: Reads of one record the world holds but this reader may not see: the route and the mirror 404.
+ABSENT_FOR = {"bob": frozenset({"get_commercial"})}
 
 
 #: Reads the generic comparison skips: ``referrers`` needs the cursor key and navigation on, so it
@@ -87,7 +95,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 84, (
+    assert len(MIRRORS) == 95, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -261,6 +269,25 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "get_permit": ((P, "P123-PTW-9999"), {}, {"project": P, "key": "P123-PTW-9999"}),
         "list_gas_tests": ((P, "P123-PTW-9999"), {}, {"project": P, "key": "P123-PTW-9999"}),
         "feed_page": ((SCOPE,), {}, {"scope": SCOPE}),
+        "list_proposals": ((SCOPE,), {}, {"scope": SCOPE}),
+        "get_proposal": (
+            (w.hidden.extra_ids["open_proposal"],),
+            {"scope": SCOPE},
+            {"proposal_id": w.hidden.extra_ids["open_proposal"], "scope": SCOPE},
+        ),
+        "list_weekly_plans": ((P,), {}, {"project": P}),
+        "get_weekly_plan": ((P, "2026-W01"), {}, {"project": P, "week": "2026-W01"}),
+        "list_miss_reasons": ((P,), {}, {"project": P}),
+        "get_awp_look_ahead": ((P, "NOSCHED"), {}, {"project": P, "schedule": "NOSCHED"}),
+        "list_commercial": ((P,), {}, {"project": P}),
+        "get_commercial": (
+            (P, w.numbers["commercial"]),
+            {},
+            {"project": P, "number": w.numbers["commercial"]},
+        ),
+        "list_tags": ((P,), {}, {"project": P}),
+        "get_tag": ((P, "P-9999"), {}, {"project": P, "number": "P-9999"}),
+        "list_schedules": ((P,), {}, {"project": P}),
         "register_options": (
             (P, "RegisterScaffold", "request_id"),
             {},
@@ -300,7 +327,7 @@ def test_each_mirror_returns_what_the_json_route_returns_for_the_same_viewer(
             continue  # the plain user is refused (test below)
         path, query = json_path(world, method, params)
         sent = api.get(path, params=query)
-        if method in ABSENT:
+        if method in ABSENT or method in ABSENT_FOR.get(reader, ()):
             assert sent.status_code == 404, f"{reader} {method}: {sent.status_code}"
             with pytest.raises(Exception, match="no "):
                 getattr(client, method)(*args, **kwargs)
@@ -403,7 +430,7 @@ def test_the_three_reads_that_answer_none_or_empty_do_so_for_a_hidden_record(wor
     assert mapped is not None and mapped[0] == 404
 
 
-@pytest.mark.parametrize("name", ["list_records", "get_tag", "nope", "__nope__"])
+@pytest.mark.parametrize("name", ["list_records", "get_schedule", "nope", "__nope__"])
 def test_any_other_read_raises_unsupported_read(world: Any, name: str) -> None:
     client = world.reads("bob")
     with pytest.raises(UnsupportedRead) as caught:
@@ -606,3 +633,106 @@ def test_kinds_and_limit_reach_the_route(world: Any, monkeypatch: pytest.MonkeyP
     assert as_json(found) == as_json(sent.json())
     world.reads("boss").locations(record_id, kinds=None)
     assert seen[-1][0] == (), seen
+
+
+# --- the office page reads (P2-WEB B-T01) --------------------------------------------------------
+
+
+def test_a_plain_reader_gets_fewer_proposals(world: Any) -> None:
+    everyone = {p.proposal_id for p in world.reads("boss").list_proposals(SCOPE)}
+    plain = {p.proposal_id for p in world.reads("bob").list_proposals(SCOPE)}
+    hidden = world.hidden.extra_ids["restricted_proposal"]
+    assert plain < everyone and hidden in everyone - plain
+    with pytest.raises(Exception) as caught:
+        world.reads("bob").get_proposal(hidden, scope=SCOPE)
+    mapped = body_for(caught.value)
+    assert mapped is not None and mapped[0] == 404
+
+
+def test_a_plain_reader_gets_fewer_commercial_rows(world: Any) -> None:
+    everyone = [r.number for r in world.reads("boss").list_commercial(P).lines]
+    plain = [r.number for r in world.reads("bob").list_commercial(P).lines]
+    assert world.numbers["commercial"] in everyone
+    assert set(plain) < set(everyone) and world.numbers["commercial"] not in plain
+
+
+#: (method, route module, route function, args, kwargs, every parameter the route must get)
+PASSED = (
+    (
+        "list_proposals", "proposals", "list_proposals", (SCOPE,),
+        {"status": "accepted", "all_statuses": True, "limit": 3},
+        {"scope": SCOPE, "status": "accepted", "agent": None, "all_statuses": True, "limit": 3},
+    ),
+    (
+        "get_proposal", "proposals", "get_proposal", ("ID",), {"scope": SCOPE},
+        {"proposal_id": "ID", "scope": SCOPE},
+    ),
+    (
+        "list_weekly_plans", "awp_weeks", "list_weekly_plans", (P,), {"limit": 3},
+        {"project": P, "limit": 3},
+    ),
+    (
+        "get_weekly_plan", "awp_weeks", "get_weekly_plan", (P, "2026-W02"), {},
+        {"project": P, "week": "2026-W02"},
+    ),
+    ("list_miss_reasons", "awp_weeks", "list_miss_reasons", (P,), {}, {"project": P}),
+    (
+        "get_awp_look_ahead", "awp_weeks", "get_awp_look_ahead", (P, "S1"),
+        {"snapshot": 2, "weeks": 7},
+        {"project": P, "schedule": "S1", "snapshot": 2, "weeks": 7},
+    ),
+    (
+        "list_commercial", "correspondence", "list_commercial", (P,),
+        {"subtype": "a", "state": "b", "only_open": True, "time_bars_only": True, "limit": 3},
+        {
+            "project": P, "subtype": "a", "state": "b", "only_open": True,
+            "time_bars_only": True, "limit": 3,
+        },
+    ),
+    (
+        "get_commercial", "correspondence", "get_commercial", (P, "N"), {},
+        {"project": P, "number": "N"},
+    ),
+    (
+        "list_tags", "engineering", "list_tags", (P,),
+        {
+            "class_code": "c", "status": "s", "mnemonic": "m", "area": "a",
+            "number_status": "ok", "include_ended": True, "limit": 3, "offset": 4,
+        },
+        {
+            "project": P, "class_code": "c", "status": "s", "mnemonic": "m", "area": "a",
+            "number_status": "ok", "include_ended": True, "limit": 3, "offset": 4,
+        },
+    ),
+    ("get_tag", "engineering", "get_tag", (P, "N"), {}, {"project": P, "number": "N"}),
+    ("list_schedules", "schedule", "list_schedules", (P,), {}, {"project": P}),
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("method", "module", "function", "args", "kwargs", "expected"),
+    PASSED,
+    ids=[row[0] for row in PASSED],
+)
+def test_the_office_reads_pass_every_route_parameter(
+    world: Any,
+    method: str,
+    module: str,
+    function: str,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    expected: dict[str, Any],
+) -> None:
+    routes = importlib.import_module(f"tl_api.routes.{module}")
+    route = getattr(routes, function)
+    seen: list[dict[str, Any]] = []
+
+    @functools.wraps(route)  # keeps the annotations ``guard_action`` reads
+    def recording(**params: Any) -> None:
+        seen.append(params)
+
+    with mock.patch.object(routes, function, recording):
+        getattr(world.reads("boss"), method)(*args, **kwargs)
+    [params] = seen
+    assert set(params) == set(inspect.signature(route).parameters), method
+    assert {k: v for k, v in params.items() if k not in ("ctx", "actor")} == expected

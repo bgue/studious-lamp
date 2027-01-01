@@ -39,6 +39,7 @@ from tl_api.routes import admin as admin_routes
 from tl_api.routes import assign as assign_routes
 from tl_api.routes import auth as auth_routes
 from tl_api.routes import awp as awp_routes
+from tl_api.routes import awp_weeks as awp_week_routes
 from tl_api.routes import constraints as constraint_routes
 from tl_api.routes import correspondence as correspondence_routes
 from tl_api.routes import documents as documents_routes
@@ -49,12 +50,14 @@ from tl_api.routes import insp as insp_routes
 from tl_api.routes import links as links_routes
 from tl_api.routes import locations as locations_routes
 from tl_api.routes import materials as materials_routes
+from tl_api.routes import proposals as proposals_routes
 from tl_api.routes import punch as punch_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
 from tl_api.routes import registers as register_routes
 from tl_api.routes import requisitions as requisitions_routes
 from tl_api.routes import route as route_routes
+from tl_api.routes import schedule as schedule_routes
 from tl_api.routes import settings as settings_routes
 from tl_api.routes import threads as threads_routes
 from tl_core.auth.module_roles import holder_for_principal
@@ -66,6 +69,8 @@ from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
     from tl_api.routes.assign import AssignmentDetail, AssignmentPage, AssignmentRow
+    from tl_api.routes.awp_weeks import LookAheadBody
+    from tl_api.routes.engineering import TagDetail, TagOut
     from tl_api.routes.locations import LocationsBody, ReferrersBody
     from tl_api.routes.requisitions import (
         RequisitionDetailBody,
@@ -79,9 +84,11 @@ if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as
         TravelerDetail,
         TravelerPage,
     )
+    from tl_core.proposals.types import ProposalStatus, ProposalView
     from tl_core.services.feed_queries import FeedPage
     from tl_core.services.link_trace import TraceNode
-    from tl_mod_correspondence import reports_technical
+    from tl_mod_awp import week_views
+    from tl_mod_correspondence import reports_commercial, reports_technical
     from tl_mod_correspondence import views as correspondence_views
     from tl_mod_correspondence import views_domain as correspondence_domain_views
     from tl_mod_documents import views as document_views
@@ -89,6 +96,7 @@ if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as
     from tl_mod_permits import iso_views as permit_iso_views
     from tl_mod_permits import views as permit_views
     from tl_mod_quality import insp_views as inspection_views
+    from tl_mod_schedule import views as schedule_views
 
 #: Link counts are asked in chunks, as ``ApiClient`` does (the route takes at most 500 ids).
 COUNTS_CHUNK = 200
@@ -179,6 +187,17 @@ MIRRORS: dict[str, str] = {
     "get_permit": "get_permit",
     "list_gas_tests": "list_gas_tests",
     "feed_page": "get_feed",
+    "list_proposals": "list_proposals",
+    "get_proposal": "get_proposal",
+    "list_weekly_plans": "list_weekly_plans",
+    "get_weekly_plan": "get_weekly_plan",
+    "list_miss_reasons": "list_miss_reasons",
+    "get_awp_look_ahead": "get_awp_look_ahead",
+    "list_commercial": "list_commercial",
+    "get_commercial": "get_commercial",
+    "list_tags": "list_tags",
+    "get_tag": "get_tag",
+    "list_schedules": "list_schedules",
 }
 
 
@@ -1201,5 +1220,127 @@ class WebReadClient:
             item_type=item_type,
             limit=limit,
             before_seq=before_seq,
+        )
+        return found
+
+    # --- the office pages (P2-WEB B): proposals, weeks, commercial, tags, schedules ---------------
+
+    def list_proposals(
+        self,
+        scope: str,
+        *,
+        status: ProposalStatus = "pending",
+        all_statuses: bool = False,
+        limit: int = 200,
+    ) -> list[ProposalView]:
+        """Proposals of a scope, oldest first; the route's viewer filter applies."""
+        found: list[ProposalView] = self._call(
+            proposals_routes.list_proposals,
+            scope=scope,
+            status=status,
+            agent=None,
+            all_statuses=all_statuses,
+            limit=limit,
+        )
+        return found
+
+    def get_proposal(self, proposal_id: str, *, scope: str) -> ProposalView:
+        found: ProposalView = self._call(
+            proposals_routes.get_proposal, proposal_id=proposal_id, scope=scope
+        )
+        return found
+
+    def list_weekly_plans(self, project: str, *, limit: int = 60) -> list[week_views.WeekRow]:
+        found: list[week_views.WeekRow] = self._call(
+            awp_week_routes.list_weekly_plans, project=project, limit=limit
+        )
+        return found
+
+    def get_weekly_plan(self, project: str, week: str) -> week_views.WeekDetail:
+        found: week_views.WeekDetail = self._call(
+            awp_week_routes.get_weekly_plan, project=project, week=week
+        )
+        return found
+
+    def list_miss_reasons(self, project: str) -> list[str]:
+        found: list[str] = self._call(awp_week_routes.list_miss_reasons, project=project)
+        return found
+
+    def get_awp_look_ahead(
+        self, project: str, schedule: str, *, snapshot: int | None = None, weeks: int = 4
+    ) -> LookAheadBody:
+        """The route's body model, unchanged (the terminal's client converts it to its view)."""
+        found: LookAheadBody = self._call(
+            awp_week_routes.get_awp_look_ahead,
+            project=project,
+            schedule=schedule,
+            snapshot=snapshot,
+            weeks=weeks,
+        )
+        return found
+
+    def list_commercial(
+        self,
+        project: str,
+        *,
+        subtype: str | None = None,
+        state: str | None = None,
+        only_open: bool = False,
+        time_bars_only: bool = False,
+        limit: int = 500,
+    ) -> reports_commercial.CommercialRegister:
+        found: reports_commercial.CommercialRegister = self._call(
+            correspondence_routes.list_commercial,
+            project=project,
+            subtype=subtype,
+            state=state,
+            only_open=only_open,
+            time_bars_only=time_bars_only,
+            limit=limit,
+        )
+        return found
+
+    def get_commercial(
+        self, project: str, number: str
+    ) -> correspondence_domain_views.CommercialView:
+        found: correspondence_domain_views.CommercialView = self._call(
+            correspondence_routes.get_commercial, project=project, number=number
+        )
+        return found
+
+    def list_tags(
+        self,
+        project: str,
+        *,
+        class_code: str | None = None,
+        status: str | None = None,
+        mnemonic: str | None = None,
+        area: str | None = None,
+        number_status: Literal["ok", "violation"] | None = None,
+        include_ended: bool = False,
+        limit: int = 1000,
+        offset: int = 0,
+    ) -> list[TagOut]:
+        found: list[TagOut] = self._call(
+            engineering_routes.list_tags,
+            project=project,
+            class_code=class_code,
+            status=status,
+            mnemonic=mnemonic,
+            area=area,
+            number_status=number_status,
+            include_ended=include_ended,
+            limit=limit,
+            offset=offset,
+        )
+        return found
+
+    def get_tag(self, project: str, number: str) -> TagDetail:
+        found: TagDetail = self._call(engineering_routes.get_tag, project=project, number=number)
+        return found
+
+    def list_schedules(self, project: str) -> list[schedule_views.ScheduleView]:
+        found: list[schedule_views.ScheduleView] = self._call(
+            schedule_routes.list_schedules, project=project
         )
         return found
