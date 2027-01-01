@@ -221,3 +221,12 @@ def test_a_dispatch_shows_its_whole_command_line_and_the_note_apart(env: McpHarn
     assert said(f"/link {long_key}\n{'n' * 400}").startswith(
         f'Dispatch on P123-REC-0001: "/link {long_key}", note "nnn'
     )
+
+
+def test_a_command_line_too_long_to_show_whole_is_refused_not_cut(env: McpHarness) -> None:
+    switch_on(env)
+    env.create_record("P123-REC-0001")
+    line = "/remind +2d " + "look at the weld again " * 13
+    assert len(line) > 260
+    with pytest.raises(ToolError, match="does not fit"):
+        env.call("propose_dispatch", record="P123-REC-0001", scope=SCOPE, text=line)
