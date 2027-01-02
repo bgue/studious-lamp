@@ -19,8 +19,9 @@ from tl_mod_documents.imports.model import ImportPlan, ImportRow
 
 
 def _id_problems(row: ImportRow) -> list[str]:
-    """A new row whose number holds a record id: registering it would be refused (the number is
-    copied into transmittals). The column is the file's header when the cell is found."""
+    """A number that holds a record id: registering it would be refused (the number is copied into
+    transmittals). Read from the row alone: no cell reaches the database before it is checked. The
+    column is the file's header when the cell is found."""
     if not record_ids_in(row.number):
         return []
     header = next((h for h, cell in row.raw.items() if cell == row.number), "number")
@@ -49,9 +50,8 @@ def plan_import(conn: Connection, scope: str, rows: list[ImportRow]) -> ImportPl
         if row.title is None:
             problems.append("the title is blank")
         if not problems:
-            held = registry.find_document(conn, scope, row.number) is not None
             problems.extend(
-                (not held and _id_problems(row))
+                _id_problems(row)
                 or register_problems(
                     conn,
                     scope,
