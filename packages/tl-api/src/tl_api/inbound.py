@@ -104,6 +104,8 @@ class InboundMiddleware:
         parts = scope["path"][len(PREFIX) :].split("/")
         if scope["method"] != "POST" or len(parts) != 2 or not all(parts):
             return _not_found()
+        if "\x00" in scope["path"]:  # no name holds one, and Postgres takes none in a text
+            return _not_found()
         endpoint = await run_in_threadpool(self._lookup, ctx, parts[0], parts[1])
         if endpoint is None:
             return _not_found()

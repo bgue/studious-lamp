@@ -29,6 +29,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.nested import run_nested_command
 from tl_core.services.records import create_module_record
 from tl_core.subject_chain import named_subject
+from tl_core.text import holds_record_id
 from tl_core.uow import UnitOfWork
 from tl_mod_awp.progress.sources import MSG_TAKEN, taken_by_other
 
@@ -233,11 +234,16 @@ def create_traveler(
         if config.included and step.quantity is not None and quantity is not None:
             line["quantity_planned"] = str(quantity)
         steps.append(line)
+    # a traveler's events hold no record id in free text, and a subject's title may: its key
+    # stands in, as a refusal here would stop a failed calibration from blocking the instrument
+    title = f"{route.title}: {subject.title}"[:MAX_TITLE]
+    if holds_record_id(title):  # asked of the cut title: a cut can leave what reads as an id
+        title = f"{route.title}: {subject.key}"[:MAX_TITLE]
     made = create_module_record(
         uow,
         cmd,
         record_type=TRAVELER,
-        title=f"{route.title}: {subject.title}"[:MAX_TITLE],
+        title=title,
         key=None,
     )
     traveler_id = made.stream_id

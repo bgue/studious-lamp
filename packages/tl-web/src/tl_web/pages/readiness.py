@@ -118,9 +118,9 @@ class ReadinessWebLog(WebLog[CheckRow]):
     def page_for(
         cls, request: Request, project: str, number: str, *, q: str, sel: str, mode: str
     ) -> Response:
-        """The readiness page of IWP ``number``; no number, or a project id that is not one, is the
-        one 404 page."""
-        if not number or not PROJECT_ID.fullmatch(project):
+        """The readiness page of IWP ``number``; no number (one with a null character is none), or
+        a project id that is not one, is the one 404 page."""
+        if not number or "\x00" in number or not PROJECT_ID.fullmatch(project):
             return not_found_page(request)
         log, notice = cls.for_request(request, project, mode)
         log.number = number
