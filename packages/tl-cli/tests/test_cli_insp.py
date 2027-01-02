@@ -21,6 +21,7 @@ from tl_cli import insp_write
 from tl_cli.main import app
 from tl_core import confidentiality as cf
 from tl_mod_quality import insp_views
+from tl_mod_quality.errors import ChecklistRuleError, InspectionStateError
 from typer.testing import CliRunner, Result
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -381,6 +382,31 @@ def test_an_inspection_write_runs_its_handler_as_the_acting_person(
 
 
 # 5. the group is registered ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lookup", [None, {"record_type": "awp.IWP"}])
+def test_a_checklist_question_cannot_pick_a_record(cli: Cli, lookup: dict[str, str] | None) -> None:
+    """``insp show`` prints the stored answers as they are: sound because a checklist is format
+    1, which has no ``record`` kind, and only a Published checklist is scheduled with."""
+    question: dict[str, Any] = {
+        "id": "q1", "text": "Which package?", "kind": "record", "required": True,
+        "unit": None, "min": None, "max": None, "choices": None, "fails_when": None,
+    }  # fmt: skip
+    if lookup is not None:
+        question["lookup"] = lookup
+    made = cli.world.call("uma", "CreateChecklist", title="Picks", questions=[question])
+    with pytest.raises(ChecklistRuleError, match="q1: bad kind"):
+        cli.world.call("sue", "PublishChecklist", checklist=made.stream_id)
+    item = cli.world.plan()
+    with pytest.raises(InspectionStateError, match="needs Published"):
+        cli.world.call(
+            "uma",
+            "ScheduleInspection",
+            inspection=item,
+            checklist=made.stream_id,
+            scheduled_for="2026-12-01",
+            inspector="M. Okafor",
+        )
 
 
 def test_tl_help_lists_insp() -> None:

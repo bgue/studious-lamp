@@ -436,7 +436,7 @@ def test_a_redone_tag_no_longer_holds_by_the_old_sheet(plant: Plant) -> None:
     assert plant.failing() == set()
 
 
-def test_the_newest_fact_of_the_newest_attempt_names_the_sheet(plant: Plant) -> None:
+def test_every_sheet_of_the_newest_attempt_must_stand(plant: Plant) -> None:
     tag = plant.add("47-P-0002")
     plant.generate()
     traveler, key = plant.world.traveler_of(tag), "a-install"
@@ -456,9 +456,8 @@ def test_the_newest_fact_of_the_newest_attempt_names_the_sheet(plant: Plant) -> 
         seen_fact_event_ids=plant.world.fact_ids(traveler, key, 2),
     )
     assert plant.checks()["sheets"].ok  # the voided sheet is the first attempt's
-    end_sheet(plant, older, "voided")
-    assert plant.checks()["sheets"].ok  # a second person's sheet stands for the attempt
-    end_sheet(plant, newer, "voided")
+    assert newer != older
+    end_sheet(plant, older, "voided")  # the first recorder's sheet of the same attempt
     assert plant.checks()["sheets"].items == ("47-P-0002",)
 
 

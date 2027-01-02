@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Connection, text
+from tl_core import confidentiality
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import DuplicateKeyError
@@ -223,14 +224,15 @@ def handle_commit_iwp_to_week(uow: UnitOfWork, cmd: CommitIwpToWeek) -> CommandR
 
 
 def handle_record_week_outcome(uow: UnitOfWork, cmd: RecordWeekOutcome) -> CommandResult:
-    """Record done, or missed with a reason, for a committed IWP; correctable until Closed."""
+    """Record done, or missed with a reason, for a committed IWP; correctable until Closed.
+    A package hidden from the actor answers as one that is not in the plan (ADR-0016)."""
     require_project(cmd)
     cmd = correlated(cmd)
     plan = _load_plan(uow, cmd)
     if plan.state != WEEK_COMMITTED:
         raise WeekStateError(MSG_NOT_COMMITTED)
     conn = uow.conn()
-    if cmd.iwp_id not in _commitments(conn, plan.id):
+    if confidentiality.is_hidden(conn, cmd.iwp_id) or cmd.iwp_id not in _commitments(conn, plan.id):
         raise WeekRuleError(MSG_NOT_IN_PLAN)
     if cmd.outcome == OUTCOME_MISSED:
         if cmd.miss_reason is None:

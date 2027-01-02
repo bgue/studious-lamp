@@ -593,3 +593,6 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-READY-4** · 2027-01-02 · tags: ledger, confidentiality
   A rule that refuses a text where events are written also refuses texts a handler copies from another record. List the copies (titles into titles) and let the copy give way, above all where the act is a safety act.
   Evidence: increment review F2: an instrument with a record id in its title could not be failed. Status: active
+- **L-P2-READY-5** · 2027-01-02 · tags: tests, kit
+  Three traps that cost a run each: a new `ModuleSpec` field needs its entry in `tests/kit/data/scaffold_script.json`; a CLI test names its ledger in `TL_DB`, not `--db`; a short digit string searched in a text that holds times or ids matches by chance.
+  Evidence: P2-READY S1, S3 and S6, found by hosted runs. Status: active
