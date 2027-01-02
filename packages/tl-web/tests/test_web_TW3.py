@@ -165,8 +165,10 @@ def test_no_number_is_the_same_404(world: Any, fakes: None) -> None:
     bob = world.web("bob").client
     none = bob.get(PAGE)
     unknown = bob.get(PAGE, params={"number": "P123-IWP-XXX-9999"})
-    assert none.status_code == unknown.status_code == 404
-    assert none.content == unknown.content
+    with mock.patch.object(WebReadClient, "get_iwp_readiness", side_effect=AssertionError):
+        nul = bob.get(PAGE, params={"number": "P123-IWP\x00"})  # Postgres takes no such text
+    assert none.status_code == unknown.status_code == nul.status_code == 404
+    assert none.content == unknown.content == nul.content
 
 
 def test_the_panel_of_an_unknown_iwp_is_the_same_404(world: Any, fakes: None) -> None:

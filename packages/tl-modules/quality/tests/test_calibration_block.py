@@ -90,11 +90,13 @@ def day(offset: int = 0) -> date:
     return site_day() + timedelta(days=offset)
 
 
-def instrument(world: RtWorld, serial: str = "TW-1", interval: int = 365) -> str:
+def instrument(
+    world: RtWorld, serial: str = "TW-1", interval: int = 365, title: str = "Torque wrench"
+) -> str:
     made = world.call(
         "con",
         "RegisterInstrument",
-        title="Torque wrench",
+        title=title,
         instrument_kind="Torque wrench",
         serial=serial,
         interval_days=interval,
@@ -845,6 +847,19 @@ def test_a_failure_raises_one_issue_with_its_traveler(world: RtWorld) -> None:
     before = (world.rows("SELECT * FROM cur_quality_instrument"), cal_issues(world))
     rebuild_projections(world.db, types=["quality_issue"])
     assert (world.rows("SELECT * FROM cur_quality_instrument"), cal_issues(world)) == before
+
+
+def test_an_id_in_the_title_does_not_keep_a_failed_instrument_in_use(world: RtWorld) -> None:
+    """The issue's traveler copies the title, and its events hold no record id in free text."""
+    item = instrument(world, title=f"Gauge {new_ulid()}")
+    fail(world, item)
+    (issue,) = cal_issues(world)
+    assert failure_payload(world, item)["issue_id"] == issue["id"]
+    status = world.scalar("SELECT status FROM cur_core_record WHERE id = :i", i=item)
+    assert status == "Failed"
+    traveler = traveler_of(world, str(issue["id"]))
+    title = str(world.scalar("SELECT title FROM cur_core_record WHERE id = :i", i=traveler))
+    assert title.endswith(": P123-CAL-0001")
 
 
 def test_the_severity_given_is_the_issues(world: RtWorld) -> None:

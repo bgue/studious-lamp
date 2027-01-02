@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tl_core.integration.apps import RegisterIntegrationApp, handle_register_app
 from tl_core.integration.contract import INBOUND_NOT_FOUND_BODY, INBOUND_UNAUTHORIZED_BODY
+from tl_core.integration.inbound import gate
 from tl_core.integration.inbound.service import (
     CreateInboundEndpoint,
     SetInboundEndpointEnabled,
@@ -131,6 +132,7 @@ def test_every_reason_for_not_accepting_is_the_same_404(
         post(client, "/in/erp", headers=endpoint.hmac()),
         post(client, "/in/erp/orders/extra", headers=endpoint.hmac()),
         post(client, "/in/erp//", headers=endpoint.hmac()),
+        post(client, "/in/erp%00/orders", headers=endpoint.hmac()),
         client.get(endpoint.path),
         client.put(endpoint.path, content=BODY, headers=endpoint.hmac()),
     ]
@@ -146,6 +148,25 @@ def test_every_reason_for_not_accepting_is_the_same_404(
     for answer in answers:
         assert answer.status_code == 404 and answer.content == INBOUND_NOT_FOUND_BODY
     assert len({tuple(sorted(a.headers.items())) for a in answers}) == 1  # even the headers
+
+
+def test_a_null_character_asks_the_database_nothing(
+    client: TestClient, endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Postgres takes none in a text: the lookup would fail, a 500 to an unsigned caller."""
+    asked: list[str] = []
+    real = gate.find_open_endpoint
+
+    def spy(conn: Any, app: str, name: str) -> Any:
+        asked.append(f"{app}/{name}")
+        return real(conn, app, name)
+
+    monkeypatch.setattr(gate, "find_open_endpoint", spy)
+    for path in ("/in/erp%00/orders", "/in/erp/orders%00"):
+        assert post(client, path, headers=endpoint.hmac()).status_code == 404
+    assert asked == []
+    assert post(client, "/in/erp/nope", headers=endpoint.hmac()).status_code == 404
+    assert asked == ["erp/nope"]
 
 
 # --- 2 to 6. the order ---------------------------------------------------------------------------
