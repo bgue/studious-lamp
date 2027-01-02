@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from tl_core import confidentiality
+from tl_core import confidentiality, shown_state
 from tl_core.numbering.config import NumberingPattern, get_numbering
 from tl_core.uow import UnitOfWork
 
@@ -99,6 +99,7 @@ def resolve_chips(
     that record and the chip's record, in either direction; a ``linked_to`` that is a record, or a
     post about a record, the viewer may not read counts as an unknown id (ADR-0016).
     """
+    now = shown_state.utcnow()
     if linked_to is not None:
         tagged = uow.conn().execute(_TAGGED_SQL, {"id": linked_to}).scalars().all()
         if confidentiality.hidden_among(uow.conn(), [linked_to, *tagged]):
@@ -134,6 +135,14 @@ def resolve_chips(
                 link_status=link_status,
             )
         )
+    shown_state.apply(
+        uow.conn(),
+        [chip for chip in chips if chip.record_id is not None],
+        now,
+        id_of=lambda c: c.record_id or "",
+        type_of=lambda c: c.record_type or "",
+        put=lambda c, state: setattr(c, "status", state),
+    )
     return chips
 
 

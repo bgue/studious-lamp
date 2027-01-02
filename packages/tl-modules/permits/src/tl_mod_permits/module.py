@@ -137,6 +137,7 @@ def spec() -> ModuleSpec:
         ),
         proposable=PROPOSABLE,
         actions={PERMIT: ViewerAware(permit_actions)},
+        shown_states={PERMIT: "tl_mod_permits.shown_state:shown_states"},
         command_words={c.model.__name__: c.access for c in COMMANDS},
         commands="tl_mod_permits.module:COMMANDS",
         read_routers=("tl_mod_permits.routes:router",),

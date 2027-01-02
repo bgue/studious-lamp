@@ -29,7 +29,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
-from tl_core import confidentiality
+from tl_core import confidentiality, shown_state
 from tl_core.auth.projector import ACCOUNT_STREAM_TYPE
 from tl_core.changefeed.filters import SHADOW_PROPOSAL_TYPE, is_shadow_proposal
 from tl_core.integration.streams import INTEGRATION_INTERNAL_EVENT_TYPES
@@ -530,7 +530,10 @@ class Dispatcher:
             links = self._links(uow.conn(), row)
             detail = self._detail(uow.conn(), row)
             if mode == "full":
+                now = shown_state.utcnow()
                 record = get_record_by_id(uow, row.subject_id)
+                if record is not None:
+                    shown_state.apply_to_envelopes(uow.conn(), [record], now)
         return to_body(
             build_envelope(row, mode, self._uris, links=links, record=record, detail=detail)
         )

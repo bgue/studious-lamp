@@ -471,6 +471,13 @@ class ModuleSpec:
     #: record has passed the viewer's filter, inside ``use_viewer`` of that viewer
     #: (``system_view`` for the system). An error the hook raises is an error of the read.
     detail_sections: Mapping[str, str] = field(default_factory=_no_words)
+    #: Per record type, "<dotted.module>:<Name>" in the module's own tl_mod_<name> package:
+    #: (conn, record_ids, now) -> {id: shown state}, only for records, not voided, whose stored
+    #: state is out of date at `now` (a permit: Active to Lapsed). A record with no stored state
+    #: is left out. Called after the viewer's filter, at most 500 ids a call, never for a page
+    #: without such a type. `now` is read once per read. A ref that does not resolve, or an
+    #: error of the hook, is an error of the read, never the stored state.
+    shown_states: Mapping[str, str] = field(default_factory=_no_words)
     #: Hook references, `"<dotted.module>:<Name>"`, resolved lazily by `resolve_hook` (ADR-0029).
     #: ``commands`` names a tuple of command rows, or a zero-argument callable that returns one.
     commands: str | None = None

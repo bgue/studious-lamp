@@ -21,9 +21,15 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from tl_core import confidentiality as cf
+from tl_core import shown_state
 from tl_core.auth import accounts, module_roles, sessions
 from tl_core.auth.errors import ForbiddenError
+from tl_core.services.commands import CreateRecord
+from tl_core.services.links import AddLink, handle_add_link
+from tl_core.services.records import handle_create_record
 from tl_mod_permits import routes as permit_routes
+from tl_mod_permits import shown_state as permit_shown
 from tl_mod_permits import views as permit_views
 from tl_testkit.api.harness import Harness
 
@@ -335,3 +341,198 @@ def test_a_controller_is_offered_the_controller_commands_through_scoped_holds(ri
     ]
     own = rig.client("sue").get(f"/records/{rig.s.ids['requested']}/actions").json()
     assert own["actions"] == detail["actions"]
+
+
+# --- the shown state in general reads (P2-READY S1, ADR-0102) ------------------------------------
+
+#: The reads take ``shown_state.utcnow``. The seed issues on the day the suite runs, so ``LATER``
+#: is past the end of every issued permit and ``EARLIER`` is before the "active" one ends.
+LATER = datetime(2100, 1, 1, tzinfo=UTC)
+EARLIER = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _core_record(h: Harness, key: str) -> str:
+    with h.backend(False) as uow:
+        cmd = CreateRecord(
+            actor="user:uma",
+            source="test",
+            scope=f"project:{PROJECT}",
+            record_type="core.Record",
+            title=key,
+            key=key,
+        )
+        return str(handle_create_record(uow, cmd).stream_id)
+
+
+class Shown:
+    """The seeded ledger plus a core record linked to permits and one linked to no permit."""
+
+    def __init__(self, rig: Rig) -> None:
+        self.rig = rig
+        self.ids, self.keys = rig.s.ids, rig.s.keys
+        self.hub = _core_record(rig.h, "HUB-1")
+        self.plain = _core_record(rig.h, "PLAIN-1")
+        self.other = _core_record(rig.h, "PLAIN-2")
+        links = [(self.hub, self.ids[n]) for n in ("active", "lapsed", "from_secret")]
+        for from_id, to_id in [*links, (self.plain, self.other)]:
+            with cf.system_view(), rig.h.backend(False) as uow:
+                handle_add_link(
+                    uow,
+                    AddLink(
+                        actor="user:sue",
+                        source="test",
+                        scope=f"project:{PROJECT}",
+                        from_id=from_id,
+                        to_id=to_id,
+                    ),
+                )
+
+    def get(self, who: str, path: str, **params: Any) -> Any:
+        response = self.rig.client(who).get(path, params=params)
+        assert response.status_code == 200, (path, response.text)
+        return response.json()
+
+
+@pytest.fixture(scope="module")
+def shown(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Shown]:
+    h = Harness.build(tmp_path_factory.mktemp("api-permits-shown"))
+    try:
+        yield Shown(Rig(seed(h)))
+    finally:
+        h.close()
+
+
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """The ids of each call of the permits hook, with the read clock past every permit's end."""
+    calls: list[list[str]] = []
+    real = permit_shown.shown_states
+
+    def spy(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
+        calls.append(list(record_ids))
+        return real(conn, record_ids, now)
+
+    monkeypatch.setattr(permit_shown, "shown_states", spy)
+    monkeypatch.setattr(shown_state, "utcnow", lambda: LATER)
+    return calls
+
+
+def _flat(calls: list[list[str]]) -> set[str]:
+    return {i for call in calls for i in call}
+
+
+def test_a_record_by_id_and_by_key_reads_lapsed(shown: Shown, asked: list[list[str]]) -> None:
+    permit = shown.ids["active"]
+    scope = f"project:{PROJECT}"
+    assert shown.get("uma", f"/records/{permit}")["status"] == "Lapsed"
+    found = shown.get("uma", "/records/lookup", scope=scope, key=shown.keys["active"])
+    assert found["status"] == "Lapsed"
+    assert asked == [[permit], [permit]]
+    asked.clear()
+    client = shown.rig.client("uma")
+    assert client.get(f"/records/{shown.ids['from_secret']}").status_code == 404
+    hidden = {"scope": scope, "key": shown.keys["from_secret"]}
+    assert client.get("/records/lookup", params=hidden).status_code == 404
+    assert shown.get("uma", f"/records/{shown.plain}")["status"] is None
+    shown.get("uma", "/records/lookup", scope=scope, key="PLAIN-1")
+    assert asked == []
+
+
+def test_a_record_still_in_its_time_reads_active(
+    shown: Shown, asked: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shown_state, "utcnow", lambda: EARLIER)
+    assert shown.get("uma", f"/records/{shown.ids['active']}")["status"] == "Active"
+
+
+def test_the_record_list_and_the_status_filter_read_lapsed(
+    shown: Shown, asked: list[list[str]]
+) -> None:
+    scope = f"project:{PROJECT}"
+    for params in ({}, {"q": "status:Active"}, {"status": "Active"}):
+        asked.clear()
+        rows = shown.get("uma", "/records", scope=scope, **params)
+        by_id = {r["id"]: r["status"] for r in rows}
+        assert by_id[shown.ids["active"]] == by_id[shown.ids["lapsed"]] == "Lapsed", params
+        assert shown.ids["from_secret"] not in by_id
+        assert len(asked) == 1 and shown.ids["from_secret"] not in _flat(asked)
+    asked.clear()
+    shown.get("uma", "/records", scope=scope, record_type="core.Record")
+    assert asked == []
+
+
+def test_links_of_a_record_read_lapsed(shown: Shown, asked: list[list[str]]) -> None:
+    views = shown.get("uma", f"/records/{shown.hub}/links")
+    assert {v["other_id"]: v["other_status"] for v in views} == {
+        shown.ids["active"]: "Lapsed",
+        shown.ids["lapsed"]: "Lapsed",
+    }
+    assert len(asked) == 1 and shown.ids["from_secret"] not in _flat(asked)
+    asked.clear()
+    assert shown.get("uma", f"/records/{shown.plain}/links")
+    assert asked == []
+
+
+def test_the_link_picker_reads_lapsed(shown: Shown, asked: list[list[str]]) -> None:
+    scope = f"project:{PROJECT}"
+    rows = shown.get("uma", "/links/search", scope=scope, record_type="permits.Permit", limit=100)
+    by_id = {r["id"]: r["status"] for r in rows}
+    assert by_id[shown.ids["active"]] == by_id[shown.ids["lapsed"]] == "Lapsed"
+    assert len(asked) == 1 and shown.ids["from_secret"] not in _flat(asked)
+    asked.clear()
+    assert shown.get("uma", "/links/search", scope=scope, record_type="core.Record")
+    assert asked == []
+
+
+def test_the_trace_reads_lapsed_in_one_call(shown: Shown, asked: list[list[str]]) -> None:
+    root = shown.get("uma", f"/records/{shown.hub}/trace")
+    assert {c["record_id"]: c["status"] for c in root["children"]} == {
+        shown.ids["active"]: "Lapsed",
+        shown.ids["lapsed"]: "Lapsed",
+    }
+    assert len(asked) == 1 and shown.ids["from_secret"] not in _flat(asked)
+    asked.clear()
+    assert shown.get("uma", f"/records/{shown.plain}/trace")["children"]
+    assert asked == []
+
+
+def test_detected_keys_read_lapsed_in_one_call(shown: Shown, asked: list[list[str]]) -> None:
+    names = ("active", "lapsed", "from_secret")
+    body = {"scope": f"project:{PROJECT}", "text": " and ".join(shown.keys[n] for n in names)}
+    response = shown.rig.client("uma").post("/keys/detect", json=body)
+    assert response.status_code == 200, response.text
+    chips = {c["key"]: (c["record_id"], c["status"]) for c in response.json()}
+    assert chips[shown.keys["active"]] == (shown.ids["active"], "Lapsed")
+    assert chips[shown.keys["lapsed"]] == (shown.ids["lapsed"], "Lapsed")
+    assert chips[shown.keys["from_secret"]] == (None, None)
+    assert len(asked) == 1 and shown.ids["from_secret"] not in _flat(asked)
+    asked.clear()
+    body["text"] = "nothing here"
+    assert shown.rig.client("uma").post("/keys/detect", json=body).json() == []
+    assert asked == []
+
+
+def test_the_workflow_label_reads_lapsed_and_the_state_stays(
+    shown: Shown, asked: list[list[str]]
+) -> None:
+    status = shown.get("uma", f"/records/{shown.ids['active']}/workflow")
+    assert status["state_label"] == "Lapsed"
+    assert status["state"] == "Active"
+    assert {o["from_state"] for o in status["options"]} == {"Active"}
+    assert asked == [[shown.ids["active"]]]
+    asked.clear()
+    client = shown.rig.client("uma")
+    assert client.get(f"/records/{shown.ids['from_secret']}/workflow").status_code == 404
+    assert asked == []
+
+
+def test_a_broken_hook_is_an_error_and_never_the_stored_state(
+    shown: Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
+        raise RuntimeError("hook failed")
+
+    monkeypatch.setattr(permit_shown, "shown_states", broken)
+    response = shown.rig.client("uma").get(f"/records/{shown.ids['active']}")
+    assert response.status_code == 500
+    assert "Active" not in response.text

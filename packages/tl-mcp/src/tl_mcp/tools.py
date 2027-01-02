@@ -7,6 +7,7 @@ are mapped), opens a read-only unit of work with ``ctx.factory(True)`` and calls
 from __future__ import annotations
 
 from tl_api.routes.records import build_spec
+from tl_core import shown_state
 from tl_core.addable import AddableProperties, addable_properties
 from tl_core.query import count_query, run_query
 from tl_core.services import link_queries, link_trace, queries
@@ -45,9 +46,12 @@ def search_records_impl(
     ``count_query``. Raises ``QuerySyntaxError`` or ``ApiError``; ``guarded`` maps both.
     """
     spec = build_spec(scope, q, limit=limit, offset=offset, order_by=order_by)
+    now = shown_state.utcnow()
     with ctx.factory(True) as uow:
+        records = run_query(uow, spec)
+        shown_state.apply_to_envelopes(uow.conn(), records, now)
         return SearchResult(
-            records=run_query(uow, spec),
+            records=records,
             total=count_query(uow, spec),
             limit=limit,
             offset=offset,
@@ -56,10 +60,12 @@ def search_records_impl(
 
 def get_record_impl(ctx: McpContext, *, record: str, scope: str | None) -> dict[str, object]:
     """The record envelope for an id, or for a key with ``scope``."""
+    now = shown_state.utcnow()
     with ctx.factory(True) as uow:
         record_id = resolve_record_id(uow, record, scope)
         found = queries.get_record_by_id(uow, record_id)
         assert found is not None
+        shown_state.apply_to_envelopes(uow.conn(), [found], now)
     return found
 
 

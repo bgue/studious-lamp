@@ -7,12 +7,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from tl_core import shown_state
 from tl_core.webhooks.subscriptions import (
     DisableWebhookSubscription,
     EnableWebhookSubscription,
     disable_subscription,
     enable_subscription,
 )
+from tl_mod_permits import shown_state as permit_shown
+from tl_testkit.permits.permit_world import World as PermitWorld
 from tl_testkit.webhooks.world import SCOPE, World
 
 COMMON: dict[str, Any] = {"actor": "user:alice", "source": "test", "scope": SCOPE}
@@ -209,3 +212,37 @@ def test_payload_modes_shape_the_stored_body(world: World) -> None:
         assert body["data"]["origin"]["uri"].endswith("/r/core.Record/P1-M@v2")
         assert body["subject"] == f"urn:tl:{rid}"
         assert body["type"] == "tl.core.Record.Updated.v1"
+
+
+def test_a_full_body_gives_a_lapsed_permit_as_lapsed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2-READY S1: ``data.record.status`` is the shown state; the hook is not run for a body
+    with no permit, and a permit the owner may not read never reaches it."""
+    permits = PermitWorld(world.path)
+    sid = world.subscribe(scope="project:P123", mode="full").subscription_id
+    calls: list[list[str]] = []
+    real = permit_shown.shown_states
+
+    def spy(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
+        calls.append(list(record_ids))
+        return real(conn, record_ids, now)
+
+    monkeypatch.setattr(permit_shown, "shown_states", spy)
+    later = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(shown_state, "utcnow", lambda: later)
+    plain = world.record("P123-X-1", scope="project:P123")
+    world.dispatcher().run_until_idle()
+    assert len(deliveries(world, sid)) == 1 and plain and calls == []
+    permit = permits.active_many(1, valid_until=datetime(2026, 12, 1, 18, tzinfo=UTC))[0]
+    permits.people()
+    permits.person("eve", ("document_controller",), grant="superuser")
+    secret = permits.request("dora", for_record_id=permits.hidden_record())
+    permits.call("eve", "ApprovePermit", permit=secret)
+    permits.issue(secret, who="eve")
+    world.dispatcher().run_until_idle()
+    records = [json.loads(str(r["body"]))["data"].get("record") for r in deliveries(world, sid)]
+    statuses = [r["status"] for r in records if r and r["id"] == permit]
+    assert statuses and set(statuses) == {"Lapsed"}
+    assert not [r for r in records if r and r["id"] == secret]
+    assert calls and {i for ids in calls for i in ids} == {permit}
