@@ -32,7 +32,7 @@ from tl_core.ledger import NewEvent
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.util import new_ulid
 from tl_testkit.kit.conformance import KitCase
-from tl_testkit.kit.world import LEAD, KitWorld
+from tl_testkit.kit.world import CLEARED, LEAD, KitWorld
 from tl_testkit.quality.punch_world import SCOPE, World
 
 from tl_mod_techreg.handlers.imports import make_plan
@@ -346,6 +346,7 @@ CASE = KitCase(
         },
     },
     paths={"Active": (), "Superseded": ("SupersedeItem",), "Void": ("VoidItem",)},
+    actors={"SetItemClass": CLEARED},  # the lead may not restrict: they could not read it after
     unreached={
         "Item.ReconfigFlagged": "a revise with a live traveler appends it",
         "Item.SampleSelected": "P2-REGISTER REG-2 (sampling) appends it",

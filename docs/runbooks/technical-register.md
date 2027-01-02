@@ -56,7 +56,7 @@ uv run tl techreg void CW-7202-01-FW02 --project P200 --reason "raised in error"
 - Void is refused once any step was confirmed on the item: replace it instead.
 - The web client (`/web/p/P200/registers/technical-items`) lists items and offers set class, void and create travelers, not create, revise or replace.
 ## Restricted items
-`set-class` sets one item and everything under it. Run it from an `admin` or `document_controller` account: from any other you can restrict an item and then neither see nor lower it. Those without that role get `no such record`, and counts and lists leave it out.
+`set-class` sets one item and everything under it. Only an `admin` or `document_controller` account may restrict; any other is refused and nothing is written, as it could neither see nor lower the item afterwards. Those without that role get `no such record`, and counts and lists leave it out.
 ```
 uv run tl techreg set-class PG-7102-01 --project P200 --item-class restricted --reason "client security rule"
 ```
@@ -102,6 +102,7 @@ The report has one row per item you may read, with steps confirmed; the export h
 | `nothing differs from the item` / `the class is already set` / `the file changes nothing` / `no item here needs a traveler` | There is nothing to do | Nothing |
 | `the item has confirmed work; replace it instead` | Void after confirmed work | `supersede` |
 | `the parent of this item is restricted; lower the parent first` | Lowering under a restricted parent | Lower the parent |
+| `only an admin or a document controller may restrict an item: ...` | Your account could not read it afterwards | Ask an admin or a document controller |
 | `restrict the item it replaced first` | A successor cannot be restricted before the old item | Restrict the old item |
 | `{count} items would change; one act sets at most {most}; set the class by parts` | Over 1000 items | Restrict lower items first |
 | `{count} travelers would be made; one act makes at most {most}; choose a smaller item` | Over 30 | Run per isometric |
