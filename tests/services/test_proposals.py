@@ -830,3 +830,32 @@ def test_a_reader_with_nothing_hidden_costs_one_statement_for_the_rows(
         event.remove(conn, "before_cursor_execute", note)
     assert [p.proposal_id for p in got] == made[:limit]
     assert len(seen) == 1
+
+
+def test_the_intent_of_a_hidden_proposal_is_never_read(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nor one past the limit: the work does not grow with what the reader may not see."""
+    secret, shown = world.create("P123-REC-0001"), world.create("P123-REC-0002")
+    _queue(world, secret, 4)
+    readable = _queue(world, shown, 2)
+    _restrict(world, monkeypatch, secret)
+    read: list[str] = []
+    real = proposals._created_intent
+
+    def note(conn: Any, event_id: str) -> Any:
+        read.append(event_id)
+        return real(conn, event_id)
+
+    monkeypatch.setattr(proposals, "_created_intent", note)
+    assert _listed(world, limit=1) == readable[:1]
+    assert len(read) == 1
+    assert _listed(world) == readable
+    assert len(read) == 3
+
+
+def test_a_listed_proposal_is_the_one_a_single_read_gives(world: World) -> None:
+    [made] = _queue(world, world.create("P123-REC-0001"), 1)
+    with open_uow(world.db, readonly=True) as uow:
+        [listed] = proposals.list_proposals(uow.conn(), P1)
+        assert listed == proposals.get_proposal(uow.conn(), made)

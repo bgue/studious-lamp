@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
-from tl_core import confidentiality, sitetime
+from tl_core import confidentiality, shown_state, sitetime
 from tl_core.links.lifecycle import CREATING_EVENTS, next_status
 from tl_core.links.provider import get_vocabulary
 from tl_core.services.errors import ServiceError
@@ -413,7 +413,26 @@ def evidence_trail(
         frontier = following
         if stop or not frontier:
             break
+    if day == site_today(conn, scope).isoformat():
+        _show_states(conn, nodes)
     return EvidenceTrail(scope=scope, as_of=day, root_id=root.id, nodes=nodes, truncated=truncated)
+
+
+def _show_states(conn: Connection, nodes: list[EvidenceNode]) -> None:
+    """The state every other read gives (ADR-0102): a permit past its time reads Lapsed. For
+    today's trail only: the hook judges the record of now, not the one of a day gone by."""
+
+    def put(node: EvidenceNode, state: str) -> None:
+        node.state = state
+
+    shown_state.apply(
+        conn,
+        nodes,
+        shown_state.utcnow(),
+        id_of=lambda node: node.record_id,
+        type_of=lambda node: node.type,
+        put=put,
+    )
 
 
 def _relation(events: list[_Event]) -> str:

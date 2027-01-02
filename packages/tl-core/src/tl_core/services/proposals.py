@@ -454,6 +454,12 @@ def _view(row: Any, conn: Connection | None = None) -> ProposalView:
     )
 
 
+def _completed(conn: Connection, row: Any, view: ProposalView) -> ProposalView:
+    """``view``, which passed the filter, with its intent and, of a setting, what it changes."""
+    full = _view(row, conn)
+    return view.model_copy(update={"intent": full.intent, "setting": full.setting})
+
+
 def _carried_ids(value: Any, found: set[str]) -> None:
     """The ids a proposed command names anywhere, a locator's too, with no bound on their number:
     the reading the events of a proposal are judged by (``payload_record_ids``)."""
@@ -521,11 +527,14 @@ def list_proposals(
     after, batch = 0, limit
     while len(shown) < limit:
         rows = conn.execute(sql, {**params, "after": after, "batch": batch}).all()
-        shown += _readable(conn, [_view(row, conn) for row in rows])
+        # what a view asks the ledger for is read for the rows given, never for a hidden one
+        readable = _readable(conn, [_view(row) for row in rows])[: limit - len(shown)]
+        by_id = {row.proposal_id: row for row in rows}
+        shown += [_completed(conn, by_id[v.proposal_id], v) for v in readable]
         if len(rows) < batch:
             break
         after, batch = rows[-1].seq, max(limit, _LIST_BATCH)
-    return shown[:limit]
+    return shown
 
 
 def proposals_today(conn: Connection, agent: str, *, now: datetime | None = None) -> int:

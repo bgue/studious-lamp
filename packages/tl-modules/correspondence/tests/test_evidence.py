@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core import shown_state
 from tl_mod_correspondence import evidence as ev
 from tl_mod_correspondence.errors import EvidenceDateError, ItemNotFoundError
 from tl_mod_correspondence.testing import CONTROLLER, PROJECT, CorrWorld, at, frozen_today
@@ -240,6 +241,30 @@ def test_today_is_the_default_and_the_whole_day_counts(story: Story) -> None:
     assert default.as_of == "2026-10-30"
     on_the_day = trail(story, "P123-EW-0001", "2026-10-22")
     assert "P123-RFI-0001" in keys(on_the_day)  # recorded at noon, asked for the whole day
+
+
+def test_todays_trail_gives_the_shown_state_and_an_older_one_the_state_of_the_day(
+    story: Story, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A state out of date (a lapsed permit) reads as in every other read; the hook is asked for
+    records past the viewer's filter, and never for a day gone by."""
+    asked: list[set[str]] = []
+
+    def hook(_conn: Any, records: Any, _now: Any) -> dict[str, str]:
+        asked.append({record_id for record_id, _ in records})
+        return {story.rfi: "Lapsed"}
+
+    monkeypatch.setattr(shown_state, "shown_states", hook)
+    for day in (None, "2026-10-30"):
+        found = trail(story, "P123-RFI-0001", day)
+        assert node(found, "P123-RFI-0001").state == "Lapsed"
+        assert node(found, "P123-COR-0001").state == "Received"
+    plain = trail(story, "P123-RFI-0001", None, viewer=PLAIN)
+    assert node(plain, "P123-RFI-0001").state == "Lapsed"
+    assert len(asked) == 3
+    assert asked[2] == {story.rfi}  # the letter and the warning are hidden from this reader
+    assert node(trail(story, "P123-RFI-0001", "2026-10-29"), "P123-RFI-0001").state == "Answered"
+    assert len(asked) == 3
 
 
 def test_the_facts_of_a_commercial_item_are_folded_from_its_events(story: Story) -> None:
