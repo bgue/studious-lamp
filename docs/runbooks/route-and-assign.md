@@ -60,6 +60,11 @@ Members and foreman are spans of days. Nothing changes a past day. A crew with n
 - Cancel: the offerer or a controller cancels an Offered, Countered, Accepted, On the way or Done assignment, not On site
   from its web page, with a reason (`CancelAssignment`). End a member or disband the crew; neither changes a past day.
 
+## Record and check a step
+- Web: every record form has "Done on" (the site's clock). Leave it empty for now; fill it when you record later than the work: up to 72 hours back, 168 with your own photo on the step.
+- The check page and the traveler page link the check sheets, the photos ("Files (n)"), the inspection and the assignment. A sheet you may not read, or one returned or voided, has no link.
+- A reason or a place may not hold a record id; name the record by its key.
+
 ## Move a traveler to a new route version (P2-RT2A W6; ADR-0070 d5)
 - Access: `route.traveler.reconfigure` (controller). The gate inspections the new version plans or cancels are made by
   quality's own commands, as you: a word you lack refuses the whole act, and nothing is written.

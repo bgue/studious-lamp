@@ -42,6 +42,11 @@ Purpose: start the REST API with an SSE stream and the MCP read server against t
    api.query_records("project:P123", "status:open")
    ```
 
+## What `status` says
+- `status` in record reads, lists, search, links, trace, MCP and webhook bodies is the shown state: an Active permit past its time reads `Lapsed` (ADR-0102).
+- Filters, counts and sorting use the stored state: `status:Active` still finds that permit and prints it `Lapsed`. The workflow read keeps the stored `state`; `state_label` reads `Lapsed`.
+- A record id typed into a reason, place or other free text is refused (422); give the record's key.
+
 ## Give an agent `lake_query`
 The MCP server also exposes `lake_query`, a read-only SQL tool over the DuckLake copy of the ledger (see `docs/runbooks/lake-sync.md`). It is a tool in addition to the ones listed in step 4. Every call is logged. In Phase 0 the actor is fixed per server by `--actor`, every actor may call the tool, and there is no permission model yet (ADR-0005 dev stub). The server opens the lake on each call, so sync the lake first (step 2).
 
