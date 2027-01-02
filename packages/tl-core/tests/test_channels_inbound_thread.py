@@ -17,6 +17,7 @@ from tl_core.auth.queries import find_account  # noqa: E402
 from tl_core.channels.inbound import Received  # noqa: E402
 from tl_core.channels.inbound import lines as line_set  # noqa: E402
 from tl_core.channels.notify.templates import HELP, UNKNOWN_KEY, render  # noqa: E402
+from tl_core.util import new_ulid  # noqa: E402
 from tl_testkit.channels.inbound_world import (  # noqa: E402, I001
     CHAT_A,
     PHONE_A,
@@ -60,6 +61,16 @@ def test_a_keyed_text_posts_as_the_person_with_via_and_the_binding(inbox: Inbox)
     payload = json.loads(event.payload)
     assert payload["via"] == "sms" and payload["binding_id"] == binding
     assert inbox.lines() == []  # a post is answered by the thread, not by a text
+
+
+def test_an_id_in_a_text_from_outside_is_stored_as_it_came(inbox: Inbox) -> None:
+    """P2-READY S3b F4: a message from outside is never refused or lost."""
+    bound_sms(inbox)
+    _, key = punch_with_key(inbox)
+    body = f"{key} see {new_ulid()}"
+    assert inbox.sms(body, provider_message_id="p-1") is Received.POSTED
+    (post,) = inbox.posts()
+    assert post.body == body
 
 
 def test_no_address_reaches_the_thread_the_events_or_the_feed(inbox: Inbox) -> None:

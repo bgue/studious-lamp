@@ -22,6 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import guard
 from tl_api.commands import command_spec, run_command
+from tl_api.errors import MSG_RECORD_ID
 from tl_api.routes.route import site_wall, site_zone
 
 from tl_web import csrf
@@ -212,8 +213,9 @@ def _send(
                 "scope": f"project:{project}",
             }
         )
-    except ValidationError:
-        return status_fragment(request, invalid, 422)
+    except ValidationError as exc:  # a typed record id says so (P2-READY S3b, F9)
+        said = MSG_RECORD_ID if MSG_RECORD_ID in str(exc) else invalid
+        return status_fragment(request, said, 422)
     run_command(request.app.state.ctx, spec, command, principal=principal, path=request.url.path)
     answer = status_fragment(request, done, error=False)
     answer.headers["HX-Redirect"] = f"/web/p/{project}/travelers/{quote(key, safe='')}"

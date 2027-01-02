@@ -352,3 +352,24 @@ def test_a_bad_expiry_is_a_422_and_a_far_one_is_stale(harness: Harness) -> None:
         path, json={"text": line, "token": token, "expires_at": "2099-01-01T00:00:00+00:00"}
     )
     assert far.status_code == 409 and far.json()["error"] == "dispatch_stale", far.text
+
+
+def test_a_preview_of_a_line_with_a_record_id_answers_as_the_dispatch_does(
+    harness: Harness,
+) -> None:
+    switch_on(harness)
+    make_account(harness, "alice")
+    rid = harness.create_record("P123-REC-0001").stream_id
+    answers = []
+    for ident in (rid, "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"):  # a record, and an id nothing has
+        line = f"/link {ident} as requires"
+        shown = harness.client.post(f"/records/{rid}/thread/preview", json={"text": line})
+        done = harness.client.post(
+            f"/records/{rid}/thread/dispatch", json={"text": line, "token": "0" * 64}
+        )
+        assert (shown.status_code, done.status_code) == (422, 422)
+        assert shown.json()["error"] == done.json()["error"] == "record_id_in_text"
+        assert ident not in shown.text
+        answers.append((shown.json()["message"], done.json()["message"]))
+    assert answers[0] == answers[1]
+    assert answers[0][0] == answers[0][1]

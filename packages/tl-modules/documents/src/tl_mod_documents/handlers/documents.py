@@ -20,6 +20,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import NoChangesError
 from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.records import RESERVED_KEY_CHARS, create_module_record
+from tl_core.text import refuse_record_ids
 from tl_core.uow import UnitOfWork
 from tl_mod_engineering import codelists, patterns
 from tl_mod_engineering.errors import UnknownCodeError, UnknownCodeListError
@@ -97,7 +98,7 @@ class RegisterDocument(Command):
     def _number(cls, value: str) -> str:
         if has_control_character(value):
             raise ValueError("must not hold a line break or another control character")
-        return value
+        return refuse_record_ids(value)  # copied into transmittals
 
 
 class UpdateDocument(Command):

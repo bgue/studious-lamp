@@ -77,10 +77,10 @@ class Views(Register):
     def line_of(self, spool_welds: int = 0, welds: int = 0) -> tuple[str, str, list[str]]:
         """``(line, iso, welds)``: welds under a new iso and under a spool of it."""
         line = self.line()
-        iso = self.item("piping.iso", key=f"I-{new_ulid()}", parent_id=line)
+        iso = self.item("piping.iso", key=f"I-{new_ulid()[-12:]}", parent_id=line)
         found = [self.weld(iso) for _ in range(welds)]
         if spool_welds:
-            spool = self.item("piping.spool", parent_id=iso, key=f"S-{new_ulid()}")
+            spool = self.item("piping.spool", parent_id=iso, key=f"S-{new_ulid()[-12:]}")
             found += [self.weld(spool) for _ in range(spool_welds)]
         return line, iso, found
 

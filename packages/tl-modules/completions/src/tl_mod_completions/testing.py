@@ -54,7 +54,7 @@ _SYSTEMS: dict[tuple[str, str], str] = {}
 def _system(world: KitWorld) -> str:
     key = (str(world.db), world.scope)
     if key not in _SYSTEMS:
-        made = world.call("CreateSystem", kind="system", key=f"S-{new_ulid()}", title="Water")
+        made = world.call("CreateSystem", kind="system", key=f"S-{new_ulid()[-12:]}", title="Water")
         _SYSTEMS[key] = str(made.stream_id)
     return _SYSTEMS[key]
 
@@ -64,7 +64,7 @@ def _make(world: KitWorld) -> str:
     made = world.call(
         "CreateSystem",
         kind="subsystem",
-        key=f"SS-{new_ulid()}",
+        key=f"SS-{new_ulid()[-12:]}",
         title="Pumps",
         parent_id=_system(world),
     )
@@ -129,7 +129,7 @@ CASE = KitCase(
     answers={
         "CreateSystem": {
             "kind": "subsystem",
-            "key": lambda world: f"SS-{new_ulid()}",
+            "key": lambda world: f"SS-{new_ulid()[-12:]}",
             "title": "Pumps",
             "parent_id": _system,
         },

@@ -13,6 +13,7 @@ import pytest
 from docworld import BASE, World
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
+from tl_core.util import new_ulid
 from tl_mod_documents.handlers.documents import RegisterDocument
 from tl_mod_documents.imports.apply import apply_plan
 from tl_mod_documents.imports.diff import plan_import
@@ -189,3 +190,4 @@ def test_a_preview_with_a_nul_cell_does_not_reach_the_database_driver(world: Wor
     assert [r.line for r in found.invalid] == [2, 3]
     # a row built by hand with a NUL in the number is judged without a query too
     assert plan(world, [row(number="ISO-\x001")]).counts()["invalid"] == 1
+    assert plan(world, [row(number=f"ISO-\x00 {new_ulid()}")]).counts()["invalid"] == 1

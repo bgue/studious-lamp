@@ -141,8 +141,9 @@ def test_a_confirm_earns_and_a_void_with_new_travelers_ends_changed(
         return str(world.scalar(sql, i=iwp))
 
     line_data = {"class": "A1A", "size": 6, "service": "Crude feed", "fluid_code": "P"}
-    line = _item(world, "piping.line", key=f"L-{new_ulid()}", values={"piping_line": line_data})
-    iso = _item(world, "piping.iso", key=f"I-{new_ulid()}", parent_id=line)
+    key = f"L-{new_ulid()[-12:]}"
+    line = _item(world, "piping.line", key=key, values={"piping_line": line_data})
+    iso = _item(world, "piping.iso", key=f"I-{new_ulid()[-12:]}", parent_id=line)
     welds = []
     for size in (6, 2):
         values = {"size_in": size, "weld_type": "BW", "shop_or_field": "field"}

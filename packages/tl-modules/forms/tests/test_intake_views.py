@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -138,8 +139,9 @@ def test_an_accepted_item_shows_name_and_company_and_never_the_phone(world: Worl
     assert (row.claim_name, row.claim_company) == ("Sam Smith", "Acme Scaffolding")
     assert row.purged_at is not None
     listed = read(world, views.item_list)
-    assert "555" not in repr(row) and "555" not in repr(listed)
-    assert "555" not in repr(read(world, views.code_list))
+    # the number however it is written; a time or an id may hold "555" by chance
+    for shown in (row, listed, read(world, views.code_list)):
+        assert not re.search(r"555\D{0,3}0199", repr(shown))
 
 
 def test_a_claim_with_a_missing_key_gives_none_for_that_key(world: World) -> None:

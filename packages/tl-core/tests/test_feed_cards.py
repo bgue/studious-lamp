@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,6 +15,8 @@ from tl_core.feed.cards import (
     card_id_for,
     disposition,
     fold_cards,
+    is_feed_event,
+    is_transparent,
     policy_of,
     render_card_summary,
     subjects_of,
@@ -140,7 +145,7 @@ def test_subjects() -> None:
         ("user:jo", "Pset.ValuesSet", 3, "jo set properties on 3 records"),
         ("user:jo", "Link.Added", 1, "jo added a link"),
         ("user:jo", "File.Uploaded", 1, "jo uploaded a file"),
-        ("svc:schema", "SchemaPackage.Published", 2, "svc:schema published 2 schemapackage"),
+        ("svc:schema", "SchemaPackage.Published", 2, "svc:schema published 2 schema packages"),
     ],
 )
 def test_summaries(actor: str, event_type: str, count: int, expected: str) -> None:
@@ -307,3 +312,59 @@ def test_the_subject_types_follow_the_installed_modules() -> None:
     with use_modules([toy]):
         assert subjects_of(event) == [event.stream_id]
     assert subjects_of(event) == []
+
+
+# --- wording and subjects (P2-READY S2) ----------------------------------------------------------
+
+_CATALOG = Path(__file__).parents[2] / "tl-schema/src/tl_schema/generated/catalog/index.json"
+_WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+
+
+def _card_types() -> list[str]:
+    """Every catalog event type that can make a card."""
+    found = json.loads(_CATALOG.read_text())["events"]
+    return [
+        name
+        for name in sorted({e["event_type"] for e in found})
+        if not is_transparent(name)
+        and not is_feed_event(name)
+        and not name.startswith("Submission.Draft")
+    ]
+
+
+def test_no_card_summary_holds_a_run_together_name() -> None:
+    types = _card_types()
+    assert len(types) > 250 and "Correspondence.ThreadAssigned" in types
+    for event_type in types:
+        run_together = [p.lower() for p in event_type.split(".") if len(_WORDS.findall(p)) > 1]
+        for count in (1, 2):
+            shown = render_card_summary("user:jo", event_type, count).lower()
+            assert not [p for p in run_together if p in shown], (event_type, shown)
+
+
+@pytest.mark.parametrize(
+    ("event_type", "count", "expected"),
+    [
+        ("Correspondence.ThreadAssigned", 1, "jo assigned a thread to a correspondence item"),
+        ("Action.Requested", 2, "jo requested an action on 2 records"),
+        ("Enrichment.Accepted", 1, "jo accepted an extracted value on a record"),
+        ("Permit.Approved", 2, "jo approved 2 permits"),
+        ("Party.Defined", 2, "jo defined 2 parties"),
+        ("IWP.Issued", 1, "jo issued an IWP"),
+        ("Demo.ClearanceGranted", 2, "jo clearance granted 2 demos"),  # the fallback reads as words
+    ],
+)
+def test_wording(event_type: str, count: int, expected: str) -> None:
+    assert render_card_summary("user:jo", event_type, count) == expected
+
+
+def test_action_and_enrichment_events_are_about_their_targets() -> None:
+    target = {"id": "R1", "key": "K", "record_type": "core.Record", "version": 1}
+    other = target | {"id": "R2"}
+    asked = ev(1, "Action.Requested", stream_id="I1", payload={"targets": [target, other]})
+    assert subjects_of(asked) == ["R1", "R2"]
+    proposed = ev(1, "Enrichment.Proposed", stream_id="V1", payload={"target": target})
+    assert subjects_of(proposed) == ["R1"]
+    assert subjects_of(ev(1, "Action.Running", stream_id="I1", payload={"attempt": 1})) == []
+    assert subjects_of(ev(1, "Enrichment.Accepted", stream_id="V1")) == []
+    assert subjects_of(ev(1, "ActionDefinition.Defined", stream_id="D1")) == []

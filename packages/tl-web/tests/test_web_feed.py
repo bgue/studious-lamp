@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from tl_core.auth.errors import ForbiddenError
+from tl_mod_correspondence.testing import CorrWorld
 from tl_web import present
 from tl_web.reads import WebReadClient
 
@@ -208,3 +209,19 @@ def test_a_bad_project_and_a_refusal_are_the_one_404(
     monkeypatch.setattr(WebReadClient, "feed_page", refuse)
     refused = client.get(FEED)
     assert (refused.status_code, refused.text) == (404, missing.text)
+
+
+def test_a_card_counts_the_records_each_reader_may_read(
+    fresh_world: Any, htmlkit: Any, k: Any
+) -> None:
+    world = fresh_world
+    items = CorrWorld(world.target)
+    change = {"changes": {"title": ["before", "after"]}}
+    # one burst: the open letter twice and the restricted RFI once
+    for kind in ("open", "open", "restricted_rfi"):
+        items.forge_item_event(world.ids[kind], "Record.Updated", change)
+    for name, line in (("bob", "updated a record"), ("ctl", "updated 2 records")):
+        html = "".join(pages(world.web(name).client))
+        (card,) = [a.text() for a in articles(htmlkit, html) if "updated" in a.text()]
+        assert line in card, (name, card)
+        assert (world.numbers["restricted_rfi"] in card) == (name == "ctl")

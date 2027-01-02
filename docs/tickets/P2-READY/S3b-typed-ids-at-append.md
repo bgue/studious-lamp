@@ -70,3 +70,54 @@ Never `tests/confidentiality`: if one of its files writes an id as typed text, g
 
 ## Gate
 Touched test files on both databases, `just check`. The full suite on both databases runs on GitHub.
+
+## Round 3 (security review of 406dad9b5: changes requested)
+The rule is right; its list blocks two legal agent acts and has one way round. Probes of the review: `/tmp/claude-0/rev-s3b.gBX6`.
+| F | Do |
+|---|---|
+| F1 HI | `Step.Recorded`: `("proposal", "id")` is a reference (the server stamps it when a person accepts an agent's `RecordStep`). Then look for every other event field that the SERVER fills with an id and that no test of this branch wrote: run the suites below and read every `model`/payload class of the scanned streams |
+| F2 HI | `CreateFromFragment.fragment`: in `tl_core/typed_ids.py`, for this command and field only, a canonical fragment (`tl_core.locators.fragment`, parse only) passes with the ids of its path, which count as carried for the summary. Free text in its query stays refused. Do NOT touch `packages/tl-modules/models` or `tl_core/viewer` |
+| F3 HI | `numbering` and `options` join the open dictionaries. The rule: inside any open dictionary of a command (`dict[str, Any]`-like field of a command model) nothing is a reference by its name. Add a test that walks every proposable command's model and fails when it holds an open dictionary that is neither in `_TYPED` nor on a short list with a reason |
+| F4 MD | Typed message text: `PostThreadMessage.body` and the text of a dispatch from a thread (person or agent) refuse an id, in the handler, with the same message (ADR-0103 row 20). `record_refs`, cards and server lines stay. A message that arrives from outside (SMS, chat bridge) is never refused or lost: it is stored as it came, as today; say so in the report and the docstring |
+| F5 MD | `packages/tl-web/tests/test_web_step_confirm_register.py:144-145` use `new_ulid()[-12:]`. The report lists every suite that was run |
+| F6 LO | `refuse_record_ids` on the source fields whose text is copied into checked streams: scope item description, document number, crew name, system title, tag title and service, so the author gets the error, not the next person. Only for new text: an unchanged old value never blocks an edit of another field |
+| F7 LO | The technical register's import preview marks a row with an id in its text invalid, with its line number, as other invalid rows |
+| F8 LO | `goal_ref` leaves the intent list |
+| F9 LO | The report says that photo and signature answers are refused in a proposal. `reference_paths` of the forms module answers the same for an unknown template and one the proposer may not read |
+
+Suites, each its own session, SQLite: `packages/tl-mcp/tests`, `packages/tl-modules/models/tests`, route, assign, techreg,
+quality, completions, documents, forms, awp, materials, requisitions, engineering tests, `tests/services`, `tests/kit`,
+`packages/tl-web/tests/test_web_step_confirm*.py`, `test_web_create*.py`, `test_registers.py`; touched files on Postgres too.
+The full run of round 2 is GitHub run 53203452310: read its failed jobs with `gh api` (REST only) when it is done and
+account for each in the report. Allowed paths, added: the files named above, the handlers of F4 and F6, and their tests.
+Mutants: sentinel, and one per F1 to F4 and F6.
+
+## Round 4 (review of 2b88c5946: 1 HI, 1 MD, 1 LO; no new oracle)
+Base 2b88c5946 (p2/register with S4, S7, S9 is merged in). Nothing else changes; the rule stays as it is.
+
+**G1 HI `_OPEN_IN["CreateFromFragment"] = {"target_args"}` is too wide** (round 3's F3 wording caused it).
+`target_args` is the body of the command that `target_command` names. Walk it as that command: its own
+`_OF` and `_OPEN_IN` rows, `_TYPED` and the `_id`/`_ids` names as usual. An unknown or missing
+`target_command`, or a `target_args` that is no mapping: no name in it is a reference, as now. The id
+found is returned with the others, so the proposal looks it up with the one answer.
+Do not touch `packages/tl-modules/models`. Tests in `packages/tl-mcp/tests`: an agent proposes
+`PlanInspection` with a readable `subject_id` and `RaisePunchItem` with `from_record_id`, a person accepts
+both; a hidden and a never-made `subject_id` answer alike; an id in a title inside `target_args` is refused;
+an unknown `target_command` gives no reference.
+
+**G2 MD an import preview must know the rule.** The validators of F6 raise inside apply, so one cell stops
+the whole file with no line number, and `--skip-invalid` does not skip it. Mark the row invalid in the plan,
+as F7 did for the register, with the message `<column>: use the record's key, not its address or id`:
+- tags: `tl_mod_engineering/imports/diff.plan_import` (tag number, service, and a title when it is typed);
+- documents: the plan of `tl doc import` (document number, and any text column its command refuses);
+- `tl load` (the legacy loader): its plan says the same rows are invalid, for tags and for documents.
+Apply then refuses or, with `--skip-invalid`, skips exactly those rows. Wherever apply catches
+`ServiceError` only (legacy load service, documents publish at 476 and 517), a pydantic `ValidationError`
+ends as the same clean failure: recorded as the others are, no traceback in the command line.
+Tests: for each of the three, a file of three rows with one bad cell: the plan names the line, apply
+refuses, `--skip-invalid` writes two.
+
+**G3 LO** `POST /records/{id}/thread/preview`: a text with an id answers 422 as the dispatch does.
+
+Gate: the new tests and the whole suites of tl-mcp, engineering, documents, `tests/` of the loader,
+`test_typed_ids.py`, models (unchanged and green), on SQLite; the new tests on Postgres; `just check`.

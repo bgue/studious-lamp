@@ -21,6 +21,8 @@ import pytest
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import require_command_access
+from tl_core.text import MSG_RECORD_ID
+from tl_core.util import new_ulid
 from tl_mod_assign.testing import provider
 from tl_mod_assign.walk_world import (
     MISSING_KEY,
@@ -226,3 +228,11 @@ def test_a_hidden_traveler_answers_as_a_missing_one_on_the_post(
     assert unknown.status_code == 404
     assert_hidden_equals_missing(answer_of_response(hidden), answer_of_response(unknown))
     assert site.ledger() == before
+
+
+def test_a_record_id_as_the_place_says_so_and_echoes_nothing(site: Any, world: WalkWorld) -> None:
+    rob, ident = site.who("rob"), new_ulid()
+    before = site.ledger()
+    answer = rob.post(place_url(world), {"location": ident})
+    assert answer.status_code == 422 and refused(answer, MSG_RECORD_ID.replace("'", "&#39;"))
+    assert ident not in answer.text and site.ledger() == before

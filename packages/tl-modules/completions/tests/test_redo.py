@@ -27,6 +27,9 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import command_index
 from tl_core.kit.errors import MSG_UNKNOWN, KitRuleError, KitStaleError
 from tl_core.services.errors import NoChangesError, RecordNotFoundError, ServiceError
+from tl_core.text import MSG_RECORD_ID
+from tl_core.typed_ids import TypedIdError
+from tl_core.util import new_ulid
 from tl_mod_assign.walk_world import count_statements
 from tl_mod_completions import holds
 from tl_mod_completions.sections import system_sections
@@ -520,3 +523,15 @@ def test_redo_is_offered_on_a_subsystem_only(plant: Plant) -> None:
         found = allowed_actions(uow, plant.sub, actor="user:rob", holds=lambda level: True)
     names = [o.command for o in found.actions]
     assert "GenerateItrs" in names and "RedoItrs" not in names
+
+
+def test_a_redo_reason_holds_no_record_id(plant: Plant) -> None:
+    plant.add("47-P-0009")
+    plant.generate()
+    for ident in (plant.sub, new_ulid()):
+        refused(
+            plant,
+            TypedIdError,
+            f"reason: {MSG_RECORD_ID}",
+            lambda i=ident: redo(plant, "47-P-0009", reason=f"see {i}"),
+        )

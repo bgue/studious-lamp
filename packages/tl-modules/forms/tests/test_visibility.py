@@ -266,3 +266,14 @@ def test_a_marker_in_a_pydantic_refusal_on_the_seam_path_is_not_echoed(world: Wo
         error = _nested(world, args)
         assert isinstance(error, NestedCommandError), args
         assert str(error) == MSG_ARGS and MARKER not in repr(error), args
+
+
+def test_a_restricted_template_is_found_after_any_number_of_other_ids(world: World) -> None:
+    others = [new_ulid() for _ in range(1100)]  # asked 500 at a time, sorted: older ids first
+    tpl = world.template(answer_class="restricted")
+    asked = [*others, tpl]
+    assert max(asked) == tpl
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        assert cf.hidden_answer_templates(conn, asked, OTHER_USER) == {tpl}
+        assert cf.hidden_answer_templates(conn, asked, CONTROLLER) == set()

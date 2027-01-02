@@ -9,10 +9,15 @@ import pytest
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.services import proposals
+from tl_core.services.errors import InvalidProposalError
+from tl_core.text import MSG_RECORD_ID
 from tl_core.util import new_ulid
 from tl_mod_forms import views
+from tl_mod_forms.commands import SubmitForm
 from tl_mod_forms.errors import MSG_LOOKUP_UNKNOWN, FormRuleError
 from tl_mod_forms.lookups import NOT_AVAILABLE, lookup_display
+from tl_mod_forms.names import PROPOSE_SUBMISSION
 from tl_testkit.forms.forms_world import SCOPE, World, answer, field
 from tl_testkit.subjects import fill_subjects
 
@@ -240,3 +245,73 @@ def test_display_says_not_available_for_a_record_of_another_project(world: World
     assert here == {"target": "IWP-1"}
     assert there == {"target": NOT_AVAILABLE}
     assert detail(world, UMA, made.stream_id).lookups == {"target": "IWP-1"}
+
+
+def test_an_agent_proposes_an_id_only_for_a_record_question(world: World) -> None:
+    """S3b: the template says which answers are references, never the value."""
+    world.agent("triage")
+    form = make_form(world)
+    open_one = world.record("awp.IWP", "IWP-1")
+    secret = world.hidden_record("restricted")
+    hidden = scaffold_about(world, secret, "SCF-1")
+    hidden_form = make_form(world, "scaffold.Scaffold")
+
+    def factory(readonly: bool = False) -> Any:
+        return open_uow(world.db, readonly=readonly)
+
+    def propose(template: str, given: list[dict[str, Any]], summary: str = "a form") -> Any:
+        command = SubmitForm(
+            actor="agent:triage", source="mcp:triage", scope=SCOPE, template_id=template,
+            answers=given,
+        )  # fmt: skip
+        return proposals.submit(
+            factory, tool=PROPOSE_SUBMISSION, agent="agent:triage",
+            command=command, summary=summary,
+        )  # fmt: skip
+
+    made = propose(form, answers(open_one), summary=f"target {open_one}")
+    assert made.status == "pending"
+    events = world.count("events")
+    for ident in (secret, new_ulid()):
+        for given in (
+            [answer("topic", ident), answer("target", open_one)],
+            [answer("topic", "x"), answer("target", f"see {ident}")],
+            [answer("topic", "x"), {**answer("target", open_one), "note": ident}],
+            [answer("topic", "x"), answer("nowhere", ident)],
+        ):
+            with pytest.raises(InvalidProposalError) as caught:
+                propose(form, given)
+            assert MSG_RECORD_ID in str(caught.value) and ident not in str(caught.value)
+        with pytest.raises(InvalidProposalError, match="record's key"):
+            propose(new_ulid(), answers(ident))  # an unknown template gives no path
+    said = []
+    for ident in (hidden, new_ulid()):
+        with pytest.raises(FormRuleError) as refusal:
+            propose(hidden_form, answers(ident))
+        said.append(str(refusal.value).replace(ident, "<id>"))
+    assert said[0] == said[1] == MSG_LOOKUP_UNKNOWN.format(given="<id>")
+    assert world.count("events") == events
+
+
+def test_an_unreadable_template_answers_as_an_unknown_one(world: World) -> None:
+    """S3b F9: a template of a class the proposer may not read gives no reference path."""
+    world.agent("triage")
+    closed = make_form(world, answer_class="restricted")
+    open_one = world.record("awp.IWP", "IWP-1")
+
+    def factory(readonly: bool = False) -> Any:
+        return open_uow(world.db, readonly=readonly)
+
+    said = []
+    for template in (closed, new_ulid()):
+        command = SubmitForm(
+            actor="agent:triage", source="mcp:triage", scope=SCOPE, template_id=template,
+            answers=answers(open_one),
+        )  # fmt: skip
+        with pytest.raises(InvalidProposalError) as caught:
+            proposals.submit(
+                factory, tool=PROPOSE_SUBMISSION, agent="agent:triage",
+                command=command, summary="a form",
+            )  # fmt: skip
+        said.append(str(caught.value))
+    assert said[0] == said[1] and MSG_RECORD_ID in said[0]

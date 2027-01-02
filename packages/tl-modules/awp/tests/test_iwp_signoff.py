@@ -9,12 +9,24 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 from tl_adapters.db import open_uow, rebuild_projections
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import require_command_access
 from tl_core.links.expected import missing_expected_links
 from tl_core.settings.service import set_setting
+from tl_core.text import MSG_RECORD_ID
 from tl_mod_awp import actions, errors
+from tl_mod_awp.commands import (
+    CancelIwp,
+    CreateIwp,
+    HoldIwp,
+    ReleaseHold,
+    ReturnIwpToDevelopment,
+    SendIwpToConstraintCheck,
+    SplitIwp,
+    StartIwpDevelopment,
+)
 from tl_testkit.awp.awp_world import SCOPE, World, refuses
 from tl_testkit.awp.s3_checks import MINE, ROLES, build, hash_of, permit_registry, readiness
 
@@ -187,3 +199,28 @@ def test_rebuild_equals_incremental(w: World) -> None:
     before = [w.rows(f"SELECT * FROM {t} ORDER BY 1") for t in tables]
     rebuild_projections(w.db)
     assert before == [w.rows(f"SELECT * FROM {t} ORDER BY 1") for t in tables]
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "rest"),
+    [
+        (StartIwpDevelopment, "reason", {"iwp": "x"}),
+        (SendIwpToConstraintCheck, "reason", {"iwp": "x"}),
+        (ReturnIwpToDevelopment, "reason", {"iwp": "x"}),
+        (SplitIwp, "reason", {"iwp": "x", "mode": "by_hours"}),
+        (CancelIwp, "reason", {"iwp": "x"}),
+        (HoldIwp, "reason", {"iwp": "x"}),
+        (ReleaseHold, "reason", {"iwp": "x"}),
+        (CreateIwp, "title", {"discipline": "PIP"}),
+        (CreateIwp, "crew_text", {"discipline": "PIP", "title": "t"}),
+    ],
+)
+def test_a_record_id_in_an_iwps_free_text_is_refused_by_the_model(
+    model: Any, field: str, rest: dict[str, str]
+) -> None:
+    base = {"actor": "user:sue", "source": "t", "scope": SCOPE, **rest}
+    ident = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    with pytest.raises(ValidationError) as caught:
+        model.model_validate({**base, field: f"see {ident}"})
+    assert MSG_RECORD_ID in str(caught.value) and ident not in str(caught.value)
+    model.model_validate({**base, field: "0" * 26})

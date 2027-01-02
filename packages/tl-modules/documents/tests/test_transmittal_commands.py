@@ -10,6 +10,9 @@ from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.ledger import ConcurrencyError
 from tl_core.services.errors import DuplicateKeyError, NoNumberingPatternError
+from tl_core.text import MSG_RECORD_ID
+from tl_core.typed_ids import TypedIdError
+from tl_core.util import new_ulid
 from tl_mod_documents import registry
 from tl_mod_documents.errors import (
     BackdatedError,
@@ -391,3 +394,16 @@ def test_a_typed_number_must_fit_the_projects_transmittal_pattern(issued: World)
         with pytest.raises(InvalidTransmittalError, match="does not fit"):
             create(issued, [a], number=number)
     assert create(issued, [a], number="P123-TRN-0007").key == "P123-TRN-0007"
+
+
+def test_a_void_reason_holds_no_record_id(issued: World) -> None:
+    made = create(issued, [rev_id(issued, "ISO-1234")])
+    before = len(issued.rows("SELECT event_id FROM events"))
+    said = []
+    for ident in (rev_id(issued, "PID-0001"), new_ulid()):
+        reason = VoidTransmittal(**BASE, stream_id=made.stream_id, reason=f"dup of {ident}")
+        with pytest.raises(TypedIdError) as caught:
+            run(issued, handle_void_transmittal, reason)
+        said.append(str(caught.value))
+    assert said == [f"reason: {MSG_RECORD_ID}"] * 2
+    assert len(issued.rows("SELECT event_id FROM events")) == before

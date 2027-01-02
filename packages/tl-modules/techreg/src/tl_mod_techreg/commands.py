@@ -3,8 +3,8 @@ subtree's class, apply an imported file, create the travelers under an item. ``V
 declared only: its model is the generated one.
 
 Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text``
-before a handler reads it. ``CreateItem`` has no class field (it takes the parent's); only
-``SetItemClass`` names a class.
+before a handler reads it; typed text holds no record id. ``CreateItem`` has no class field (it
+takes the parent's); only ``SetItemClass`` names a class.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ConfigDict, Field, field_validator
 from tl_core.services.commands import Command
-from tl_core.text import clean_text
+from tl_core.text import clean_text, refuse_record_ids
 
 MAX_ID = 40
 MAX_KEY = 64
@@ -34,6 +34,11 @@ def _one_line(value: str) -> str:
     if not clean_text(value).strip():
         raise ValueError("text must not be blank")
     return value
+
+
+def _free(value: str) -> str:
+    """One line of typed text, which holds no record id."""
+    return refuse_record_ids(_one_line(value))
 
 
 class _Strict(Command):
@@ -60,12 +65,15 @@ class CreateItem(_Strict):
     credit_qty: str | None = Field(default=None, pattern=QUANTITY_PATTERN)
     credit_unit: str | None = Field(default=None, min_length=1, max_length=MAX_UNIT)
 
-    @field_validator(
-        "pack", "key", "local_no", "revision", "source_ref", "scope_item", "credit_unit"
-    )
+    @field_validator("pack", "key", "local_no", "revision", "scope_item", "credit_unit")
     @classmethod
     def _text(cls, value: str | None) -> str | None:
         return None if value is None else _one_line(value)
+
+    @field_validator("source_ref")
+    @classmethod
+    def _typed(cls, value: str | None) -> str | None:
+        return None if value is None else _free(value)
 
     @field_validator("values")
     @classmethod
@@ -108,10 +116,15 @@ class ReviseRegisterItem(_Strict):
     credit_qty: str | None = Field(default=None, pattern=QUANTITY_PATTERN)
     values: dict[str, dict[str, Any]] | None = Field(default=None, max_length=MAX_PSETS)
 
-    @field_validator("revision", "source_ref", "local_no")
+    @field_validator("revision", "local_no")
     @classmethod
     def _text(cls, value: str | None) -> str | None:
         return None if value is None else _one_line(value)
+
+    @field_validator("source_ref")
+    @classmethod
+    def _typed(cls, value: str | None) -> str | None:
+        return None if value is None else _free(value)
 
     @field_validator("values")
     @classmethod
@@ -133,10 +146,15 @@ class SupersedeItem(_Strict):
     parent_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
     values: dict[str, dict[str, Any]] | None = Field(default=None, max_length=MAX_PSETS)
 
-    @field_validator("key", "reason", "local_no", "revision")
+    @field_validator("key", "local_no", "revision")
     @classmethod
     def _text(cls, value: str | None) -> str | None:
         return None if value is None else _one_line(value)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _free(value)
 
     @field_validator("values")
     @classmethod
@@ -155,7 +173,7 @@ class SetItemClass(_Strict):
     @field_validator("reason")
     @classmethod
     def _text(cls, value: str) -> str:
-        return _one_line(value)
+        return _free(value)
 
 
 class CreateTravelers(_Strict):

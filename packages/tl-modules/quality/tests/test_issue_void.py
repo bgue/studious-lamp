@@ -10,6 +10,9 @@ import pytest
 from test_issue_commands import finish, raise_issue, row, schema_dir, traveler_of, world
 from tl_adapters.db import open_uow, rebuild_projections
 from tl_core.auth.errors import ForbiddenError
+from tl_core.text import MSG_RECORD_ID
+from tl_core.typed_ids import TypedIdError
+from tl_core.util import new_ulid
 from tl_mod_assign.testing import RtWorld, now
 from tl_mod_quality.actions import issue_actions
 from tl_mod_quality.errors import PunchStateError, StaleVersionError
@@ -158,3 +161,16 @@ def test_a_gate_verified_after_the_void_gives_the_issue_no_stage(
     live = row(world, ncr)
     rebuild_projections(world.db, types=["quality_issue"])
     assert row(world, ncr) == live
+
+
+def test_a_void_reason_holds_no_record_id(world: RtWorld) -> None:
+    ncr = raise_issue(world)  # its traveler's events are hidden with what they name
+    said = []
+    for ident in (world.scope_item(), new_ulid()):
+        before = world.count("events")
+        with pytest.raises(TypedIdError) as caught:
+            world.call("con", "VoidIssue", issue=ncr, reason=f"dup of {ident}")
+        said.append(str(caught.value))
+        assert world.count("events") == before
+    assert said == [f"reason: {MSG_RECORD_ID}"] * 2
+    assert row(world, ncr)["issue_status"] == "Open"

@@ -9,12 +9,13 @@ from typing import Any
 
 import pytest
 from docworld import BASE, FIXTURES, World
+from pydantic import BaseModel
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core.derivation.registry import use_extractors
 from tl_core.derivation.testing import make_extractors
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
-from tl_mod_documents.derivation import rows
+from tl_mod_documents.derivation import publish, rows
 from tl_mod_documents.derivation.publish import (
     CompensatePublication,
     PublishDerivedDocuments,
@@ -581,3 +582,44 @@ def test_the_lists_a_publication_records_are_bounded_by_the_row_limit(
     with pytest.raises(PublishRefusedError, match="at most 2 rows"):
         publish_tags(ready, derived)
     assert ready.scalar("SELECT COUNT(*) FROM events") == before and tags(ready) == []
+
+
+# --- a command model that refuses (P2-READY S3b, G2) ------------------------------------------
+
+
+class _Number(BaseModel):
+    number: int
+
+
+def _refused_by_the_model(*args: Any, **more: Any) -> Any:
+    _Number.model_validate({"number": "a secret cell"})
+
+
+@pytest.mark.parametrize(
+    ("patched", "derive"),
+    [
+        ("apply_tag_plan", lambda world: world.valid_derived(TAGS)),
+        ("handle_register_document", lambda world: documents_derived(world)),
+    ],
+)
+def test_a_command_the_model_refuses_is_a_clean_refusal_of_the_publication(
+    ready: World, monkeypatch: pytest.MonkeyPatch, patched: str, derive: Any
+) -> None:
+    derived = derive(ready)
+    events = ready.scalar("SELECT COUNT(*) FROM events")
+    monkeypatch.setattr(publish, patched, _refused_by_the_model)
+    fields = {"derived_id": derived.id, "expected_content_rev": derived.content_rev}
+    command: Any
+    handler: Any
+    command, handler = (
+        (PublishDerivedTags, handle_publish_derived_tags)
+        if patched == "apply_tag_plan"
+        else (PublishDerivedDocuments, handle_publish_derived_documents)
+    )
+    with (
+        open_uow(ready.db) as uow,
+        pytest.raises(PublishRefusedError, match="number: Input should be") as caught,
+    ):
+        handler(uow, command(**BASE, **fields))
+    assert "secret" not in str(caught.value)
+    assert ready.scalar("SELECT COUNT(*) FROM events") == events

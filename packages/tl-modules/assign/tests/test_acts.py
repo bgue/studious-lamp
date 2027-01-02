@@ -8,8 +8,10 @@ work, ``con2`` a controller who is a member, ``ian`` a third user, ``vera`` a vi
 from __future__ import annotations
 
 from collections import Counter
+from typing import Any
 
 import pytest
+from pydantic import ValidationError
 from test_crew_assignee import (  # pyright: ignore[reportMissingImports]
     END,
     LATE,
@@ -20,7 +22,15 @@ from test_crew_assignee import (  # pyright: ignore[reportMissingImports]
     at,
 )
 from tl_adapters.db import open_uow
+from tl_core.text import MSG_RECORD_ID
 from tl_mod_assign import views
+from tl_mod_assign.commands import (
+    CancelAssignment,
+    CounterAssignment,
+    DeclineAssignment,
+    MarkMissed,
+    OfferAssignment,
+)
 from tl_mod_assign.testing import RtWorld
 from tl_mod_assign.walk_world import READERS, count_statements
 from tl_testkit.quality.punch_world import SCOPE
@@ -237,3 +247,46 @@ def test_a_page_of_fifty_reads_offered_by_once_and_folds_only_what_it_needs(
     assert ledger(done) == 0 and offered_by(done) == 1
     quiet = statements("con", ("Confirmed", "Declined", "Cancelled", "Missed"))
     assert ledger(quiet) == 0 and offered_by(quiet) == 0
+
+
+# --- record ids in free text (P2-READY S3) -------------------------------------------------------
+
+_WINDOW = {"window_start": "2026-03-12", "window_end": "2026-03-14"}
+_OFFER: dict[str, Any] = {
+    "assignee_id": "user:rob",
+    **_WINDOW,
+    "lines": [{"kind": "work", "text": "Clean up"}],
+}
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "rest"),
+    [
+        (MarkMissed, "reason", {}),
+        (CancelAssignment, "reason", {}),
+        (DeclineAssignment, "reason", {}),
+        (CounterAssignment, "reason", _WINDOW),
+        (CounterAssignment, "shift", {**_WINDOW, "reason": "later"}),
+        (OfferAssignment, "shift", _OFFER),
+        (OfferAssignment, "place", _OFFER),
+        (OfferAssignment, "location_ref", _OFFER),
+        (OfferAssignment, "text", _OFFER),
+    ],
+)
+def test_a_record_id_in_an_assignments_free_text_is_refused_by_the_model(
+    model: Any, field: str, rest: dict[str, Any]
+) -> None:
+    base: dict[str, Any] = {"actor": "user:con", "source": "t", "scope": SCOPE, **rest}
+    if model is not OfferAssignment:
+        base["assignment_id"] = "x"
+
+    def with_text(value: str) -> dict[str, Any]:
+        if field == "text":
+            return {**base, "lines": [{"kind": "work", "text": value}]}
+        return {**base, field: value}
+
+    ident = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    with pytest.raises(ValidationError) as caught:
+        model.model_validate(with_text(f"at {ident}"))
+    assert MSG_RECORD_ID in str(caught.value) and ident not in str(caught.value)
+    model.model_validate(with_text("0" * 26))

@@ -28,7 +28,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import Connection, text
 from tl_core.derivation.types import MAX_ROWS, ExtractionResult
 from tl_core.ledger import NewEvent
@@ -447,6 +447,13 @@ def _publish(uow: UnitOfWork, cmd: _PublishBase, target: str) -> CommandResult:
     )
 
 
+def _why(exc: ServiceError | ValidationError) -> str:
+    """The refusal's own text; of a command model the fields and messages, never the values."""
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    return "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+
+
 def _create_tags(
     uow: UnitOfWork, base: dict[str, Any], built: _Built, provenance: dict[str, str]
 ) -> list[str]:
@@ -473,8 +480,8 @@ def _create_tags(
             reason=f"published from {built.derived.source_ref}",
             correlation_id=base["correlation_id"],
         )
-    except ServiceError as exc:
-        raise PublishRefusedError(f"{built.derived.key} cannot be published: {exc}") from exc
+    except (ServiceError, ValidationError) as exc:
+        raise PublishRefusedError(f"{built.derived.key} cannot be published: {_why(exc)}") from exc
     ids: list[str] = []
     for item in built.creatable:
         tag = eng_registry.find_tag(uow.conn(), base["scope"], item.key)
@@ -514,9 +521,9 @@ def _create_documents(
                     values=dict(provenance),
                 ),
             )
-        except ServiceError as exc:
+        except (ServiceError, ValidationError) as exc:
             raise PublishRefusedError(
-                f"{built.derived.key} cannot be published: document {row.number}: {exc}"
+                f"{built.derived.key} cannot be published: document {row.number}: {_why(exc)}"
             ) from exc
         ids.append(made.stream_id)
     return ids

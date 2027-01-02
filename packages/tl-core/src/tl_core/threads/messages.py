@@ -8,6 +8,10 @@ commands are the public ones: they never dispatch, even when the body starts wit
 ``system``) are posted by :func:`post_message`, a Python-only function no client reaches. A message
 that came in by text or chat is also posted by it, with ``via`` and ``binding_id``.
 
+Text a person or an agent types here (a body, a retraction reason) holds no record id
+(``tl_core.typed_ids``, ADR-0016): the handlers refuse it. :func:`post_message` does not, so a
+message that arrives from outside (SMS, chat bridge) is stored as it came, never refused or lost.
+
 ``CommandResult.stream_id`` is the thread stream, ``key`` the message id.
 """
 
@@ -41,6 +45,7 @@ from tl_core.threads.errors import (
     ThreadsDisabledError,
 )
 from tl_core.threads.visibility import ThreadRecord, readable_record
+from tl_core.typed_ids import refuse_id_in
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
@@ -232,7 +237,8 @@ def post_message(
 
 def handle_post_thread_message(uow: UnitOfWork, cmd: PostThreadMessage) -> CommandResult:
     """Post a message. Raises ``RecordNotFoundError`` (no such record in the scope, or not
-    readable) and ``ThreadsDisabledError``."""
+    readable), ``ThreadsDisabledError`` and ``TypedIdError`` (an id in the body)."""
+    refuse_id_in("body", cmd.body)
     record = readable_record(uow, cmd.record_id, actor=cmd.actor, scope=cmd.scope)
     return post_message(
         uow,
@@ -267,8 +273,9 @@ def handle_edit_thread_message(uow: UnitOfWork, cmd: EditThreadMessage) -> Comma
     """Replace the author's body; the earlier text stays in the ledger.
 
     Raises ``ThreadMessageNotFoundError``, ``NotMessageAuthorError``, ``MessageRetractedError``,
-    ``MessageNotEditableError`` and ``NoChangesError`` (same body).
+    ``MessageNotEditableError``, ``NoChangesError`` (same body) and ``TypedIdError``.
     """
+    refuse_id_in("body", cmd.body)
     message = _own_live_message(uow, cmd)
     if message.body == cmd.body:
         raise NoChangesError(f"the body of message {cmd.message_id!r} is already that text")
@@ -305,6 +312,7 @@ def handle_edit_thread_message(uow: UnitOfWork, cmd: EditThreadMessage) -> Comma
 
 def handle_retract_thread_message(uow: UnitOfWork, cmd: RetractThreadMessage) -> CommandResult:
     """Retract the author's message; the projection keeps a tombstone."""
+    refuse_id_in("reason", cmd.reason)
     _own_live_message(uow, cmd)
     result = uow.append(
         stream_id=thread_stream_id(cmd.record_id),

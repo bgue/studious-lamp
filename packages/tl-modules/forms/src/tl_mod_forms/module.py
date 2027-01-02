@@ -71,6 +71,7 @@ from tl_mod_forms.handlers.template import (
     handle_retire_form_template,
     handle_revise_form_template,
 )
+from tl_mod_forms.lookups import reference_paths
 from tl_mod_forms.names import (
     DISTRIBUTE,
     INTAKE_ISSUE,
@@ -143,7 +144,11 @@ FORMS_GENERIC_COMMANDS = frozenset({"SetPsetValues", "AddLink", "AttachFile"}) |
 #: What an agent may propose: a submission (``SubmitForm``). Accepting runs it as the accepting
 #: person, who becomes its author and needs ``forms.submit`` (a ``user`` word). The other
 #: sixteen commands are in ``tests/tools/proposable_exclusions.toml`` with the reason.
-PROPOSABLE = (ProposableCommand(PROPOSE_SUBMISSION, SubmitForm, handle_submit_form, "user"),)
+PROPOSABLE = (
+    ProposableCommand(
+        PROPOSE_SUBMISSION, SubmitForm, handle_submit_form, "user", reference_paths=reference_paths
+    ),
+)
 
 
 def projectors() -> list[Projector]:

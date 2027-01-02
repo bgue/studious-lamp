@@ -567,6 +567,11 @@ KEEP_INTERNAL = {
 #: PO line (the event is the same one, the catalog's, with the references it needs).
 PROJECTABLE = {
     "Step.Added": {"attempt": 3},  # the refusal above opened attempt 2
+    # the samples name a person as ``user:<id>``; a handler writes the actor, and an id there is
+    # refused (P2-READY S3b)
+    "IWP.SignedOff": {"by": "user:ana"},
+    "IWP.Issued": {"by": "user:ana"},
+    "IWP.Held": {"by": "user:ana"},
     "Receipt.Defined": {"po_line_id": None},
     "StockLot.Moved": {
         "kind": "receive",

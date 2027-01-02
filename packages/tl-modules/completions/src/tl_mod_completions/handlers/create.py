@@ -16,6 +16,7 @@ from tl_core.routes import RouteDef, configure_steps
 from tl_core.schema_provider import get_provider
 from tl_core.services.commands import CommandResult
 from tl_core.services.records import create_module_record
+from tl_core.typed_ids import refuse_id_in
 from tl_core.uow import UnitOfWork
 from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.handlers.create import create_traveler
@@ -80,6 +81,7 @@ def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
         raise KitRuleError(MSG_NOT_PROJECT)
     if cmd.key != cmd.key.strip():  # "200 " would be a second system beside "200"
         raise KitRuleError(MSG_KEY_SPACE)
+    refuse_id_in("title", cmd.title)  # copied into travelers
     cmd = correlated(cmd)
     conn = uow.conn()
     turnover: tuple[str, RouteDef] | None = None

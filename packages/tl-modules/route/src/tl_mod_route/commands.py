@@ -5,7 +5,8 @@ Every model is ``extra="forbid"``. ``recorded_by``, ``confirmed_by``, ``refused_
 ``lifted_by``, ``waived_by``, ``added_by``, ``voided_by``, ``proposal`` and ``actor_roles`` are
 never fields: the handler stamps them from the authenticated actor, and a body that names one is
 refused as an unknown field (L-P1-SEC1-1).
-Every text has a length and is cleaned with ``tl_core.text`` before a handler reads it.
+Every text has a length and is cleaned with ``tl_core.text`` before a handler reads it; free text
+holds no record id.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from tl_core.services.commands import Command
-from tl_core.text import clean_text
+from tl_core.text import clean_text, refuse_record_ids
 
 MAX_ID = 40
 MAX_LOCATION = 40
@@ -40,10 +41,11 @@ class _Body(BaseModel):
 
 
 def _one_line(value: str) -> str:
-    """A one-line text with something in it, no control or direction characters."""
+    """A one-line text with something in it, no control or direction characters and no record
+    id."""
     if not clean_text(value).strip():
         raise ValueError("text must not be blank")
-    return value
+    return refuse_record_ids(value)
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -81,7 +83,8 @@ class CreateTraveler(_Strict):
             if isinstance(item, str):
                 if len(item) > MAX_INPUT_TEXT:
                     raise ValueError("an input text is at most 200 characters")
-                clean_text(item)  # an empty text is allowed; a control or direction mark is not
+                # an empty text is allowed; a control or direction mark and a record id are not
+                refuse_record_ids(clean_text(item))
         return value
 
 

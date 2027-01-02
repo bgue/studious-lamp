@@ -70,10 +70,10 @@ class Register(KitWorld):
 
     def line(self) -> str:
         data = {"class": "A1A", "size": 6, "service": "Crude feed", "fluid_code": "P"}
-        return self.item("piping.line", key=f"L-{new_ulid()}", values={"piping_line": data})
+        return self.item("piping.line", key=f"L-{new_ulid()[-12:]}", values={"piping_line": data})
 
     def iso(self) -> str:
-        return self.item("piping.iso", key=f"I-{new_ulid()}", parent_id=self.line())
+        return self.item("piping.iso", key=f"I-{new_ulid()[-12:]}", parent_id=self.line())
 
     def weld(self, parent: str | None = None, **values: Any) -> str:
         given = {k: v for k, v in {**WELD, **values}.items() if v is not None}

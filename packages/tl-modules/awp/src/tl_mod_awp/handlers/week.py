@@ -34,7 +34,7 @@ from tl_mod_awp.common import (
     version_of,
 )
 from tl_mod_awp.errors import StaleVersionError, WeekRuleError, WeekStateError
-from tl_mod_awp.handlers.iwp import load_iwp
+from tl_mod_awp.handlers.iwp import check_foreman, load_iwp
 from tl_mod_awp.names import (
     IWP_IN_PROGRESS,
     IWP_ISSUED,
@@ -193,6 +193,7 @@ def handle_commit_iwp_to_week(uow: UnitOfWork, cmd: CommitIwpToWeek) -> CommandR
     iwp = load_iwp(uow, cmd.scope, cmd.iwp_id)
     if iwp.state not in (IWP_ISSUED, IWP_IN_PROGRESS):
         raise WeekStateError(MSG_IWP_STATE)
+    check_foreman(uow.conn(), cmd.foreman)
     foreman = cmd.foreman or iwp.foreman or cmd.actor
     at = _now()
     done = append(

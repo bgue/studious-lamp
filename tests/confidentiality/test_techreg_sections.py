@@ -92,7 +92,7 @@ class World(KitWorld):
 
     def line(self) -> str:
         data = {"class": "A1A", "size": 6, "service": "Crude feed", "fluid_code": "P"}
-        return self.item("piping.line", key=f"L-{new_ulid()}", values={"piping_line": data})
+        return self.item("piping.line", key=f"L-{new_ulid()[-12:]}", values={"piping_line": data})
 
     def weld(self, parent: str) -> str:
         data = {"size_in": 6, "weld_type": "BW", "shop_or_field": "field", "pwht_required": False}

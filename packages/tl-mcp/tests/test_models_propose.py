@@ -23,6 +23,8 @@ from tl_core.auth.provider import AGENT_ACTIONS
 from tl_core.proposals.types import ProposalView
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services import proposals
+from tl_core.text import MSG_RECORD_ID
+from tl_core.typed_ids import TypedIdError, walk_typed_ids
 from tl_mcp.identity import MCP_ACTIONS, token_authorizer
 from tl_mcp.write_tools import PROPOSES
 from tl_mod_models import tools as models_tools
@@ -238,3 +240,72 @@ def test_the_agent_without_the_view_word_is_refused_and_reads_nothing(
         file_punch(agent, agent.open_model)
     assert refusal_text(caught.value).startswith(REFUSAL)
     assert agent.state() == before
+
+
+# --- target_args is walked as the command it is the body of (P2-READY S3b, G1) ----------------
+
+
+def _punch(env: Env) -> str:
+    return str(accept(env, file_punch(env, env.open_model), "user:uma").result_stream_id)
+
+
+def test_a_reference_in_target_args_files_and_a_person_accepts_it(agent: Env) -> None:
+    subject = _punch(agent)
+    plan = {"title": "Hold point", "subject_id": subject, "point": "hold"}
+    filed = file_punch(agent, agent.open_model, target_command="PlanInspection", target_args=plan)
+    assert accept(agent, filed, "user:dc").status == "accepted"
+    source = agent.world.document("D-900")
+    again = {"subject": "From a document", "from_record_id": source}
+    filed = file_punch(agent, agent.open_model, target_args=again)
+    assert accept(agent, filed, "user:uma").status == "accepted"
+
+
+def test_a_hidden_and_a_never_made_subject_in_target_args_answer_alike(agent: Env) -> None:
+    answers: list[str] = []
+    for subject in (agent.world.secret_doc, MISSING):
+        before = agent.state()
+        plan = {"title": "Hold point", "subject_id": subject, "point": "hold"}
+        try:
+            out = file_punch(
+                agent, agent.open_model, target_command="PlanInspection", target_args=plan
+            )
+            answer = out["proposal"]["status"]
+        except ToolError as error:
+            answer = refusal_text(error)
+        assert MSG_RECORD_ID not in answer
+        assert subject not in answer
+        answers.append(f"{answer} {[a - b for a, b in zip(agent.state(), before, strict=True)]}")
+    assert answers[0] == answers[1]
+
+
+def test_an_id_in_a_title_inside_target_args_is_refused(agent: Env) -> None:
+    plan = {"title": f"Hold {MISSING}", "subject_id": _punch(agent), "point": "hold"}
+    before = agent.state()
+    with pytest.raises(ToolError, match=MSG_RECORD_ID) as caught:
+        file_punch(agent, agent.open_model, target_command="PlanInspection", target_args=plan)
+    assert MISSING not in str(caught.value)
+    assert agent.state() == before
+
+
+def test_an_unknown_target_command_gives_no_reference(agent: Env) -> None:
+    before = agent.state()
+    with pytest.raises(ToolError):
+        file_punch(
+            agent, agent.open_model, target_command="RaiseSomethingElse",
+            target_args={"subject_id": MISSING},
+        )  # fmt: skip
+    assert agent.state() == before
+    for target in ("RaiseSomethingElse", None, "CreateFromFragment"):
+        body = {"target_command": target, "target_args": {"subject_id": MISSING}}
+        with pytest.raises(TypedIdError):
+            walk_typed_ids("CreateFromFragment", body)
+    for args in (MISSING, [{"subject_id": MISSING}]):
+        with pytest.raises(TypedIdError):
+            walk_typed_ids(
+                "CreateFromFragment", {"target_command": "PlanInspection", "target_args": args}
+            )
+    body = {"target_command": "PlanInspection", "target_args": {"subject_id": MISSING}}
+    assert walk_typed_ids("CreateFromFragment", body) == {MISSING}
+    typed = {"target_command": "PlanInspection", "target_args": {"psets": {"x_id": MISSING}}}
+    with pytest.raises(TypedIdError):
+        walk_typed_ids("CreateFromFragment", typed)

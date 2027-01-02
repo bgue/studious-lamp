@@ -275,14 +275,14 @@ def test_the_feed_cards_do_not_tell_a_reader_what_happened_to_what_they_may_not_
     harness: Harness, seeded: Seed, reader: str
 ) -> None:
     """A card's summary names the kind of record and the act, not a token: "ctl defined a
-    commercial" or "ctl clearancegranted 2 correspondence" says that a hidden item exists, and so
+    commercial" or "ctl granted clearance on 2 items" says that a hidden item exists, and so
     does "svc:scanner processed a file" for the file of a restricted item."""
     client = harness.client_for(None)
     cards = feed_cards(client, seeded.tokens[reader])
     assert cards, reader  # the open items make cards for everybody
     said = " ".join(str(card["summary"]) for card in cards).lower()
     assert ("commercial" in said) == ("commercial" in MAY_READ[reader]), (reader, said)
-    assert ("clearancegranted" in said) == ("secret_rfi" in MAY_READ[reader]), (reader, said)
+    assert ("granted clearance" in said) == ("secret_rfi" in MAY_READ[reader]), (reader, said)
 
     def scans(found: list[dict[str, Any]]) -> int:
         return sum(1 for card in found if "processed" in str(card["summary"]).lower())

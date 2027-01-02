@@ -23,6 +23,8 @@ from tl_core import confidentiality
 from tl_core.uow import UnitOfWork
 
 from tl_mod_forms.errors import MSG_LOOKUP_UNKNOWN, FormRuleError
+from tl_mod_forms.handlers.common import jsonl
+from tl_mod_forms.names import TEMPLATE_TABLE
 
 if TYPE_CHECKING:
     from tl_core.services.commands import Command
@@ -48,6 +50,27 @@ def _lookup_questions(fields: Sequence[dict[str, Any]]) -> dict[str, str]:
         if isinstance(lookup, dict) and isinstance(lookup.get("record_type"), str):
             found[str(item.get("id"))] = str(lookup["record_type"])
     return found
+
+
+_FIELDS_SQL = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id")
+
+
+def reference_paths(conn: Connection, command: Command) -> frozenset[str]:
+    """``answers.<n>.value`` for each answer of ``command`` to a ``record`` question of the
+    template it names: those alone may hold a record id (S3b). Read from the template, never from
+    the value; an unknown template or question gives no path, and so does a template of an answer
+    class the proposer may not read. ``check_lookups`` resolves each. Photo and signature answers
+    are never references: a proposal that holds their ids is refused."""
+    template_id = getattr(command, "template_id", None)
+    if confidentiality.hidden_answer_templates(conn, [str(template_id)]):
+        return frozenset()
+    stored = conn.execute(_FIELDS_SQL, {"id": template_id}).scalar_one_or_none()
+    questions = _lookup_questions(jsonl(stored, []))
+    return frozenset(
+        f"answers.{n}.value"
+        for n, answer in enumerate(getattr(command, "answers", ()))
+        if str(answer.get("q")) in questions
+    )
 
 
 def lowest_reader(

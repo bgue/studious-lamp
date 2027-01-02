@@ -15,7 +15,7 @@ def _make(world: KitWorld) -> str:
     """A crew of two, its lead the foreman."""
     made = world.call(
         "FormCrew",
-        name=f"Crew {new_ulid()}",
+        name=f"Crew {new_ulid()[-12:]}",
         members="user:lead, user:worker",
         foreman="user:lead",
     )
@@ -27,7 +27,7 @@ CASE = KitCase(
     make=_make,
     answers={
         "FormCrew": {
-            "name": lambda world: f"Crew {new_ulid()}",
+            "name": lambda world: f"Crew {new_ulid()[-12:]}",
             "members": "user:lead\nuser:worker",
             "foreman": "user:lead",
         },

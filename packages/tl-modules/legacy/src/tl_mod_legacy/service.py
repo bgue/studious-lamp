@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import Connection, bindparam, text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core.files.service import FileService
@@ -482,6 +483,13 @@ class LoadService:
             if not isinstance(exc, LoadRefusedError):
                 self._fail(run, "load", "refused", str(exc), actor)
             raise
+        except ValidationError as exc:
+            # a command model refused a row: the fields and messages, never the values
+            message = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
+            )
+            self._fail(run, "load", "refused", message, actor)
+            raise LoadRefusedError(message) from exc
         return LoadOutcome(
             created=len(created),
             skipped_existing=counts["existing"],

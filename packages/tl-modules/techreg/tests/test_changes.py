@@ -111,7 +111,7 @@ class Base:
 
 ACTS: dict[str, Callable[[ItemWorld, str], Any]] = {
     "revise": lambda w, i: revise(w, i, revision="Z"),
-    "supersede": lambda w, i: supersede(w, i, key=f"I-{new_ulid()}"),
+    "supersede": lambda w, i: supersede(w, i, key=f"I-{new_ulid()[-12:]}"),
     "void": void,
 }
 

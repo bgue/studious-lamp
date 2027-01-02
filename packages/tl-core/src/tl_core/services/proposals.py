@@ -97,7 +97,14 @@ from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.settings.views import get_view
-from tl_core.text import FORBIDDEN_TEXT, has_forbidden_text
+from tl_core.text import (
+    FORBIDDEN_TEXT,
+    MSG_RECORD_ID,
+    UNSEEN,
+    agent_refused_character,
+    has_forbidden_text,
+    record_ids_in,
+)
 from tl_core.text import MESSAGE as FORBIDDEN_MESSAGE
 from tl_core.threads.dispatch import (
     DispatchFromThread,
@@ -105,6 +112,7 @@ from tl_core.threads.dispatch import (
     handle_dispatch_from_thread,
 )
 from tl_core.threads.errors import DispatchForbiddenError, DispatchRefusedError
+from tl_core.typed_ids import TypedIdError, walk_typed_ids
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 
@@ -290,7 +298,9 @@ def details(
 
 def _plain(value: str) -> str:
     # a direction mark or control character in a value is shown by its code, not obeyed
-    shown = FORBIDDEN_TEXT.sub(lambda m: f"\\u{ord(m[0]):04x}", re.sub(r"\s+", " ", value))
+    shown = re.sub(r"\s+", " ", value)
+    for pattern in (FORBIDDEN_TEXT, UNSEEN):  # a person's title may hold a joiner (emoji)
+        shown = pattern.sub(lambda m: f"\\u{ord(m[0]):04x}", shown)
     return _QUOTES.sub("'", _DOTS.sub(".", shown))
 
 
@@ -440,22 +450,10 @@ def _view(row: Any, conn: Connection | None = None) -> ProposalView:
     )
 
 
-_ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
-
-
-def _carried_ids(value: Any, found: set[str], depth: int = 0) -> None:
-    """Record-id shaped strings anywhere in a proposed command (bounded depth and count)."""
-    if depth > 8 or len(found) > 200:
-        return
-    if isinstance(value, str):
-        if _ULID.fullmatch(value):
-            found.add(value)
-    elif isinstance(value, dict):
-        for item in cast("dict[str, Any]", value).values():
-            _carried_ids(item, found, depth + 1)
-    elif isinstance(value, list):
-        for item in cast("list[Any]", value):
-            _carried_ids(item, found, depth + 1)
+def _carried_ids(value: Any, found: set[str]) -> None:
+    """The ids a proposed command names anywhere, a locator's too, with no bound on their number:
+    the reading the events of a proposal are judged by (``payload_record_ids``)."""
+    found |= confidentiality.payload_record_ids(value)
 
 
 def _readable(conn: Connection, views: list[ProposalView]) -> list[ProposalView]:
@@ -525,7 +523,77 @@ def proposals_today(conn: Connection, agent: str, *, now: datetime | None = None
 # --- propose -----------------------------------------------------------------------------------
 
 
-def _check_proposal(tool: str, agent: str, command: Command, summary: str) -> str:
+#: An agent's one-line fields take no line break and no direction mark, at any depth below them.
+_ONE_LINE_TEXT = frozenset({"title", "note", "reason"})
+#: Envelope fields the server sets: none of them is the proposer's text.
+_ENVELOPE = frozenset({"actor", "source", "correlation_id", "causation_id", "idempotency_key"})
+
+
+def _strings(value: Any) -> Iterable[tuple[str, str, bool]]:
+    """``(field, text, one_line)`` of every string of a proposed command, dictionary keys
+    included, at any depth."""
+    todo: list[tuple[Any, str, bool]] = [(value, "command", False)]
+    while todo:
+        item, name, one_line = todo.pop()
+        if isinstance(item, str):
+            yield name, item, one_line
+        elif isinstance(item, dict):
+            for key, inner in reversed(cast("dict[str, Any]", item).items()):
+                todo.append((inner, str(key), one_line or key in _ONE_LINE_TEXT))
+                todo.append((str(key), name, True))
+        elif isinstance(item, list):
+            todo.extend((inner, name, one_line) for inner in reversed(cast("list[Any]", item)))
+
+
+def _reference_paths(conn: Connection, command: Command) -> frozenset[str]:
+    """The dotted paths the command's module says are references for this one command."""
+    for item in module_proposables().values():
+        if item.model is type(command) and item.reference_paths is not None:
+            return item.reference_paths(conn, command)
+    return frozenset()
+
+
+def _check_ids(
+    command: Command,
+    summary: str,
+    references: frozenset[str] = frozenset(),
+    server_ids: frozenset[str] = frozenset(),
+) -> None:
+    """No record id in a proposed command but as a whole reference value, and none in the summary
+    but one of those (``tl_core.typed_ids``). Nothing is looked up first, so a hidden id and a
+    never-made one answer alike."""
+    body = command.model_dump(mode="json", exclude=set(_ENVELOPE))
+    try:
+        carried = walk_typed_ids(
+            type(command).__name__, body, references=references, server_ids=server_ids
+        )
+    except TypedIdError as exc:
+        raise InvalidProposalError(str(exc)) from None
+    # a summary's program line names a record without a key by the id the command carries
+    if set(record_ids_in(summary)) - carried - server_ids:
+        raise InvalidProposalError(f"summary: {MSG_RECORD_ID}")
+
+
+def _check_characters(agent: str, command: Command, summary: str) -> None:
+    """No hidden character in anything an agent writes."""
+    if not agent.startswith("agent:"):
+        return
+    body = command.model_dump(mode="json", exclude=set(_ENVELOPE))
+    for name, value, one_line in (*_strings(body), ("summary", summary, True)):
+        char = agent_refused_character(value, multi_line=not one_line)
+        if char is not None:
+            raise InvalidProposalError(
+                f"{name}: an agent's text must not hold the character U+{ord(char):04X}"
+            )
+
+
+def _check_proposal(
+    tool: str,
+    agent: str,
+    command: Command,
+    summary: str,
+    references: frozenset[str] = frozenset(),
+) -> str:
     tools = proposable_tools()
     command_type = tools.get(tool)
     if command_type is None:
@@ -543,6 +611,8 @@ def _check_proposal(tool: str, agent: str, command: Command, summary: str) -> st
         raise InvalidProposalError(f"summary must be 1 to {MAX_SUMMARY} characters")
     if has_forbidden_text(clean):  # a person reads this line and decides by it
         raise InvalidProposalError(f"summary: {FORBIDDEN_MESSAGE}")
+    _check_ids(command, clean, references)
+    _check_characters(agent, command, clean)
     if isinstance(command, ChangeSetting) and command.accept_risk:
         raise InvalidProposalError(
             "an agent cannot accept a risk; the person who accepts the proposal decides"
@@ -587,7 +657,8 @@ def propose(
     correlation and no cause. This function does not run the command; use :func:`submit` to get the
     handler's own refusals at proposal time.
     """
-    clean = _check_proposal(tool, agent, command, summary)
+    references = _reference_paths(uow.conn(), command)
+    clean = _check_proposal(tool, agent, command, summary, references)
     # one key, one proposal (P2-X1): a retry answers with the first one, counts nothing
     replay = idempotency.check(
         uow.conn(),
@@ -683,6 +754,9 @@ def propose_for_rule(
     clean = summary.strip()
     if not clean or len(clean) > MAX_SUMMARY:
         raise InvalidProposalError(f"summary must be 1 to {MAX_SUMMARY} characters")
+    # a rule's text may name the event it answers (``${event_id}``): an id that is no record's
+    answered = frozenset({trigger_event_id} if trigger_event_id else ())
+    _check_ids(command, clean, _reference_paths(uow.conn(), command), answered)
     if isinstance(command, AddLink) and command.link_source != "rule":
         raise InvalidProposalError("a link a rule proposes has the link source 'rule'")
     source = source_for(proposer)
@@ -750,6 +824,7 @@ def propose_action(
     clean = summary.strip()
     if not clean or len(clean) > MAX_SUMMARY:
         raise InvalidProposalError(f"summary must be 1 to {MAX_SUMMARY} characters")
+    _check_ids(command, clean)
     limit = budget if budget is not None else daily_budget(uow.conn())
     if proposals_today(uow.conn(), proposer, now=now) >= limit:
         raise BudgetExceededError(
@@ -851,7 +926,9 @@ def submit(
     The cheap checks (tool, summary, roles, budget) run first, so an over-budget agent costs no
     dry run. Raises what either step raises.
     """
-    clean = _check_proposal(tool, agent, command, summary)
+    with factory(readonly=True) as uow:
+        references = _reference_paths(uow.conn(), command)
+    clean = _check_proposal(tool, agent, command, summary, references)
     if command.idempotency_key is not None:
         # a filed key answers first (P2-X1): no budget use, no dry run, no event
         with factory(readonly=True) as uow:

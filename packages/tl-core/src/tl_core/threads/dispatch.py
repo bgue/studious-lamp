@@ -48,6 +48,7 @@ from tl_core.threads.errors import (
 )
 from tl_core.threads.messages import post_message, thread_stream_id, thread_version
 from tl_core.threads.planner import DispatchPlan, Factory, ThreadPlanner
+from tl_core.typed_ids import refuse_id_in
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 
@@ -114,6 +115,7 @@ def handle_dispatch_from_thread(
     """
     if not cmd.actor.startswith("user:"):
         raise DispatchForbiddenError("only a person dispatches; an agent proposes a dispatch")
+    refuse_id_in("text", cmd.text)  # before any lookup: records are named by key
     clock = now or utcnow()
     if cmd.expires_at is not None:
         expiry = parse_expiry(cmd.expires_at)
@@ -234,6 +236,7 @@ def check_dispatch_proposal(
     that is not the plan's raises, and so does a planned command the agent could not file by itself
     (``agent_scope.check_filing``, SX1 F3).
     """
+    refuse_id_in("text", command.text)
     planner = ThreadPlanner(factory=factory)
     with factory(readonly=True) as uow:
         made = planner.plan(
@@ -274,6 +277,7 @@ def build_dispatch_proposal(
 
     Raises what :func:`check_dispatch_proposal` raises (the plan has problems, the gate is shut).
     """
+    refuse_id_in("text", text)
     planner = ThreadPlanner(factory=factory)
     with factory(readonly=True) as uow:
         made = planner.plan(

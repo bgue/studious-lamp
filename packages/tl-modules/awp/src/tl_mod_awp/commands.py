@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from tl_core.services.commands import Command, CommandResult
-from tl_core.text import clean_optional_text, clean_text
+from tl_core.text import clean_optional_text, clean_text, refuse_record_ids
 from tl_core.uow import UnitOfWork
 from tl_schema.packages import MAX_STEP_NAME
 
@@ -144,8 +144,18 @@ def _text(value: str) -> str:
     return value
 
 
+def _free(value: str) -> str:
+    """``_text`` of an IWP, which holds no record id (its events are hidden with what they name)."""
+    return refuse_record_ids(_text(value))
+
+
+def _optional_free(value: str | None) -> str | None:
+    cleaned = clean_optional_text(value)
+    return None if cleaned is None else refuse_record_ids(cleaned)
+
+
 class _Strict(Command):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
 class CostCodeLine(BaseModel):
@@ -546,7 +556,7 @@ class CreateIwp(_Strict):
     @field_validator("title")
     @classmethod
     def _title(cls, value: str) -> str:
-        return _text(value)
+        return _free(value)
 
     @field_validator("planned_start", "planned_finish")
     @classmethod
@@ -561,7 +571,7 @@ class CreateIwp(_Strict):
     @field_validator("crew_text")
     @classmethod
     def _crew(cls, value: str | None) -> str | None:
-        return clean_optional_text(value)
+        return _optional_free(value)
 
 
 class CreateScopeItem(_Strict):
@@ -582,7 +592,7 @@ class CreateScopeItem(_Strict):
     @field_validator("description")
     @classmethod
     def _description(cls, value: str) -> str:
-        return _text(value)
+        return refuse_record_ids(_text(value))  # copied into checked streams
 
     @field_validator("qty")
     @classmethod
@@ -639,7 +649,7 @@ class _OnIwp(_Strict):
     @field_validator("reason")
     @classmethod
     def _reason(cls, value: str | None) -> str | None:
-        return clean_optional_text(value)
+        return _optional_free(value)
 
 
 class StartIwpDevelopment(_OnIwp):
@@ -668,7 +678,7 @@ class SplitIwp(_Strict):
     @field_validator("reason")
     @classmethod
     def _reason(cls, value: str) -> str:
-        return _text(value)
+        return _free(value)
 
     @model_validator(mode="after")
     def _groups(self) -> SplitIwp:
@@ -688,7 +698,7 @@ class CancelIwp(_Strict):
     @field_validator("reason")
     @classmethod
     def _reason(cls, value: str) -> str:
-        return _text(value)
+        return _free(value)
 
 
 class RequestRollup(_Strict):
@@ -719,7 +729,7 @@ class HoldIwp(_Strict):
     @field_validator("reason")
     @classmethod
     def _reason(cls, value: str) -> str:
-        return _text(value)
+        return _free(value)
 
 
 class ReleaseHold(_Strict):
@@ -731,7 +741,7 @@ class ReleaseHold(_Strict):
     @field_validator("reason")
     @classmethod
     def _reason(cls, value: str | None) -> str | None:
-        return clean_optional_text(value)
+        return _optional_free(value)
 
 
 class _OnScopeItem(_Strict):
@@ -809,6 +819,11 @@ class CommitIwpToWeek(_Strict):
     committed_hours: str = Field(min_length=1, max_length=16)
     foreman: str | None = Field(default=None, pattern=ACTOR_PATTERN, max_length=MAX_FOREMAN)
     expected_version: int = Field(ge=1)
+
+    @field_validator("foreman")
+    @classmethod
+    def _foreman(cls, value: str | None) -> str | None:
+        return None if value is None else refuse_record_ids(value)
 
     @field_validator("committed_hours")
     @classmethod

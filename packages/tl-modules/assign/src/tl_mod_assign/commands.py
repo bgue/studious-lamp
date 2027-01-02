@@ -4,7 +4,8 @@ answer a counter (P2-RT2A S4).
 Every model is ``extra="forbid"``. ``offered_by``, ``accepted_by``, ``done_by``, ``confirmed_by``,
 ``cancelled_by``, ``declined_by``, ``countered_by``, ``answered_by`` and ``actor_roles`` are never
 fields: the handler stamps them from the authenticated actor (L-P1-SEC1-1). Every text has a length
-and is cleaned with ``tl_core.text``.
+and is cleaned with ``tl_core.text``;
+free text holds no record id.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from tl_core.services.commands import Command
-from tl_core.text import clean_text
+from tl_core.text import clean_text, refuse_record_ids
 
 MAX_ID = 40
 MAX_KEY = 64
@@ -38,7 +39,7 @@ class _Body(BaseModel):
 def _one_line(value: str) -> str:
     if not clean_text(value).strip():
         raise ValueError("text must not be blank")
-    return value
+    return refuse_record_ids(value)
 
 
 def _day(value: str) -> str:

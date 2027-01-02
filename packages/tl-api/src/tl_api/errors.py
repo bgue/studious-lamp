@@ -30,7 +30,9 @@ from tl_core.query import QuerySyntaxError
 from tl_core.services import agent_stop as astop
 from tl_core.services import errors as svc
 from tl_core.services import idempotency as idem
+from tl_core.text import MSG_RECORD_ID as MSG_RECORD_ID  # the web client may not import tl_core
 from tl_core.threads import errors as thr
+from tl_core.typed_ids import TypedIdError
 from tl_core.webhooks import subscriptions as wh
 from tl_core.workflow.engine import GuardResult
 from tl_mod_assign import errors as assign
@@ -159,6 +161,7 @@ def _rows() -> tuple[ErrorSpec, ...]:
         s(svc.ProposalNotFoundError, "proposal_not_found", 404),
         s(svc.ProposalNotPendingError, "proposal_not_pending", 409),
         s(svc.InvalidProposalError, "invalid_proposal", 422),
+        s(TypedIdError, "record_id_in_text", 422),
         s(svc.BudgetExceededError, "budget_exceeded", 429),
         s(svc.QueueFullError, "queue_full", 429),
         s(svc.ProposalDeciderError, "proposal_decider", 403),

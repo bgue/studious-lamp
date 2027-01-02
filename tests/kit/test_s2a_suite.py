@@ -45,11 +45,11 @@ def lined(world: KitWorld) -> str:
     """A line with one iso under it: the child's key does not hold its parent's."""
     line = str(
         world.call(
-            "CreateItem", item_type="piping.line", pack=PACK, key=f"L-{new_ulid()}"
+            "CreateItem", item_type="piping.line", pack=PACK, key=f"L-{new_ulid()[-12:]}"
         ).stream_id
     )
     world.call(
-        "CreateItem", item_type="piping.iso", pack=PACK, key=f"I-{new_ulid()}", parent_id=line
+        "CreateItem", item_type="piping.iso", pack=PACK, key=f"I-{new_ulid()[-12:]}", parent_id=line
     )
     return line
 

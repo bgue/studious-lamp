@@ -49,6 +49,7 @@ from tl_core.services.errors import (
     UnsupportedFieldError,
     UnsupportedRecordTypeError,
 )
+from tl_core.typed_ids import refuse_id_in
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
@@ -389,6 +390,11 @@ def _guard_changed_psets(uow: UnitOfWork, cmd: UpdateRecord, new: Any, old: Any)
         )
 
 
+#: Record types whose title is copied into checked streams (S3b F6). A system takes no generic
+#: update; its title is checked where it is created.
+_COPIED_TITLES = frozenset({"engineering.Tag"})
+
+
 def handle_update_record(uow: UnitOfWork, cmd: UpdateRecord) -> CommandResult:
     stored = _load_record(uow, cmd.scope, cmd.stream_id)
     require_generic(uow.conn(), stored.type, "UpdateRecord", cmd.stream_id, actor=cmd.actor)
@@ -416,6 +422,9 @@ def handle_update_record(uow: UnitOfWork, cmd: UpdateRecord) -> CommandResult:
             changes[field] = [old_value, new_value]
     if not changes:
         raise NoChangesError(f"no field of record {cmd.stream_id!r} differs from the request")
+    # only new text: an old title with an id never blocks an edit of another field
+    if "title" in changes and stored.type in _COPIED_TITLES:
+        refuse_id_in("title", str(changes["title"][1]))
     if "psets" in changes:
         if stored.type == RECORD_TYPE:
             _refuse_guarded_psets(cmd.changes["psets"], stored.psets)
