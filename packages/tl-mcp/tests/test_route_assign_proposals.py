@@ -30,7 +30,7 @@ from tl_core.services.errors import (
 from tl_core.util import new_ulid
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
-from tl_mod_assign.testing import PACKAGE, provider, write_package
+from tl_mod_assign.testing import PACKAGE, PACKAGE_NAME, provider, write_package
 from tl_mod_assign.walk_world import WalkWorld
 from tl_mod_quality.testing import provider as quality_provider
 from tl_mod_route import reconfigure_reads
@@ -53,6 +53,7 @@ NAMES = (
     "propose_assignment_offer",
 )
 NO_KEY = "no record with that key"
+NUL_TEXT = "a name must not hold a null character"
 NO_ASSIGNEE = "no such account"
 WINDOW = {"window_start": "2026-12-02", "window_end": "2026-12-03"}
 STEPS_SQL = "SELECT COUNT(*) FROM events WHERE event_type NOT LIKE 'Proposal.%'"
@@ -163,7 +164,7 @@ def new_item(world: WalkWorld) -> str:
 def traveler_args(world: WalkWorld, item_key: str) -> dict[str, Any]:
     return {
         "subject_key": item_key,
-        "route_package": PACKAGE,
+        "route_package": PACKAGE_NAME,
         "route_id": "concrete-pour",
         "route_version": 1,
     }
@@ -353,7 +354,7 @@ def test_every_key_that_names_nothing_for_the_agent_answers_one_text(
         issue, issue_traveler = issue_keys(world)
     secret = world.key(world.secret_traveler)
     shown = world.key(world.open_traveler)
-    travelers = [secret, f"{secret[:-4]}9999", issue_traveler, "a\x00"]
+    travelers = [secret, f"{secret[:-4]}9999", issue_traveler]
     for key in travelers:
         assert (
             refused(env, "propose_step_record", traveler_key=key, step_key="formwork") == NO_KEY
@@ -362,11 +363,10 @@ def test_every_key_that_names_nothing_for_the_agent_answers_one_text(
             refused(env, "propose_traveler_location", traveler_key=key, location_ref="x") == NO_KEY
         ), key
         assert refused(env, "propose_assignment_offer", **offer_args(key)) == NO_KEY, key
-    subjects = [world.key(world.secret_item), "P123-SI-9999", issue, travelers[0], shown, "a\x00"]
+    subjects = [world.key(world.secret_item), "P123-SI-9999", issue, travelers[0], shown]
     for key in subjects:
         assert refused(env, "propose_traveler", **traveler_args(world, key)) == NO_KEY, key
-    # another project and a project id with a null character
-    for project in ("P1", "P1\x00"):
+    for project in ("P1", "P1\x00"):  # another project, and a null character (P2-READY T3)
         for tool, args in (
             ("propose_step_record", {"traveler_key": shown, "step_key": "formwork"}),
             ("propose_traveler_location", {"traveler_key": shown, "location_ref": "x"}),
@@ -374,10 +374,26 @@ def test_every_key_that_names_nothing_for_the_agent_answers_one_text(
             ("propose_traveler", traveler_args(world, world.key(world.open_item))),
         ):
             said = refused(env, tool, project=project, **args)
-            assert said == NO_KEY or "needs the" in said, (tool, project, said)
+            if "\x00" in project:
+                assert said == NUL_TEXT, (tool, said)
+            else:
+                assert said == NO_KEY or "needs the" in said, (tool, project, said)
     for crew in ("P123-CRW-9999", "a\x00", shown, "user:a\x00", "user:ghost"):
         said = refused(env, "propose_assignment_offer", **offer_args(shown, crew))
         assert said == NO_ASSIGNEE, (crew, said)
+
+
+def test_a_null_character_in_a_key_is_refused_by_name(env: McpHarness, world: WalkWorld) -> None:
+    """Before any lookup, so the other text tells nothing of a record (P2-READY T3)."""
+    bad = "a\x00"
+    for tool, args in (
+        ("propose_step_record", {"traveler_key": bad, "step_key": "formwork"}),
+        ("propose_traveler_location", {"traveler_key": bad, "location_ref": "x"}),
+    ):
+        assert refused(env, tool, **args) == NUL_TEXT, tool
+    # these two do not name the key in the resource of the call: it is looked up as any other
+    assert refused(env, "propose_assignment_offer", **offer_args(bad)) == NO_KEY
+    assert refused(env, "propose_traveler", **traveler_args(world, bad)) == NO_KEY
 
 
 def test_a_null_character_in_a_text_is_a_plain_refusal(env: McpHarness, world: WalkWorld) -> None:
@@ -812,7 +828,7 @@ def test_each_tool_says_what_will_be_done_before_the_agents_text(
         (
             "propose_traveler",
             traveler,
-            f"Create traveler for {item}: concrete-pour v1 of co.acme.routes@1.0.0, "
+            f"Create traveler for {item}: concrete-pour v1 of co.acme.routes, "
             'inputs a="north, place Bay 9", '
             'b=2, place "Bay 4", activity "A-10"',
         ),

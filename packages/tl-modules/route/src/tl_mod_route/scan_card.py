@@ -150,7 +150,7 @@ class TravelerScanCard:
             if found is None:
                 return None
             scope = str(found.scope)
-            detail = traveler_detail(conn, scope, str(found.key), viewer=viewer)
+            detail = traveler_detail(conn, scope, str(found.key), viewer=viewer, cited=False)
         if detail is None:
             return None
         return _card(detail, scope, now)

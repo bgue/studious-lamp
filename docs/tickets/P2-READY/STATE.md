@@ -1,13 +1,16 @@
 # P2-READY STATE  r=2 base=b78c5ab05 C=C0 ck=- gate=n/a wt=/home/user/wt/site-ready-plan
 
 ## BOARD
-S2 p todo f - feed cards
-S3 p todo f - free text rules
-S5 p todo f - impact counts travelers
-S6 p todo f - calibration, set-class (Q2 default)
+S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
+S7 p mrg f e5bf07a10 links of hidden posts
+S8 p disp f - first text of an edited post; building
+S9 p mrg f 8a478a2b8 every cited sheet must stand
+S3 p disp f 406dad9b5 review: 3 HI 2 MD; round 3 building; one protected line (ADR-0103)
+S5 p mrg f 5516987a2 impact report counts travelers
+S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
 T2 t mrg l - done on, every step
-T3 t todo f - null character 422
-S4 p todo f - after T2 merged
+T3 t mrg f f7c2488f8 null character 422
+S4 p mrg f 41cc61315 check page links; every recorder
 S1 p todo f - spec ready; after S2 S3 mrg
 T1 t todo f - spec ready; after S1
 T4 p todo f - spec ready; last
@@ -22,7 +25,7 @@ D6 2027-01-01 S1: hook check in shown_state.py, modules.py gets G1 lines only; S
 D7 2027-01-01 T4 is a builder piece (size); T4 spec
 
 ## SEC
-(none yet; Sec1..Sec6 in README)
+S2: F1 HI F2 HI F3 MD F4 MD F5 LO fixed@88bf9708d; F6 LO owner row; F7 MD F8 LO open -> S7 (older faults)
 
 ## OPEN
 (G1 approved by the owner 2027-01-01; Q1 to Q6 go on with the defaults)

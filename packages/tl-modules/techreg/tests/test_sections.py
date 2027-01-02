@@ -193,7 +193,7 @@ def test_two_packs_with_one_type_key_keep_their_own_route(world: Views) -> None:
     line, iso, (mine,) = world.line_of(welds=1)
     theirs = other_weld(world, iso)
     world.confirm_step(world.traveler(mine))
-    world.traveler(theirs, route_package=OTHER_PACK)
+    world.traveler(theirs, route_package=OTHER)
 
     for weld, point in ((mine, "hold"), (theirs, "witness")):
         plan = section(detail(world, weld), "itp")

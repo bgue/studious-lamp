@@ -658,14 +658,6 @@ LEAKS = {
         ),
         mask_where=(("webhook", "delivery delta"), ("webhook", "delivery full")),
     ),
-    "feed-card-group": Leak(
-        "LEAK: the feed folds consecutive events into one card and withholds the whole card when "
-        "one event is hidden, so the card of a visible link is missing next to a hidden one",
-        "amy",
-        extra_in_b="ctl added a link",
-        where=(("api", "GET /feed "), ("cli", "tl feed ls")),
-        page_shift=True,
-    ),
 }
 
 

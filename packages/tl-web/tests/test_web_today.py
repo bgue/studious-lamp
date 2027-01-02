@@ -44,14 +44,24 @@ MY_WORK = f"{P}/my-work"
 FEED = f"{P}/feed"
 TRAVELERS = f"{P}/travelers"
 REGISTERS = f"{P}/registers"
+PROPOSALS = f"{P}/proposals"
+WEEKS = f"{P}/weeks"
+LOOK_AHEAD = f"{P}/look-ahead"
+COMMERCIAL = f"{P}/commercial"
+SUBMISSIONS = f"{P}/submissions"
+TAGS = f"{P}/tags"
 MY_FORMS = "/web/forms/my?project=P123"
 CHANNELS = "/web/me/channels"
 #: Every entry, in the order of the spec.
 ORDER = (
     INSPECTIONS, PERMITS, SCAFFOLDS, ISSUES, MY_WORK,
-    FEED, TRAVELERS, REGISTERS, MY_FORMS, CHANNELS,
+    FEED, TRAVELERS, REGISTERS, PROPOSALS, WEEKS, LOOK_AHEAD, COMMERCIAL, SUBMISSIONS, TAGS,
+    MY_FORMS, CHANNELS,
 )  # fmt: skip
-NO_COUNT = (FEED, TRAVELERS, REGISTERS, MY_FORMS, CHANNELS)
+NO_COUNT = (
+    FEED, TRAVELERS, REGISTERS, PROPOSALS, WEEKS, LOOK_AHEAD, COMMERCIAL, SUBMISSIONS, TAGS,
+    MY_FORMS, CHANNELS,
+)  # fmt: skip
 
 
 def entries(client: Any) -> dict[str, str]:
@@ -69,7 +79,7 @@ def entries(client: Any) -> dict[str, str]:
 
 
 def count_of(label: str) -> int:
-    found = re.search(r": (\d+) items?$", label)
+    found = re.search(r": (\d+) items?(?: \(\d+ active\))?$", label)
     assert found is not None, label
     return int(found.group(1))
 
@@ -184,6 +194,12 @@ def test_a_reader_without_the_word_gets_no_entry_and_no_count(
         ("my_work_today", MY_WORK),
         ("feed_page", FEED),
         ("list_travelers", TRAVELERS),
+        ("list_proposals", PROPOSALS),
+        ("list_weekly_plans", WEEKS),
+        ("list_schedules", LOOK_AHEAD),
+        ("list_commercial", COMMERCIAL),
+        ("list_form_submissions", SUBMISSIONS),
+        ("list_tags", TAGS),
     ],
 )
 def test_a_refused_read_leaves_out_its_entry_alone(
@@ -195,6 +211,15 @@ def test_a_refused_read_leaves_out_its_entry_alone(
     monkeypatch.setattr(WebReadClient, read, refused)
     shown = entries(fresh_world.web("bob").client)
     assert set(shown) == set(ORDER) - {gone}
+
+
+def test_the_six_office_links_answer_200_for_bob(fresh_world: Any) -> None:
+    bob = fresh_world.web("bob").client
+    shown = entries(bob)
+    for url in (PROPOSALS, WEEKS, LOOK_AHEAD, COMMERCIAL, SUBMISSIONS, TAGS):
+        assert url in shown, url
+        page = bob.get(url)
+        assert page.status_code == 200, (url, page.status_code)
 
 
 def test_refused_registers_leave_out_the_register_entries(

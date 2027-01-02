@@ -234,16 +234,14 @@ def _prepare_failure(ctx: Ctx[Any]) -> Step:
 
 
 def _with_issue(ctx: Ctx[Any], values: dict[str, Any]) -> Step:
-    """The calibration issue of a failure, raised in the same unit of work. Without one route in
-    force for it the failure is still recorded, as a block is a safety act: ``issue_id`` is null
-    and a person raises the issue by hand."""
+    """The calibration issue of a failure, raised in the same unit of work. When it cannot be
+    raised and started the failure is still recorded, as a block is a safety act: ``issue_id`` is
+    null and a person raises the issue by hand."""
     # here, as handlers.issue reads actions, which reads this module
-    from tl_mod_quality.handlers.issue import adopted_route, handle_raise_issue
+    from tl_mod_quality.handlers.issue import can_raise, handle_raise_issue
 
     cmd, target = ctx.cmd, ctx.on
-    try:
-        adopted_route(cmd.scope, "calibration")
-    except PunchRuleError:
+    if not can_raise(ctx.uow, cmd.scope, "calibration", target.id):
         return Step(values={**values, "issue_id": None})
     raised = handle_raise_issue(
         ctx.uow,

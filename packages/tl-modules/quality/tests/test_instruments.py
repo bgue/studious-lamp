@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 import typer
+import yaml
 from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 from textual.pilot import Pilot
@@ -38,11 +39,15 @@ from tl_core.kit import reads, registry
 from tl_core.kit.common import due_day
 from tl_core.kit.errors import KitStateError
 from tl_core.ledger import NewEvent
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_core.util import new_ulid
+from tl_mod_quality.errors import InspectionRuleError, PunchRuleError
 from tl_mod_quality.handlers import instrument as rules
+from tl_mod_quality.handlers import issue as issue_rules
 from tl_mod_quality.module import spec
-from tl_mod_quality.testing import attach_certificate, provider, site_today
+from tl_mod_quality.names import ISSUE
+from tl_mod_quality.testing import PACKAGE, attach_certificate, provider, site_today
 from tl_testkit.api.harness import Harness, ensure_agent
 from tl_testkit.kit.world import LEAD, OTHER_SCOPE, READER, SCOPE, WORKER, KitWorld
 from tl_testkit.mcp.mcp_harness import McpHarness
@@ -380,6 +385,74 @@ def test_a_failure_is_not_before_the_last_entry(world: KitWorld) -> None:
     calibrate(world, instrument, day(world, -5))
     refused(rules.MSG_OLDER, lambda: fail(world, instrument, failed_on=day(world, -6)))
     fail(world, instrument, failed_on=day(world, -5))
+
+
+# --- a failure is recorded whether or not its issue can be started -------------------------------
+
+
+def _other_subtype(route: dict[str, Any]) -> None:
+    route["applies_to"]["subtype"] = "car"
+
+
+def _other_record_type(route: dict[str, Any]) -> None:
+    route["applies_to"] = {"record_type": "awp.IWP"}
+
+
+def _other_commodity(route: dict[str, Any]) -> None:
+    route["applies_to"] = {"record_type": ISSUE, "commodity": "piping"}
+
+
+def _recorded_without_an_issue(world: KitWorld, instrument: str) -> None:
+    before = int(str(world.scalar("SELECT count(*) FROM cur_quality_issue")))
+    done = fail(world, instrument)
+    assert state(world, instrument) == "Failed"
+    assert [e.event_type for e in done.events] == [
+        "Instrument.CalibrationFailed",
+        "Workflow.Transitioned",
+    ]
+    sql = (
+        "SELECT payload FROM events WHERE stream_id = :i AND "
+        "event_type = 'Instrument.CalibrationFailed'"
+    )
+    assert payload(world, sql, instrument)["issue_id"] is None
+    assert int(str(world.scalar("SELECT count(*) FROM cur_quality_issue"))) == before
+
+
+@pytest.mark.parametrize("change", [_other_subtype, _other_record_type, _other_commodity])
+def test_a_route_in_force_that_cannot_start_records_the_failure(
+    world: KitWorld, tmp_path: Path, change: Callable[[dict[str, Any]], None]
+) -> None:
+    instrument = register(world)
+    path = tmp_path / "schema" / f"{PACKAGE}.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    change(next(r for r in doc["routes"] if r["id"] == "issue-calibration"))
+    path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    with use_provider(DirectorySchemaProvider(path.parent)):
+        _recorded_without_an_issue(world, instrument)
+
+
+def test_two_packages_with_a_route_record_the_failure(world: KitWorld, tmp_path: Path) -> None:
+    instrument = register(world)
+    path = tmp_path / "schema" / f"{PACKAGE}.yaml"
+    other = path.with_name("co.test.other-routes@1.0.0.yaml")
+    text_of = path.read_text(encoding="utf-8").replace("quality-routes", "other-routes")
+    other.write_text(text_of, encoding="utf-8")
+    with use_provider(DirectorySchemaProvider(path.parent)):
+        _recorded_without_an_issue(world, instrument)
+
+
+@pytest.mark.parametrize("check", ["require_depth", "require_short_chain"])
+def test_a_chain_too_long_for_the_issue_records_the_failure(
+    world: KitWorld, monkeypatch: pytest.MonkeyPatch, check: str
+) -> None:
+    """No instrument has a subject, so the chain checks are made to refuse by hand."""
+    instrument = register(world)
+
+    def too_long(*args: Any, **kwargs: Any) -> None:
+        raise PunchRuleError("too long") if check == "require_depth" else InspectionRuleError("x")
+
+    monkeypatch.setattr(issue_rules, check, too_long)
+    _recorded_without_an_issue(world, instrument)
 
 
 # --- the certificate ------------------------------------------------------------------------------

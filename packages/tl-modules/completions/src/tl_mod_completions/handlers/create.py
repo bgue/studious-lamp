@@ -19,6 +19,7 @@ from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.handlers.create import create_traveler
+from tl_mod_route.route_source import split_package
 from tl_schema.registry import PackageError
 
 from tl_mod_completions._kit import CreateSystem
@@ -127,10 +128,11 @@ def handle_create_system(uow: UnitOfWork, cmd: CreateSystem) -> CommandResult:
                 correlation_id=cmd.correlation_id,
                 causation_id=cmd.causation_id,
                 subject_id=system_id,
-                route_package=package,
+                route_package=split_package(package)[0],
                 route_id=route.id,
                 route_version=route.version,
             ),
+            planned_package=package,
             plan=_no_gate,  # the internal part of this command, which owns the subject
         )
         events.extend(traveler.events)

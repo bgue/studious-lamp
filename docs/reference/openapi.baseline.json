@@ -6044,6 +6044,21 @@
      ],
      "type": "object"
     },
+    "CitedSheet": {
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "key": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "key"
+     ],
+     "type": "object"
+    },
     "ClassificationReport": {
      "properties": {
       "auto_adoptable": {
@@ -49794,6 +49809,10 @@
         }
        ]
       },
+      "files": {
+       "default": 0,
+       "type": "integer"
+      },
       "held_reason": {
        "anyOf": [
         {
@@ -49852,6 +49871,12 @@
          "type": "null"
         }
        ]
+      },
+      "sheets": {
+       "items": {
+        "$ref": "#/components/schemas/CitedSheet"
+       },
+       "type": "array"
       },
       "state": {
        "type": "string"

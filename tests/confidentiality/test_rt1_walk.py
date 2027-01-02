@@ -378,8 +378,8 @@ def test_a_reader_below_the_restricted_line_holds_the_cards_it_may_see_and_no_ga
     """The ``Inspection.Planned`` card of every gate ``CreateTraveler`` plans said "uma planned an
     inspection" with no record id, so no class filter could hide it from a reader of a hidden
     traveler (F1 of the RT-1 interim security review). The events say ``feed_policy: none`` and
-    make no card. A reader's cards are the controller's cards less those that name a record the
-    real filter hides from it, and no card of it names an inspection."""
+    make no card. A reader's cards are the controller's cards less those all of whose records
+    the real filter hides from it, and no card of it names an inspection."""
     secret = {
         world.secret_item,
         world.secret_traveler,
@@ -393,7 +393,8 @@ def test_a_reader_below_the_restricted_line_holds_the_cards_it_may_see_and_no_ga
         expected = [
             i
             for i in full
-            if not any(cf.is_hidden(conn, rid, READERS[reader]) for rid in i["record_ids"])
+            if not i["record_ids"]
+            or not all(cf.is_hidden(conn, rid, READERS[reader]) for rid in i["record_ids"])
         ]
     mine = feed_items(web, reader)
     assert len(mine) == len(expected), (reader, [i["summary"] for i in mine])
@@ -418,7 +419,7 @@ def command_calls(
     return {
         "CreateTraveler": {
             "subject_id": item,
-            "route_package": "co.acme.routes@1.0.0",
+            "route_package": "co.acme.routes",
             "route_id": "concrete-pour",
             "route_version": 1,
         },
@@ -774,7 +775,7 @@ def test_evidence_of_a_restricted_traveler_is_checked_as_a_viewer_who_reads_it(
 
 # --- the duplicate check of CreateTraveler (D20) -------------------------------------------------
 
-CREATE = {"route_package": "co.acme.routes@1.0.0", "route_id": "concrete-pour", "route_version": 1}
+CREATE = {"route_package": "co.acme.routes", "route_id": "concrete-pour", "route_version": 1}
 
 
 def test_a_live_traveler_the_creator_cannot_read_answers_as_an_unknown_id(

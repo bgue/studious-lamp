@@ -199,7 +199,8 @@ def test_an_accepted_sheet_is_confirmed_and_a_waiver_asks_no_sheet(plant: Plant)
 
 
 @pytest.mark.parametrize("ended", [0, 1])
-def test_the_sheet_of_the_newest_fact_is_the_one_that_stands(plant: Plant, ended: int) -> None:
+def test_every_sheet_of_the_attempt_must_stand(plant: Plant, ended: int) -> None:
+    """ADR-0103 row 19: the signature covers the record of each person, not the newest alone."""
     world = plant.world
     _, traveler = _second_pump(plant)
     sheets = []
@@ -207,11 +208,7 @@ def test_the_sheet_of_the_newest_fact_is_the_one_that_stands(plant: Plant, ended
         sheets.append(_sheet(world, traveler, who))
         _record(world, traveler, sheets[-1], who)
     _end(world, sheets[ended], "VoidFormSubmission", {"reason": "wrong"})
-    if ended == 0:
-        _confirm(world, traveler)
-        assert world.step_state(traveler, "a-install") == "confirmed"
-    else:
-        _unchanged(world, RouteStateError, MSG_SHEET_ENDED, lambda: _confirm(world, traveler))
+    _unchanged(world, RouteStateError, MSG_SHEET_ENDED, lambda: _confirm(world, traveler))
 
 
 def test_a_confirmer_who_may_not_read_the_sheet_is_not_told_it_ended(plant: Plant) -> None:

@@ -2,15 +2,15 @@
 
 The unit of work does, in order: read the subject as the actor (hidden equals missing), refuse a
 scope item that takes credit another way (``sources.taken_by_other``), read its
-class through the declared source of its type (the new traveler carries it), resolve the
-published route, refuse a second live traveler for the subject (whatever its route), configure the
-steps from the subject's values and the inputs, make the traveler record, plan
-one inspection per included gate step (about the subject's own subject when it names one, else
-about the traveler) through ``run_nested_command`` as the actor (the actor's own
-``quality.inspection.plan`` word is checked there: a refusal rolls the whole unit back), then
-append ``Traveler.Created`` with the inspection ids. The record is made before its inspections
-because an inspection names it (as its subject or its work package); ``Traveler.Created`` is a
-second append of the same unit.
+class through the declared source of its type (the new traveler carries it), resolve the route
+in the version of the named package the scope has in force, refuse a second live traveler for the
+subject (whatever its route), configure the steps from the subject's values and the inputs, make
+the traveler record, plan one inspection per included gate step (about the subject's own subject
+when it names one, else about the traveler) through ``run_nested_command`` as the actor (the
+actor's own ``quality.inspection.plan`` word is checked there: a refusal rolls the whole unit
+back), then append ``Traveler.Created`` with the inspection ids. The record is made before its
+inspections because an inspection names it (as its subject or its work package);
+``Traveler.Created`` is a second append of the same unit.
 """
 
 from __future__ import annotations
@@ -41,6 +41,8 @@ from tl_mod_route.errors import (
     MSG_INPUTS,
     MSG_LIVE_OTHER,
     MSG_NOT_FOR_SUBJECT,
+    MSG_PACKAGE_VERSION,
+    MSG_ROUTE_NOT_IN_FORCE,
     MSG_SUBTYPE,
     MSG_UNKNOWN,
     OWNED_TRAVELER,
@@ -64,7 +66,7 @@ from tl_mod_route.names import (
     TRAVELER_TABLE,
     VOID,
 )
-from tl_mod_route.route_source import require_in_force, resolve_route
+from tl_mod_route.route_source import adopted_package, resolve_route
 from tl_mod_route.subjects import subjects
 
 #: Every live traveler of the item, whatever its route: the credit source claims an item only when
@@ -161,18 +163,28 @@ def _checked_inputs(
     return dict(inputs)
 
 
-def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResult:
+def handle_create_traveler(
+    uow: UnitOfWork, cmd: CreateTraveler, *, planned_package: str | None = None
+) -> CommandResult:
     """Create a traveler (state Open) numbered per project, with every gate inspection planned and
     linked in the same unit of work. An issue takes its traveler from its own command."""
-    return create_traveler(uow, cmd)
+    return create_traveler(uow, cmd, planned_package=planned_package)
 
 
 def create_traveler(
-    uow: UnitOfWork, cmd: CreateTraveler, *, plan: PlanGate | None = None
+    uow: UnitOfWork,
+    cmd: CreateTraveler,
+    *,
+    plan: PlanGate | None = None,
+    planned_package: str | None = None,
 ) -> CommandResult:
     """``CreateTraveler``. With ``plan`` it is the internal part of the command that owns the
     subject (ADR-0051 d10): that command's word is the only one asked and ``plan`` makes the gate
-    inspections. Without it, each is ``PlanInspection`` run as the actor."""
+    inspections. Without it, each is ``PlanInspection`` run as the actor.
+
+    ``planned_package`` is the ``name@version`` a command of a module took its route and route
+    version from. Another process may adopt a version between that and here: then the traveler is
+    refused, so one act never mixes two versions."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
@@ -189,12 +201,14 @@ def create_traveler(
     if root is not None and named_subject(conn, root) is not None:
         raise RouteRuleError(MSG_DEEP_SUBJECT)
     cls = subject_class(conn, subject.record_type, subject.id)
-    route = resolve_route(cmd.route_package, cmd.route_id, cmd.route_version)
+    if "@" in cmd.route_package:
+        raise RouteRuleError(MSG_PACKAGE_VERSION)
+    package = adopted_package(cmd.scope, cmd.route_package)
+    if planned_package is not None and planned_package != package:
+        raise RouteRuleError(MSG_ROUTE_NOT_IN_FORCE)
+    route = resolve_route(package, cmd.route_id, cmd.route_version)
     require_record_type(route, subject.record_type)
     fields = entry.values(conn, subject.id)
-    # a module's subject takes the version in force; a scope item names any published one
-    if subject.record_type != SCOPE_ITEM:
-        require_in_force(cmd.scope, cmd.route_package)
     require_applies(route, entry, fields)
     live = conn.execute(_LIVE_SQL, {"subject": subject.id, "voided": False, "void": VOID}).all()
     # a live traveler the actor may not read answers as an id that never existed (D20): only the
@@ -272,7 +286,7 @@ def create_traveler(
                         "record_id": traveler_id,
                         "subject_id": subject.id,
                         "subject_type": subject.record_type,
-                        "route_package": cmd.route_package,
+                        "route_package": package,
                         "route_id": route.id,
                         "route_version": route.version,
                         "route_hash": route_hash(route),

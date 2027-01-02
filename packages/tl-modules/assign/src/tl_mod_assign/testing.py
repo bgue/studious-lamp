@@ -50,6 +50,7 @@ REPO = Path(__file__).resolve().parents[5]
 FIXTURES = REPO / "schema" / "fixtures"
 STANDARDS = FIXTURES / "standards"
 PACKAGE = "co.acme.routes@1.0.0"
+PACKAGE_NAME = "co.acme.routes"  # what a command takes; a traveler stores PACKAGE
 PASSWORD = "correct horse battery"
 SPEC = {
     c.model.__name__: c
@@ -204,7 +205,7 @@ class RtWorld(World):
     def traveler(self, who: str = "uma", item: str | None = None, **more: Any) -> str:
         item = item or self.scope_item()
         fields: dict[str, Any] = {
-            "route_package": PACKAGE,
+            "route_package": PACKAGE_NAME,
             "route_id": "concrete-pour",
             "route_version": 1,
             **more,

@@ -32,7 +32,7 @@ T10c p mrg l 2edee425e clause 9, no leak
 T10b t mrg l c29b6c04f runbook, READMEs
 T8b t mrg f d762acd52 demo clause 7
 S8a p mrg f 1eb6b56fb seed, RT-1 demo adopt co.acme.routes
-S8b p stg f 350f8ef83 adoption flip; built, parked for G6
+S8b p mrg f 350f8ef83 adoption flip; G6 yes 2027-01-01
 S11 p mrg f a9222ab78 closing review fixes
 S12 p mrg f a4fd011fd proposal lines of every other tool
 
@@ -93,7 +93,7 @@ Q24 reconfigure on an unadopted package; needs owner raised r5 (default: yes)
 Q25 agents on travelers of register items; needs owner raised r6 (default: as built, lowest class only)
 
 ## NEXT
-1. S8b merge after the owner's yes to G6.
+1. Done: S8b merged after the owner's yes to G6 (2027-01-01).
 No piece edits viewers, tl_core/viewer, tl-modules/models or route handlers/confirm.py (COMPLETIONS 1b).
 
 ## REFS
