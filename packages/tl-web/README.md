@@ -49,8 +49,8 @@ Path `/web/p/{project}/<slug>`.
   - `feed`: read only. `?type=post|card` and `?before=<seq>` (an older page); any other value is as if absent.
   - A record key of the project (`records/<KEY>`) goes (303) to the id address; a form distribution goes to `my forms`.
 - Office pages (P2-WEB B; `proposals.py`, `weeks.py`, `look_ahead.py`, `commercial.py`, `submissions.py`, `tags.py`):
-  - `proposals`: the open proposals, read only: a person decides them on the command line. The read takes the oldest
-    500 filed and then drops what the reader may not see, so the page says "from the oldest 500 filed".
+  - `proposals`: the open proposals, read only: a person decides them on the command line. The read gives the oldest
+    500 the reader may see, so the page says "at most the oldest 500".
   - `weeks`, `weeks/<week>/do/<command>`: the weekly plans with their acts (Open this week, Commit, Done, Missed, Close
     week). Every form but Open carries the plan version it showed, and a stale one is refused; Commit, Done
     and Missed ask for the IWP.

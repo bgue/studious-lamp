@@ -5,8 +5,8 @@ The agent proposals of the project that wait for a decision, in the log standard
 gives the viewer: a proposal on a record the reader may not read is in no row and in no count, and
 its panel is the one 404 page. ``?status=all`` lists every status; any other value is as if absent.
 The page has no Accept, Reject or other button: a person decides a proposal on the command line,
-in the API or in the terminal. The status line says the read is the oldest 500 filed, because the
-read cuts before the viewer's class filter and the page cannot know how many it cut.
+in the API or in the terminal. The read gives the oldest 500 the viewer may see (it cuts after the
+class filter), and the status line says so.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ class ProposalWebLog(WebLog["ProposalView"]):
                 limit=LIMIT,
             )
         )
-        self._summary = f"{len(rows)} proposals · from the oldest {LIMIT} filed"
+        self._summary = f"{len(rows)} proposals · at most the oldest {LIMIT}"
         return rows
 
     def row_key(self, row: ProposalView) -> str:
