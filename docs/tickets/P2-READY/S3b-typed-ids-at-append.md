@@ -91,3 +91,33 @@ quality, completions, documents, forms, awp, materials, requisitions, engineerin
 The full run of round 2 is GitHub run 53203452310: read its failed jobs with `gh api` (REST only) when it is done and
 account for each in the report. Allowed paths, added: the files named above, the handlers of F4 and F6, and their tests.
 Mutants: sentinel, and one per F1 to F4 and F6.
+
+## Round 4 (review of 2b88c5946: 1 HI, 1 MD, 1 LO; no new oracle)
+Base 2b88c5946 (p2/register with S4, S7, S9 is merged in). Nothing else changes; the rule stays as it is.
+
+**G1 HI `_OPEN_IN["CreateFromFragment"] = {"target_args"}` is too wide** (round 3's F3 wording caused it).
+`target_args` is the body of the command that `target_command` names. Walk it as that command: its own
+`_OF` and `_OPEN_IN` rows, `_TYPED` and the `_id`/`_ids` names as usual. An unknown or missing
+`target_command`, or a `target_args` that is no mapping: no name in it is a reference, as now. The id
+found is returned with the others, so the proposal looks it up with the one answer.
+Do not touch `packages/tl-modules/models`. Tests in `packages/tl-mcp/tests`: an agent proposes
+`PlanInspection` with a readable `subject_id` and `RaisePunchItem` with `from_record_id`, a person accepts
+both; a hidden and a never-made `subject_id` answer alike; an id in a title inside `target_args` is refused;
+an unknown `target_command` gives no reference.
+
+**G2 MD an import preview must know the rule.** The validators of F6 raise inside apply, so one cell stops
+the whole file with no line number, and `--skip-invalid` does not skip it. Mark the row invalid in the plan,
+as F7 did for the register, with the message `<column>: use the record's key, not its address or id`:
+- tags: `tl_mod_engineering/imports/diff.plan_import` (tag number, service, and a title when it is typed);
+- documents: the plan of `tl doc import` (document number, and any text column its command refuses);
+- `tl load` (the legacy loader): its plan says the same rows are invalid, for tags and for documents.
+Apply then refuses or, with `--skip-invalid`, skips exactly those rows. Wherever apply catches
+`ServiceError` only (legacy load service, documents publish at 476 and 517), a pydantic `ValidationError`
+ends as the same clean failure: recorded as the others are, no traceback in the command line.
+Tests: for each of the three, a file of three rows with one bad cell: the plan names the line, apply
+refuses, `--skip-invalid` writes two.
+
+**G3 LO** `POST /records/{id}/thread/preview`: a text with an id answers 422 as the dispatch does.
+
+Gate: the new tests and the whole suites of tl-mcp, engineering, documents, `tests/` of the loader,
+`test_typed_ids.py`, models (unchanged and green), on SQLite; the new tests on Postgres; `just check`.
