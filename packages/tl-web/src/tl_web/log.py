@@ -149,6 +149,7 @@ class WebLog[Row]:
     OWN_KEYS: ClassVar[frozenset[str]] = frozenset()  # action keys the log binds itself
     TEMPLATE: ClassVar[str] = "log.html"
     HIDE_FORBIDDEN: ClassVar[bool] = False  # True: a ForbiddenError answers as the one 404 page
+    SEL_OR_NOTHING: ClassVar[bool] = False  # True: a ``sel`` that is not found selects no row
 
     def __init__(self, request: Request, project: str, *, technical: bool = False) -> None:
         self.request = request
@@ -364,7 +365,7 @@ class WebLog[Row]:
         flex = present.log_text.flex_index(names)
         drop = set(self.drop_order())
         selected = next((r for r, _ in kept if self.row_record(r)[0] == sel), None)
-        if selected is None and kept:
+        if selected is None and kept and not (sel and self.SEL_OR_NOTHING):
             selected = kept[0][0]
         columns = [
             {"name": names[i], "cls": _column_class(names[i], flex == i, names[i] in drop)}

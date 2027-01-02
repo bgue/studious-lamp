@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 from tl_core.auth.access_words import load_access_words, table_word
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, holds_word
@@ -53,7 +53,6 @@ from tl_mod_route.handlers.common import (
     facts_of,
     load_traveler,
     move,
-    record_state,
     require_project,
     sheet_authors,
     silent,
@@ -84,11 +83,16 @@ from tl_mod_route.route_source import route_of, step_def
 from tl_mod_route.step_guards import StepAsk
 from tl_mod_route.subjects import subjects
 
-#: A check sheet that was sent, returned or voided after a fact named it.
-_SHEET_CHANGED_SQL = text(
-    "SELECT 1 FROM events WHERE stream_id = :sheet AND event_type IN "
-    "('Submission.Submitted', 'Submission.Returned', 'Submission.Voided') "
-    "AND seq > (SELECT seq FROM events WHERE event_id = :fact) LIMIT 1"
+#: Each check sheet's state and the place of its last send, return or void in the ledger.
+_SHEETS_SQL = text(
+    "SELECT r.id, r.status, (SELECT MAX(e.seq) FROM events e WHERE e.stream_id = r.id "
+    "AND e.event_type IN "
+    "('Submission.Submitted', 'Submission.Returned', 'Submission.Voided')) AS changed "
+    "FROM cur_core_record r WHERE r.id IN :sheets"
+).bindparams(bindparam("sheets", expanding=True))
+#: The place of each fact in the ledger.
+_CITED_SQL = text("SELECT event_id, seq FROM events WHERE event_id IN :facts").bindparams(
+    bindparam("facts", expanding=True)
 )
 #: The traveler that has an inspection as a gate: it stores the first id of the chain.
 _GATE_SQL = text(
@@ -249,16 +253,20 @@ def check_step(
 
 
 def require_sheet_stands(conn: Connection, facts: Sequence[Fact]) -> None:
-    """``MSG_SHEET_ENDED`` when the newest fact of the attempt names a check sheet that is no longer
-    Submitted or Accepted, or that was sent, returned or voided after the fact: one sent again may
-    be about another record and have other answers than the one that was recorded."""
-    if not facts or facts[-1].submission_id is None:
+    """``MSG_SHEET_ENDED`` unless every check sheet the attempt cites is Submitted or Accepted and
+    was not sent, returned or voided after the newest fact that cites it: one sent again may be
+    about another record and have other answers than the one that was recorded. ``facts`` are
+    oldest first; the caller has asked the class filter of every sheet."""
+    cited = {f.submission_id: f.event_id for f in facts if f.submission_id is not None}
+    if not cited:
         return
-    newest = facts[-1]
-    sheet = str(newest.submission_id)
-    changed = conn.execute(_SHEET_CHANGED_SQL, {"sheet": sheet, "fact": newest.event_id}).first()
-    if changed is not None or record_state(conn, sheet, "") not in SHEET_STANDS:
-        raise RouteStateError(MSG_SHEET_ENDED)
+    sheets = {str(r.id): r for r in conn.execute(_SHEETS_SQL, {"sheets": list(cited)})}
+    rows = conn.execute(_CITED_SQL, {"facts": list(cited.values())})
+    places = {str(r.event_id): int(r.seq) for r in rows}
+    for sheet, fact in cited.items():
+        row = sheets.get(sheet)
+        if row is None or row.status not in SHEET_STANDS or (row.changed or 0) > places[fact]:
+            raise RouteStateError(MSG_SHEET_ENDED)
 
 
 def confirmed_event(
