@@ -15,8 +15,8 @@ S1 p mrg f e931d78aa shown state in general reads
 T1 t mrg f acdc7775e terminal and CLI
 T4 p mrg f a2192e415 demo, runbooks, DEFERRED
 T5 p mrg f 9d7092952 null in a query; stored ids
-S10 p disp f - increment review F1: card tags
-S11 p stg f 9b78870b9 increment review F2 to F8
+S10 p pass f d6d20e523 card tags; waits for owner: one entry, twin_channels.py
+S11 p mrg f a03778169 increment review F2 to F8
 
 ## DEC
 D1 2027-01-01 feed counted per reader at read, no schema change; README Decisions

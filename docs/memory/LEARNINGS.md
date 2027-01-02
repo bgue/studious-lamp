@@ -584,3 +584,12 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-READY-1** · 2027-01-01 · tags: tests, confidentiality
   A leak test that looks for a phrase passes without testing anything once the phrase is reworded. Assert too that a reader who may see the text does see it.
   Evidence: S2, `test_confidentiality_walk.py` looked for "clearancegranted". Status: active
+- **L-P2-READY-2** · 2027-01-02 · tags: tests, process
+  A permit asked for "today" cannot be issued before the site's first shift (06:00), so a demo or test that runs at night fails. Ask from the day the running shift began: `now - 6 h`, as `p2_siteforms_world.shift_day` does.
+  Evidence: `P2-WEB-A` clause 4 failed at 00:50 site time and passed the evening before; P2-READY T4. Status: active
+- **L-P2-READY-3** · 2027-01-02 · tags: tests, adapters
+  SQLite takes a null character in a text and Postgres refuses it, so a test that only asks for the answer passes on SQLite with or without the guard. Assert that the lookup is never asked, or run it on Postgres, and take the guard back once to see the test fail.
+  Evidence: documents import preview (S3, hosted run 53231985024), `test_api_inbound.py`, `test_web_TW3.py`. Status: active
+- **L-P2-READY-4** · 2027-01-02 · tags: ledger, confidentiality
+  A rule that refuses a text where events are written also refuses texts a handler copies from another record. List the copies (titles into titles) and let the copy give way, above all where the act is a safety act.
+  Evidence: increment review F2: an instrument with a record id in its title could not be failed. Status: active

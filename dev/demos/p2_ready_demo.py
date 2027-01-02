@@ -45,6 +45,7 @@ REPO = Path(__file__).resolve().parents[2]
 ROUTES = REPO / "schema" / "fixtures" / "packages" / "co.acme.routes@1.0.0.yaml"
 TEXT_REFUSAL = "use the record's key, not its address or id"
 NUL_MESSAGE = "the request must not hold a null character"
+NO_ROUTE_MESSAGE = "no route is in force for that kind of issue"
 #: Nothing listens there and no worker runs: the action is only asked for.
 ACTION = {
     "name": "ready_notify",
@@ -383,6 +384,9 @@ def checkpage(world: World) -> str:
     files, _ = read_page(cleared, found[photos])
     check(re.search(rb"photo-\w+\.png", files), "the photo link does not list the photo")
     ok("both links open what was done")
+    _, found = read_page(cleared, traveler)
+    check(sheet_label in found, f"the traveler page links {sorted(found)}")
+    ok("the traveler page links to the check sheet too")
     # the drawing the sheet is about is restricted afterwards: the sheet goes with it
     world.api("ipetrov").ok(
         "SetDocumentConfidentiality",
@@ -461,7 +465,10 @@ def impact(world: World) -> str:
         "RaiseIssue", issue_type="calibration", title="Gauge reads high", severity="major",
         about_id=gauge,
     )  # fmt: skip
-    check(status >= 400, f"a calibration issue can be raised: {status} {got}")
+    check(
+        status == 422 and NO_ROUTE_MESSAGE in str(got.get("message")),
+        f"a calibration issue by hand: {status} {got}",
+    )
     ok(
         f"no quality route in force (raise by hand: {status} {got.get('message')}); the failed "
         "calibration is recorded, with no issue"

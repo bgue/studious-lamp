@@ -138,6 +138,10 @@ class World:
     def today(self) -> str:
         return datetime.now(self.zone).date().isoformat()
 
+    def shift_day(self) -> str:
+        """The day the shift that holds now began on the site (shifts start 06:00)."""
+        return (datetime.now(self.zone) - timedelta(hours=6)).date().isoformat()
+
     def tomorrow(self) -> str:
         return (datetime.now(self.zone).date() + timedelta(days=1)).isoformat()
 
@@ -493,7 +497,7 @@ def active_permit(world: World) -> Made:
         location_text="Pipe rack, bay 4",
         work_description=PERMIT_WORK,
         holder=f"user:{FOREMAN}",
-        needed_from=world.today(),
+        needed_from=world.shift_day(),  # before 06:00 the shift of today has not started
         needed_until=world.tomorrow(),
     )
     permit = str(made["stream_id"])
