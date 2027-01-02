@@ -11,9 +11,12 @@ S6 p mrg f a19da43a9 part A calibration, part B who may restrict
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
 S4 p mrg f 41cc61315 check page links; every recorder
-S1 p disp f e931d78aa reviewed; full run with T1
-T1 t disp f acdc7775e reviewed; full run
-T4 p disp f - building
+S1 p mrg f e931d78aa shown state in general reads
+T1 t mrg f acdc7775e terminal and CLI
+T4 p mrg f a2192e415 demo, runbooks, DEFERRED
+T5 p mrg f 9d7092952 null in a query; stored ids
+S10 p disp f - increment review F1: card tags
+S11 p stg f 9b78870b9 increment review F2 to F8
 
 ## DEC
 D1 2027-01-01 feed counted per reader at read, no schema change; README Decisions
