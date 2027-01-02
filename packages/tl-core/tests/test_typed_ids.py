@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import re
+import typing
+from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
+from pydantic import BaseModel
 from tl_core import confidentiality
+from tl_core.services import proposals
 from tl_core.services.errors import ServiceError
 from tl_core.text import MSG_RECORD_ID
 from tl_core.typed_ids import TypedIdError, refuse_typed_ids, walk_typed_ids
@@ -92,6 +96,7 @@ def test_there_is_no_depth_limit() -> None:
         ("Step.Added", {"cause_ref": ID}),
         ("Item.SampleSelected", {"trigger": ID}),
         ("IWP.ReadinessEvaluated", {"checks": [{"resolve_via": [{"key": ID}]}]}),
+        ("IWP.ReadinessEvaluated", {"checks": [{"resolve_via": [ID]}]}),
         ("Traveler.Created", {"gate_inspections": {"check": ID}}),
         ("Traveler.Reconfigured", {"gate_inspections": {"visual": ID}}),
         ("Assignment.Offered", {"reassigned_from": ID}),
@@ -179,3 +184,98 @@ def test_only_proposals_writes_the_proposal_stream() -> None:
         if "tl-testkit" not in path.parts and writes.search(path.read_text(encoding="utf-8"))
     }
     assert found == {"packages/tl-core/src/tl_core/services/proposals.py"}
+
+
+def test_the_proposal_the_server_names_in_a_recorded_step_passes() -> None:
+    body = {"record_id": ID, "proposal": {"id": new_ulid(), "proposer": "agent:triage"}}
+    passes(body, "Step.Recorded", "route.Traveler")
+    refused({"proposal": {"id": ID}}, "id")
+    refused({"proposal": {"proposer": ID}}, "proposer", "Step.Recorded", "route.Traveler")
+
+
+DOC, REV, SCOPE_ID = new_ulid(), new_ulid(), new_ulid()
+FRAGMENT = f"tlf:1/m/{DOC}@{REV}?s={SCOPE_ID}&e={'0' * 22}"
+
+
+def test_a_canonical_fragment_carries_the_ids_it_names() -> None:
+    body = {"fragment": FRAGMENT}
+    assert walk_typed_ids("CreateFromFragment", body) == {DOC, REV, SCOPE_ID}
+    assert walk_typed_ids("CreateFromFragment", {"fragment": f"tlf:1/d/{DOC}@~?p=2"}) == {DOC}
+
+
+@pytest.mark.parametrize(
+    ("command", "body"),
+    [
+        ("CreateFromFragment", {"fragment": f"{FRAGMENT}&x={ID}"}),
+        ("CreateFromFragment", {"fragment": f"{FRAGMENT} {ID}"}),
+        ("CreateFromFragment", {"fragment": f"see {FRAGMENT}"}),
+        ("CreateFromFragment", {"fragment": ID}),
+        ("CreateFromFragment", {"note": FRAGMENT}),
+        ("CreateFromFragment", {"target_args": {"fragment": FRAGMENT}}),
+        ("AttachView", {"fragment": FRAGMENT}),
+    ],
+)
+def test_a_fragment_anywhere_else_or_with_free_text_is_refused(
+    command: str, body: dict[str, Any]
+) -> None:
+    with pytest.raises(TypedIdError):
+        walk_typed_ids(command, body)
+
+
+def test_a_goal_ref_is_no_reference() -> None:
+    with pytest.raises(TypedIdError):
+        walk_typed_ids("SetPsetValues", {"intent": {"goal_ref": ID}})
+
+
+def _open_fields(
+    annotation: Any, path: tuple[str, ...], seen: tuple[type, ...]
+) -> Iterator[tuple[str, ...]]:
+    """The field paths of ``annotation`` that hold an open dictionary (or anything at all)."""
+    origin = typing.get_origin(annotation)
+    if isinstance(annotation, typing.TypeAliasType):
+        yield from _open_fields(annotation.__value__, path, seen)
+    elif annotation is Any or annotation is object or annotation is dict:
+        yield path
+    elif origin is Annotated:
+        yield from _open_fields(typing.get_args(annotation)[0], path, seen)
+    elif isinstance(origin, type) and issubclass(origin, Mapping):
+        yield path
+    elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        if annotation not in seen:
+            for name, field in annotation.model_fields.items():
+                yield from _open_fields(field.annotation, (*path, name), (*seen, annotation))
+    elif origin is not typing.Literal:
+        for inner in typing.get_args(annotation):
+            yield from _open_fields(inner, path, seen)
+
+
+def test_nothing_in_an_open_dictionary_of_a_command_is_a_reference_by_its_name() -> None:
+    """A new proposable command with an open field must join ``_TYPED`` or ``_OPEN_IN``."""
+    found: set[tuple[str, tuple[str, ...]]] = set()
+    for name, (model, _) in proposals.command_table().items():
+        for field_name, field in model.model_fields.items():
+            if field_name != "intent":  # a fixed model
+                for path in _open_fields(field.annotation, (field_name,), ()):
+                    found.add((name, path))
+    assert {"CreateRecord", "StartExtraction", "ChangeSetting"} <= {name for name, _ in found}
+    loose: list[str] = []
+    for name, path in sorted(found):
+        body: Any = {"x_id": ID}
+        for part in reversed(path):
+            body = {part: body}
+        try:
+            walk_typed_ids(name, body)
+        except TypedIdError:
+            continue
+        loose.append(f"{name}.{'.'.join(path)}")
+    assert loose == []
+
+
+def test_an_id_the_server_made_that_names_no_record_passes_in_a_text() -> None:
+    event = new_ulid()
+    body = {"body": f"HSE notified of {event}"}
+    assert walk_typed_ids("PostToFeed", body, server_ids=frozenset({event})) == set()
+    with pytest.raises(TypedIdError):
+        walk_typed_ids("PostToFeed", body)
+    with pytest.raises(TypedIdError):
+        walk_typed_ids("PostToFeed", {"body": f"{event} {ID}"}, server_ids=frozenset({event}))

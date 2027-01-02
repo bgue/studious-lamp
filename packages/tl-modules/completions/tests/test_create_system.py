@@ -24,6 +24,8 @@ from tl_core.services.records import (
     handle_update_record,
     handle_void_record,
 )
+from tl_core.typed_ids import TypedIdError
+from tl_core.util import new_ulid
 from tl_mod_completions.errors import (
     MSG_GATE,
     MSG_KEY_SPACE,
@@ -284,3 +286,9 @@ def test_a_version_adopted_during_the_act_makes_no_subsystem(
         route_create, "adopted_package", lambda scope, name: "co.acme.completions@1.1.0"
     )
     _refused(world, RouteRuleError, MSG_ROUTE_NOT_IN_FORCE, kind="subsystem", parent_id=system)
+
+
+def test_the_author_of_a_system_is_refused_an_id_in_its_title(world: CompletionsWorld) -> None:
+    """S3b F6: the title is copied into checked streams."""
+    with pytest.raises(TypedIdError, match="^title: use the record's key"):
+        world.system(title=f"Water {new_ulid()}")

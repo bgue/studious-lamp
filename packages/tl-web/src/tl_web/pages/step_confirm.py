@@ -22,8 +22,8 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import guard
 from tl_api.commands import command_spec, run_command
+from tl_api.errors import MSG_RECORD_ID
 from tl_api.routes.route import site_wall, site_zone
-from tl_core.text import MSG_RECORD_ID
 
 from tl_web import csrf
 from tl_web.app import PROJECT_ID, render

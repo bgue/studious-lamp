@@ -696,13 +696,13 @@ def test_an_agents_description_keeps_newlines_and_tabs(world: World) -> None:
         assert f"U+{ord(char):04X}" in _refusal(world, other)
 
 
-def test_dispatch_text_may_name_records_and_lines_but_hides_nothing(world: World) -> None:
+def test_dispatch_text_may_hold_lines_but_hides_nothing(world: World) -> None:
     def dispatch(text_: str) -> DispatchFromThread:
         return DispatchFromThread(
             actor=AGENT, source="mcp:triage", scope=P1, record_id="r", text=text_, token="a" * 64
         )
 
-    fine = dispatch(f"/link {new_ulid()}\n\tnote")
+    fine = dispatch("/link #A-1\n\tnote")
     proposals._check_proposal("propose_dispatch", AGENT, fine, "a change")  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(InvalidProposalError, match="U\\+200B"):
         proposals._check_proposal(  # pyright: ignore[reportPrivateUsage]
@@ -720,16 +720,15 @@ def test_the_same_text_from_a_person_is_kept(world: World) -> None:
     assert row is not None and row["title"] == title
 
 
-def test_a_dispatch_summary_may_name_the_ids_of_its_text(world: World) -> None:
+def test_a_dispatch_text_names_records_by_key_never_by_id(world: World) -> None:
+    """P2-READY S3b F4: typed message text holds no record id."""
     ident = new_ulid()
     command = DispatchFromThread(
         actor=AGENT, source="mcp:triage", scope=P1, record_id="r", text=f"/link A see {ident}",
         token="a" * 64,
     )  # fmt: skip
-    check = proposals._check_proposal  # pyright: ignore[reportPrivateUsage]
-    check("propose_dispatch", AGENT, command, f"link, see {ident}")
-    with pytest.raises(InvalidProposalError, match="summary"):
-        check("propose_dispatch", AGENT, command, f"link, see {new_ulid()}")
+    with pytest.raises(InvalidProposalError, match="^text: use the record's key"):
+        proposals._check_proposal("propose_dispatch", AGENT, command, "link")  # pyright: ignore[reportPrivateUsage]
 
 
 def test_every_string_of_an_agents_command_and_its_summary_is_checked(world: World) -> None:

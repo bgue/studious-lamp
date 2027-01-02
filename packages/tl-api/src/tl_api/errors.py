@@ -30,6 +30,7 @@ from tl_core.query import QuerySyntaxError
 from tl_core.services import agent_stop as astop
 from tl_core.services import errors as svc
 from tl_core.services import idempotency as idem
+from tl_core.text import MSG_RECORD_ID as MSG_RECORD_ID  # the web client may not import tl_core
 from tl_core.threads import errors as thr
 from tl_core.typed_ids import TypedIdError
 from tl_core.webhooks import subscriptions as wh

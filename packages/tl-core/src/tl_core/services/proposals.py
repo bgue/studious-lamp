@@ -565,20 +565,24 @@ def _reference_paths(conn: Connection, command: Command) -> frozenset[str]:
     return frozenset()
 
 
-def _check_ids(command: Command, summary: str, references: frozenset[str] = frozenset()) -> None:
+def _check_ids(
+    command: Command,
+    summary: str,
+    references: frozenset[str] = frozenset(),
+    server_ids: frozenset[str] = frozenset(),
+) -> None:
     """No record id in a proposed command but as a whole reference value, and none in the summary
     but one of those (``tl_core.typed_ids``). Nothing is looked up first, so a hidden id and a
     never-made one answer alike."""
     body = command.model_dump(mode="json", exclude=set(_ENVELOPE))
-    carried: set[str] = set()
-    if isinstance(command, DispatchFromThread):  # a thread message: it names records by design
-        carried.update(record_ids_in(body.pop("text")))
     try:
-        carried |= walk_typed_ids(type(command).__name__, body, references=references)
+        carried = walk_typed_ids(
+            type(command).__name__, body, references=references, server_ids=server_ids
+        )
     except TypedIdError as exc:
         raise InvalidProposalError(str(exc)) from None
     # a summary's program line names a record without a key by the id the command carries
-    if set(record_ids_in(summary)) - carried:
+    if set(record_ids_in(summary)) - carried - server_ids:
         raise InvalidProposalError(f"summary: {MSG_RECORD_ID}")
 
 
@@ -762,7 +766,9 @@ def propose_for_rule(
     clean = summary.strip()
     if not clean or len(clean) > MAX_SUMMARY:
         raise InvalidProposalError(f"summary must be 1 to {MAX_SUMMARY} characters")
-    _check_ids(command, clean, _reference_paths(uow.conn(), command))
+    # a rule's text may name the event it answers (``${event_id}``): an id that is no record's
+    answered = frozenset({trigger_event_id} if trigger_event_id else ())
+    _check_ids(command, clean, _reference_paths(uow.conn(), command), answered)
     if isinstance(command, AddLink) and command.link_source != "rule":
         raise InvalidProposalError("a link a rule proposes has the link source 'rule'")
     source = source_for(proposer)

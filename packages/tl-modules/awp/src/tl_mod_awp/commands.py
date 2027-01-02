@@ -592,7 +592,7 @@ class CreateScopeItem(_Strict):
     @field_validator("description")
     @classmethod
     def _description(cls, value: str) -> str:
-        return _text(value)
+        return refuse_record_ids(_text(value))  # copied into checked streams
 
     @field_validator("qty")
     @classmethod

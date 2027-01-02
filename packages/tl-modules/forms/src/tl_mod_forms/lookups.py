@@ -58,8 +58,12 @@ _FIELDS_SQL = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :i
 def reference_paths(conn: Connection, command: Command) -> frozenset[str]:
     """``answers.<n>.value`` for each answer of ``command`` to a ``record`` question of the
     template it names: those alone may hold a record id (S3b). Read from the template, never from
-    the value; an unknown template or question gives no path. ``check_lookups`` resolves each."""
+    the value; an unknown template or question gives no path, and so does a template of an answer
+    class the proposer may not read. ``check_lookups`` resolves each. Photo and signature answers
+    are never references: a proposal that holds their ids is refused."""
     template_id = getattr(command, "template_id", None)
+    if confidentiality.hidden_answer_templates(conn, [str(template_id)]):
+        return frozenset()
     stored = conn.execute(_FIELDS_SQL, {"id": template_id}).scalar_one_or_none()
     questions = _lookup_questions(jsonl(stored, []))
     return frozenset(

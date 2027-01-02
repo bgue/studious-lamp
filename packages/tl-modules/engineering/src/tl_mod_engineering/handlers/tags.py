@@ -21,6 +21,7 @@ from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.services.records import create_module_record
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
+from tl_core.text import refuse_record_ids
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 from tl_schema.conformance import evaluate
@@ -78,6 +79,12 @@ class CreateTag(Command):
     service: str | None = Field(default=None, max_length=MAX_TEXT)  # the title; default: the number
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION)
     psets: dict[str, dict[str, Any]] = Field(default={}, max_length=MAX_PSETS)
+
+    @field_validator("number", "service")
+    @classmethod
+    def _title_text(cls, value: str | None) -> str | None:
+        # the title (the service, else the number) is copied into checked streams
+        return None if value is None else refuse_record_ids(value)
 
     @field_validator("psets")
     @classmethod

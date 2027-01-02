@@ -5,13 +5,17 @@ not read a record whose id it holds. A typed id would therefore tell whether it 
 So an id is refused everywhere in the event, dictionary keys included and at any depth, unless it
 is the WHOLE value of a field that names a record by design: a name ending ``_id`` or ``_ids``, or
 one of the short lists below. Nothing a person or a file types is on a list, whatever its name.
+The one value that is more than an id is the canonical locator of ``CreateFromFragment``.
 
 ``BaseUnitOfWork.append`` calls :func:`refuse_typed_ids`. ``services.proposals`` calls
 :func:`walk_typed_ids` on the command an agent, a rule or a person proposes, before any lookup:
 it is the only writer of ``core.Proposal``, so append does not walk that command again.
 
 The error names the field, never the value, and reads the payload only: a hidden id and a
-never-made one answer alike. Core threads are left out (a message tags records by design).
+never-made one answer alike. Core threads are left out here (a message tags records by design, in
+``record_refs``); the handlers of typed message text and of a dispatch call :func:`refuse_id_in`.
+A message that arrives from outside (SMS, chat bridge) is stored as it came: it is never refused
+or lost.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from collections.abc import Mapping
 from typing import Any, Final, cast
 
 from tl_core.confidentiality import SCANNED_STREAM_TYPES
+from tl_core.locators.fragment import FragmentError, ModelFragment, parse_fragment
 from tl_core.services.errors import ServiceError
 from tl_core.text import MSG_RECORD_ID, record_ids_in
 
@@ -27,20 +32,31 @@ _CHECKED: Final = SCANNED_STREAM_TYPES - {"core.Thread"}
 _PROPOSAL: Final = "core.Proposal"
 
 #: Nothing below these is a reference: the names there are a schema's or a person's.
-_TYPED: Final = frozenset({"psets", "values", "inputs", "parameters", "answers"})
+_TYPED: Final = frozenset(
+    {"psets", "values", "inputs", "parameters", "answers", "numbering", "options"}
+)
+#: The same for an open dictionary of one command whose name is an ordinary one elsewhere.
+_OPEN_IN: Final[Mapping[str, frozenset[str]]] = {
+    "ChangeSetting": frozenset({"value"}),
+    "CreateFromFragment": frozenset({"target_args"}),
+    "RequestPermit": frozenset({"request_pin"}),
+    "UpdateRecord": frozenset({"changes"}),
+}
 
 #: Reference fields not ending ``_id``/``_ids``, wherever they stand.
 _ALWAYS: Final = frozenset({("record_refs",)})
 #: The same for the intent of a proposed command.
-_INTENT: Final = frozenset(
-    {("intent", "next", "target"), ("intent", "toward", "target"), ("intent", "goal_ref")}
-)
+_INTENT: Final = frozenset({("intent", "next", "target"), ("intent", "toward", "target")})
 #: And for one event type or command type: the path of dictionary keys, ``*`` for any one.
 _OF: Final[Mapping[str, frozenset[tuple[str, ...]]]] = {
     # events
     "Step.Added": frozenset({("cause_ref",)}),
+    "Step.Recorded": frozenset({("proposal", "id")}),  # stamped by ``accept_proposal``
     "Item.SampleSelected": frozenset({("trigger",)}),
-    "IWP.ReadinessEvaluated": frozenset({("checks", "resolve_via", "key")}),
+    # the program's list of what blocks a check: references (``intent.PAYLOAD_REFS`` hides them)
+    "IWP.ReadinessEvaluated": frozenset(
+        {("checks", "resolve_via"), ("checks", "resolve_via", "key")}
+    ),
     "Traveler.Created": frozenset({("gate_inspections", "*")}),
     "Traveler.Reconfigured": frozenset({("gate_inspections", "*")}),
     "Assignment.Offered": frozenset({("reassigned_from",)}),
@@ -66,8 +82,29 @@ def _refuse(names: list[str]) -> TypedIdError:
     return TypedIdError(f"{clean[-1] if clean else 'payload'}: {MSG_RECORD_ID}")
 
 
+def refuse_id_in(field: str, text: str) -> None:
+    """``TypedIdError`` when ``text``, typed into ``field``, holds a record id (a handler's check
+    of a text that is copied into a checked stream, or that no stream rule covers)."""
+    if record_ids_in(text):
+        raise _refuse([field])
+
+
+def _fragment_ids(text: str) -> set[str]:
+    """The ids a canonical locator names: its document, revision and model scope. Empty for any
+    other text, so free text beside or inside a locator is refused like any typed id."""
+    try:
+        found = parse_fragment(text)
+    except FragmentError:
+        return set()
+    ids = {found.doc, found.rev}
+    if isinstance(found, ModelFragment) and found.scope is not None:
+        ids.add(found.scope)
+    return ids
+
+
 def _is_reference(kind: str, names: list[str]) -> bool:
-    if any(n.startswith("psets.") for n in names) or not _TYPED.isdisjoint(names[:-1]):
+    typed = _TYPED | _OPEN_IN.get(kind, frozenset())
+    if any(n.startswith("psets.") for n in names) or not typed.isdisjoint(names[:-1]):
         return False
     name = names[-1]
     if name in _NOT_REFERENCES:
@@ -83,11 +120,17 @@ def _is_reference(kind: str, names: list[str]) -> bool:
 
 
 def walk_typed_ids(
-    kind: str, value: Mapping[str, Any], *, references: frozenset[str] = frozenset()
+    kind: str,
+    value: Mapping[str, Any],
+    *,
+    references: frozenset[str] = frozenset(),
+    server_ids: frozenset[str] = frozenset(),
 ) -> set[str]:
     """The ids of ``value`` (the payload of the event type, or the body of the command type,
     ``kind``) that stand as references; ``TypedIdError`` for any other. ``references`` are dotted
-    paths (``answers.3.value``) a module says are references in this one command."""
+    paths (``answers.3.value``) a module says are references in this one command.
+    ``server_ids`` are ids the program made that name no record (the event a rule answers): they
+    may stand in a text."""
     found: set[str] = set()
     todo: list[tuple[Any, Path]] = [(value, ())]
     while todo:
@@ -102,13 +145,17 @@ def walk_typed_ids(
             todo.extend((inner, (*path, n)) for n, inner in enumerate(cast("list[Any]", item)))
         elif item is not None and not isinstance(item, (bool, int, float)):
             text = str(item)
-            ids = record_ids_in(text)
+            ids = [i for i in record_ids_in(text) if i not in server_ids]
             if not ids:
                 continue
             if kind == "Proposal.Failed" and names == ["error"]:
                 continue  # the program's own text
             if kind == "Proposal.Accepted" and names == ["result_stream_id"]:
                 text = text.removeprefix("thread:")
+            if kind == "CreateFromFragment" and path == ("fragment",):
+                if set(ids) <= _fragment_ids(text):
+                    found.update(ids)
+                    continue
             whole = ids == [text]
             dotted = ".".join(str(p) for p in path)
             if not whole or not (dotted in references or _is_reference(kind, names)):

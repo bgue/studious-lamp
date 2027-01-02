@@ -18,6 +18,7 @@ from tl_core.auth.names import actor_for
 from tl_core.auth.queries import find_account
 from tl_core.kit.hooks import CommandHooks, Ctx, KitHooks, Step
 from tl_core.ledger import Event
+from tl_core.typed_ids import refuse_id_in
 
 from tl_mod_assign.crew_errors import (
     MSG_ALREADY_IN,
@@ -113,6 +114,7 @@ def _same(name: str) -> str:
 
 def _form(ctx: Ctx[Any]) -> Step:
     cmd = ctx.cmd
+    refuse_id_in("name", cmd.name)  # copied into an assignment's title
     asked = {"scope": cmd.scope, "type": CREW, "no": False}
     asked |= {"active": CREW_ACTIVE, "disbanded": CREW_DISBANDED}
     live = ctx.conn.execute(_LIVE_NAMES_SQL, asked).scalars()

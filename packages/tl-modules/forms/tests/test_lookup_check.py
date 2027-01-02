@@ -291,3 +291,27 @@ def test_an_agent_proposes_an_id_only_for_a_record_question(world: World) -> Non
         said.append(str(refusal.value).replace(ident, "<id>"))
     assert said[0] == said[1] == MSG_LOOKUP_UNKNOWN.format(given="<id>")
     assert world.count("events") == events
+
+
+def test_an_unreadable_template_answers_as_an_unknown_one(world: World) -> None:
+    """S3b F9: a template of a class the proposer may not read gives no reference path."""
+    world.agent("triage")
+    closed = make_form(world, answer_class="restricted")
+    open_one = world.record("awp.IWP", "IWP-1")
+
+    def factory(readonly: bool = False) -> Any:
+        return open_uow(world.db, readonly=readonly)
+
+    said = []
+    for template in (closed, new_ulid()):
+        command = SubmitForm(
+            actor="agent:triage", source="mcp:triage", scope=SCOPE, template_id=template,
+            answers=answers(open_one),
+        )  # fmt: skip
+        with pytest.raises(InvalidProposalError) as caught:
+            proposals.submit(
+                factory, tool=PROPOSE_SUBMISSION, agent="agent:triage",
+                command=command, summary="a form",
+            )  # fmt: skip
+        said.append(str(caught.value))
+    assert said[0] == said[1] and MSG_RECORD_ID in said[0]

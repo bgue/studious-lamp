@@ -21,6 +21,7 @@ from tl_core.kit.errors import KitRuleError
 from tl_core.numbering.pattern import Pattern
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.records import RESERVED_KEY_CHARS
+from tl_core.text import MSG_RECORD_ID, record_ids_in
 from tl_mod_awp.progress.sources import MSG_TAKEN
 from tl_schema.effective import EffectiveSchema
 
@@ -196,7 +197,16 @@ def plan_register_import(
         if key in repeated:
             return (MSG_KEY_REPEATED,)
         if item is not None:
-            return _existing_row(row, item, mapping, schema)
+            kept = _existing_row(row, item, mapping, schema)
+            if isinstance(kept, ChangedRow):  # new text only: what the row changes
+                held = {"revision": item.revision, "local_no": item.local_no}
+                held |= _columns(item.psets)
+                given = {"revision": kept.revision, "local_no": kept.local_no}
+                given |= _columns(kept.values)
+                new_text = {n: v for n, v in given.items() if held.get(n) != v}
+                if said := _id_problems(new_text, mapping):
+                    return said
+            return kept
         assert rule is not None
         parent_type: str | None = None
         if row.parent is not None:
@@ -212,6 +222,10 @@ def plan_register_import(
         if key in taken_keys:
             return (MSG_KEY,)
         made = _new_row(row, key, rule, scope_items, mapping, patterns or {}, schema)
+        if isinstance(made, NewRow):
+            text = {"key": made.key, "local_no": made.local_no, "revision": made.revision}
+            if said := _id_problems(text | _columns(made.values), mapping):
+                return said
         if isinstance(made, NewRow) and made.scope_item is not None:
             refused = taken is not None and taken(made.scope_item, made.item_type)
             if refused or joined.setdefault(made.scope_item, made.item_type) != made.item_type:
@@ -258,6 +272,24 @@ def plan_register_import(
             sorted(k for k, i in existing.items() if i.item_type in types and k not in in_keys)
         ),
         invalid=tuple(InvalidRow(line, invalid[line]) for line in sorted(invalid)),
+    )
+
+
+def _columns(psets: Mapping[str, Any]) -> dict[str, Any]:
+    """``psets.<pset>.<name>`` (the column a mapping names) to its value."""
+    return {
+        f"psets.{pset}.{name}": value
+        for pset, props in psets.items()
+        for name, value in props.items()
+    }
+
+
+def _id_problems(written: Mapping[str, Any], mapping: RegisterMapping) -> tuple[str, ...]:
+    """The columns of a row whose text holds a record id: applying the row would be refused."""
+    return tuple(
+        f"{mapping.header(name)}: {MSG_RECORD_ID}"
+        for name, value in written.items()
+        if value is not None and record_ids_in(json.dumps(value))
     )
 
 
