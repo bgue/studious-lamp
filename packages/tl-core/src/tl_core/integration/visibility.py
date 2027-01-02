@@ -12,6 +12,7 @@ from __future__ import annotations
 from sqlalchemy import Connection, text
 
 from tl_core.confidentiality import (
+    POST_STREAM_TYPE,
     SCANNED_STREAM_TYPES,
     Viewer,
     hidden_draft_event_ids,
@@ -41,6 +42,8 @@ def event_hidden(conn: Connection, row: OutboxRow, viewer: Viewer) -> bool:
         return True
     if row.stream_id in hidden_event_streams(conn, [(row.stream_id, row.stream_type)], viewer):
         return True
+    if row.stream_type == POST_STREAM_TYPE:  # its own tags; the outbox row holds the payload
+        return names_hidden_record(conn, row.stream_type, row.data["detail"], viewer)
     if row.stream_type in SCANNED_STREAM_TYPES:  # a proposal, a counter, a thread message
         stored = conn.execute(_EVENT_PAYLOAD, {"event_id": row.event_id}).scalar_one_or_none()
         return stored is not None and names_hidden_record(conn, row.stream_type, stored, viewer)
