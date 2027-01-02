@@ -3,7 +3,7 @@
 ## BOARD
 S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
 S7 p mrg f e5bf07a10 links of hidden posts
-S8 p disp f - first text of an edited post; building
+S8 p mrg f bc8ec2fe9 first text of an edited post
 S9 p mrg f 8a478a2b8 every cited sheet must stand
 S3 p disp f 2b88c5946 round 4: G1 HI, G2 MD, G3 LO; one protected line held (ADR-0103)
 S5 p mrg f 5516987a2 impact report counts travelers
