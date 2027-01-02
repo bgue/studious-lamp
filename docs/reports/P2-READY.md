@@ -46,6 +46,7 @@ S12 and S13 (no leak; its findings are fixed or answered in their reports).
 - Demo `dev/demos/P2-READY.sh` at a438552da: 6 clauses PASS on SQLite and Postgres.
 - 18 older demos at acdc7775e, SQLite: 17 pass. P2-WEB-A clause 4 failed because it ran at night; the demo is fixed
   and clause 4 passes.
+- After S12 and S13 (15cd42e9e), SQLite: demos P2-READY, P2-COMPLETIONS, P2-WEB-B, P2-PUNCH and P2-SITEFORMS pass.
 
 ## After the upgrade
 `just rebuild-projections feed` once, before the services start (`docs/runbooks/rebuild-projections.md`); again with S10.
