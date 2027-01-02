@@ -4,15 +4,19 @@ walkdown and the sign code, not the newest fact's sheet alone."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
 from completions_world import CompletionsWorld
-from test_attest import CHANGED, SAME, certificate, now
+from test_attest import CHANGED, ROWS, SAME, _hide, certificate, now
 from test_holds import Plant, _statements, planted
+from tl_adapters.db import open_uow
+from tl_core.modules import ModuleHookError
 from tl_mod_completions import holds
 from tl_mod_route.errors import MSG_ATTEST_CHANGED, RouteStateError
 from tl_mod_route.handlers import confirm
+from tl_mod_route.handlers.common import facts_of
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.forms.forms_world import answer
 
@@ -236,6 +240,16 @@ def test_the_answers_are_those_of_the_newest_sheet(
     assert plant.failing() == failed
 
 
+def test_a_walkdown_whose_newest_record_has_no_sheet_has_failed(plant: Plant) -> None:
+    """The route asks for the sheet of every record; one that came without it proves nothing."""
+    _walked(plant, "rob", "uma")
+    with open_uow(plant.world.db, readonly=True) as uow:
+        first, second = facts_of(uow.conn(), plant.mc)
+        assert not holds._failed(uow.conn(), [first, second])
+        assert holds._failed(uow.conn(), [first, replace(second, submission_id=None)])
+        assert not holds._failed(uow.conn(), [replace(first, submission_id=None), second])
+
+
 def test_a_dead_walkdown_sheet_of_a_refused_attempt_does_not_hold(plant: Plant) -> None:
     (first,) = _walked(plant, "rob")
     plant.refuse()
@@ -279,23 +293,34 @@ def _old_form(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(holds, "newest_records", newest)
 
 
-@pytest.mark.parametrize("dead_when_signed", [False, True])
 def test_a_signature_in_the_old_form_reads_unchanged(
-    plant: Plant, monkeypatch: pytest.MonkeyPatch, dead_when_signed: bool
+    plant: Plant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The code over records whose sheets all stand is the one worked out before."""
     _, first, _ = _two(plant)
     with monkeypatch.context() as before:
         _old_form(before)
-        if dead_when_signed:
-            _end(plant, first, *RETURN)
         _walked(plant, "rob", "uma")
         stored = now(plant)
         plant.confirm()
-    if not dead_when_signed:
-        assert now(plant) == stored
+    assert now(plant) == stored
     assert certificate(plant)["Records covered"] == SAME
-    _end(plant, first, *(VOID if dead_when_signed else RETURN))
+    _end(plant, first, *RETURN)
     assert certificate(plant)["Records covered"] == CHANGED
+
+
+def test_a_first_walkdown_sheet_hidden_after_signing_shows_no_count_and_gives_no_code(
+    plant: Plant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, _ = _walked(plant, "rob", "uma")
+    plant.confirm()
+    with monkeypatch.context() as patch:
+        _hide(patch, first)
+        shown = certificate(plant)
+        assert [shown[row] for row in ROWS] == ["n/a"] * 4
+        with pytest.raises(ModuleHookError):
+            now(plant)
+    assert certificate(plant)["Records covered"] == SAME
 
 
 def test_a_first_sheet_ended_after_signing_says_changed(plant: Plant) -> None:

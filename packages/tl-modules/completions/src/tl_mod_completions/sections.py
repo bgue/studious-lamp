@@ -165,7 +165,7 @@ def _certificate(
                 signer = plain(name_of(conn, str(body["waived_by" if waived else "confirmed_by"])))
                 on = _day(conn, scope, event.recorded_at)
                 changed = _changed(conn, system, int(event.seq))
-                covered = _covered(conn, system, key, since, body.get("attest"), open_now)
+                covered = _covered(conn, system, key, body.get("attest"), open_now)
             said = [("Recorded by", by), (label, signer), ("Signed on", on)]
             said += [("Changed since signing", changed), *covered, ("Open now", open_now)]
             gone = withdrawn.get(key)
@@ -181,18 +181,13 @@ def _certificate(
 
 
 def _covered(
-    conn: Connection,
-    system: str,
-    key: str,
-    since: int,
-    kept: Mapping[str, Any] | None,
-    open_now: str,
+    conn: Connection, system: str, key: str, kept: Mapping[str, Any] | None, open_now: str
 ) -> list[tuple[str, str]]:
     """What the signature kept, and whether those records are the same now. ``n/a`` for all of it
     when the lowest viewer cannot check the subsystem; nothing for a step no code covers."""
     if kept is None:
         return []
-    now = None if open_now == NO_NUMBER else attest.covered(conn, system, key, since)
+    now = None if open_now == NO_NUMBER else attest.covered(conn, system, key)
     if now is None:
         return [(label, NO_NUMBER) for label, _ in _COVERED] + [("Records covered", NO_NUMBER)]
     same = NO_CHANGE if now["hash"] == kept["hash"] else CHANGED

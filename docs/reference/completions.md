@@ -50,7 +50,7 @@ Each text is quoted as the module's `errors.py` has it. `{name}` marks a value f
 | `there is no signed certificate to withdraw` | Withdraw |
 | `this step waits for a linked record to be closed` | Record, confirm or waive a held certificate step |
 | `this step is recorded before it can be waived` | Waive a certificate step with no record in its current attempt |
-| `a check sheet of this step was returned, voided or sent again; refuse the step and record it again` | Confirm a step whose newest record names such a sheet |
+| `a check sheet of this step was returned, voided or sent again; refuse the step and record it again` | Confirm a step with a record that names such a sheet |
 | `a signature stands on this step or on one after it; withdraw it first` | Add a step or a new attempt that a standing signature rests on (route) |
 | `this signature is sent with its sign code; look at the step again` | Confirm or waive a signed step without the sign code (route) |
 | `what this signature covers changed; look again` | Confirm or waive a signed step after what it covers changed (route) |

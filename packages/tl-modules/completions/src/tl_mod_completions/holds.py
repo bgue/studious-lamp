@@ -320,19 +320,19 @@ def signed_steps(traveler: SubjectTraveler) -> list[str]:
 
 
 def _failed(conn: Connection, facts: Sequence[Fact]) -> bool:
-    """Whether the facts of an attempt do not show a walkdown without a failed answer: no fact
-    names a sheet; one of the cited sheets cannot be read, stands returned or voided, or was sent
-    again since the newest fact that cites it; or the template of the newest cited sheet cannot be
-    read, or that sheet has a failed answer."""
+    """Whether the facts of an attempt do not show a walkdown without a failed answer: the newest
+    fact names no sheet; one of the cited sheets cannot be read, stands returned or voided, or was
+    sent again since the newest fact that cites it; or the template of the newest fact's sheet
+    cannot be read, or that sheet has a failed answer."""
+    newest = facts[-1].submission_id if facts else None
     cited = {f.submission_id: f.event_id for f in facts if f.submission_id is not None}
-    if not cited or confidentiality.hidden_among(conn, list(cited), _LOWEST):
+    if newest is None or confidentiality.hidden_among(conn, list(cited), _LOWEST):
         return True
     rows = conn.execute(_PLACES, {"ids": list(cited.values())})
     places = {str(r.event_id): int(r.seq) for r in rows}
     states = sheet_states(conn, list(cited))
     if any(sheet_ended(*states[sheet], places[fact]) for sheet, fact in cited.items()):
         return True
-    newest = next(f.submission_id for f in reversed(facts) if f.submission_id is not None)
     row = conn.execute(_SHEET, {"id": newest}).one()
     if confidentiality.hidden_among(conn, [str(row.template_id)], _LOWEST):
         return True

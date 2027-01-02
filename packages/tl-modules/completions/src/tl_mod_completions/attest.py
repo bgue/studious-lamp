@@ -41,13 +41,9 @@ def attest(conn: Connection, system_id: str, step_key: str) -> dict[str, Any]:
     return found
 
 
-def covered(
-    conn: Connection, system_id: str, step_key: str, signed_at: int | None = None
-) -> dict[str, Any] | None:
+def covered(conn: Connection, system_id: str, step_key: str) -> dict[str, Any] | None:
     """``attest``, or ``None`` where it raises: also when a check sheet it would speak of is hidden
-    from the lowest viewer. ``signed_at`` is the place of a standing signature in the ledger: an
-    earlier fact's sheet that has not changed since is not named. The holds let nothing be signed
-    over such a sheet, so one that was already dead then was signed before they asked for it."""
+    from the lowest viewer."""
     with confidentiality.use_viewer(confidentiality.LOWEST):
         system = holds.systems_of(conn, [system_id]).get(system_id)
         own = tagged.travelers_of(conn, [system_id]).get(system_id)
@@ -69,7 +65,7 @@ def covered(
             for s in t.steps
             if s.state != WAIVED
         ]
-        found = _ended(conn, [signed, *asked], signed_at)
+        found = _ended(conn, [signed, *asked])
         if found is None:
             return None
         ended, earlier = found
@@ -109,7 +105,7 @@ def covered(
 
 
 def _ended(
-    conn: Connection, records: Iterable[holds.Recorded | None], signed_at: int | None
+    conn: Connection, records: Iterable[holds.Recorded | None]
 ) -> tuple[dict[str | None, bool], list[str]] | None:
     """Fact id to whether its check sheet no longer stands as recorded, for the facts that name one;
     and the sheets that only earlier facts cite and that no longer stand. ``None`` when a sheet is
@@ -126,8 +122,6 @@ def _ended(
         sheet
         for r in found
         for sheet, seq in r.cited.items()
-        if sheet != r.sheet
-        and holds.sheet_ended(*states[sheet], seq)
-        and (signed_at is None or states[sheet][1] > signed_at)
+        if sheet != r.sheet and holds.sheet_ended(*states[sheet], seq)
     }
     return ended, sorted(earlier)
