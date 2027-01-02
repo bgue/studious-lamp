@@ -3,9 +3,11 @@
 The fingerprint is over every member tag, the steps of each counted member's ITR traveler with
 their newest fact and check sheet, and the fact and sheet of the signed step. Of a sheet it says
 which one it is and whether it still stands as it was recorded: accepting it changes nothing, and
-the sheet of a waived step is not asked, as the holds do not ask it (Q41). Items, clocks, the reader
-and the signed step's own state are left out. It covers the counts, so the same code means the same
-counts. No tag number or answer is copied.
+the sheet of a waived step is not asked, as the holds do not ask it (Q41). A sheet that only an
+earlier fact of an attempt cites is named only when it no longer stands, so the code of records
+whose sheets all stand is the one worked out before every sheet was asked. Items, clocks, the
+reader and the signed step's own state are left out. It covers the counts, so the same code means
+the same counts. No tag number or answer is copied.
 
 The code holds no attempt number: the ``seen`` fact ids bind a confirm to its attempt. A step
 signed with no record gives the same code again after a withdrawal when nothing else changed; a
@@ -39,9 +41,13 @@ def attest(conn: Connection, system_id: str, step_key: str) -> dict[str, Any]:
     return found
 
 
-def covered(conn: Connection, system_id: str, step_key: str) -> dict[str, Any] | None:
+def covered(
+    conn: Connection, system_id: str, step_key: str, signed_at: int | None = None
+) -> dict[str, Any] | None:
     """``attest``, or ``None`` where it raises: also when a check sheet it would speak of is hidden
-    from the lowest viewer."""
+    from the lowest viewer. ``signed_at`` is the place of a standing signature in the ledger: an
+    earlier fact's sheet that has not changed since is not named. The holds let nothing be signed
+    over such a sheet, so one that was already dead then was signed before they asked for it."""
     with confidentiality.use_viewer(confidentiality.LOWEST):
         system = holds.systems_of(conn, [system_id]).get(system_id)
         own = tagged.travelers_of(conn, [system_id]).get(system_id)
@@ -63,9 +69,10 @@ def covered(conn: Connection, system_id: str, step_key: str) -> dict[str, Any] |
             for s in t.steps
             if s.state != WAIVED
         ]
-        ended = _ended(conn, [signed, *asked])
-        if ended is None:
+        found = _ended(conn, [signed, *asked], signed_at)
+        if found is None:
             return None
+        ended, earlier = found
         counts = {
             "tags": len(plan),
             "tags_without_itr": sum(p.state == "no_route" for p in plan),
@@ -95,19 +102,32 @@ def covered(conn: Connection, system_id: str, step_key: str) -> dict[str, Any] |
             if signed is None
             else [signed.event_id, signed.sheet, ended.get(signed.event_id)],
             "counts": counts,
+            **({"earlier": earlier} if earlier else {}),
         }
         canonical = json.dumps(document, sort_keys=True, separators=(",", ":"))
         return {"hash": hashlib.sha256(canonical.encode()).hexdigest(), "counts": counts}
 
 
 def _ended(
-    conn: Connection, records: Iterable[holds.Recorded | None]
-) -> dict[str | None, bool] | None:
+    conn: Connection, records: Iterable[holds.Recorded | None], signed_at: int | None
+) -> tuple[dict[str | None, bool], list[str]] | None:
     """Fact id to whether its check sheet no longer stands as recorded, for the facts that name one;
-    ``None`` when a sheet is hidden."""
-    named = [(r.event_id, r.sheet, r.seq) for r in records if r is not None and r.sheet is not None]
-    sheets = sorted({sheet for _, sheet, _ in named})
+    and the sheets that only earlier facts cite and that no longer stand. ``None`` when a sheet is
+    hidden."""
+    found = [r for r in records if r is not None]
+    sheets = sorted({sheet for r in found for sheet in r.cited})
     if confidentiality.hidden_among(conn, sheets, confidentiality.LOWEST):
         return None
     states = holds.sheet_states(conn, sheets)
-    return {fact: holds.sheet_ended(*states[sheet], seq) for fact, sheet, seq in named}
+    ended: dict[str | None, bool] = {
+        r.event_id: holds.sheet_ended(*states[r.sheet], r.seq) for r in found if r.sheet is not None
+    }
+    earlier = {
+        sheet
+        for r in found
+        for sheet, seq in r.cited.items()
+        if sheet != r.sheet
+        and holds.sheet_ended(*states[sheet], seq)
+        and (signed_at is None or states[sheet][1] > signed_at)
+    }
+    return ended, sorted(earlier)
