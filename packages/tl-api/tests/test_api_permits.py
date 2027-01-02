@@ -512,6 +512,18 @@ def test_detected_keys_read_lapsed_in_one_call(shown: Shown, asked: list[list[st
     assert asked == []
 
 
+def test_writing_a_post_that_names_a_permit_asks_for_no_state(
+    shown: Shown, asked: list[list[str]]
+) -> None:
+    """A fault of the hook must not refuse a post."""
+    body = {"scope": f"project:{PROJECT}", "body": f"see #{shown.keys['active']}"}
+    made = shown.rig.client("uma").post("/commands/PostToFeed", json=body)
+    assert made.status_code == 200, made.text
+    post = shown.get("uma", f"/feed/posts/{made.json()['stream_id']}", scope=body["scope"])
+    assert post["record_ids"] == [shown.ids["active"]]  # the key was resolved
+    assert asked == []
+
+
 def test_the_workflow_label_reads_lapsed_and_the_state_stays(
     shown: Shown, asked: list[list[str]]
 ) -> None:

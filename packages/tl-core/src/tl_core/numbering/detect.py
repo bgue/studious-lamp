@@ -97,9 +97,9 @@ def resolve_chips(
     with ``record_id=None``. Matches that resolve to ``exclude_id`` (the record being edited) are
     dropped. With ``linked_to`` the chip carries the status of the live (not retracted) link between
     that record and the chip's record, in either direction; a ``linked_to`` that is a record, or a
-    post about a record, the viewer may not read counts as an unknown id (ADR-0016).
+    post about a record, the viewer may not read counts as an unknown id (ADR-0016). ``status`` is
+    the stored state: a feed post is parsed with this too, and asks for no state.
     """
-    now = shown_state.utcnow()
     if linked_to is not None:
         tagged = uow.conn().execute(_TAGGED_SQL, {"id": linked_to}).scalars().all()
         if confidentiality.hidden_among(uow.conn(), [linked_to, *tagged]):
@@ -135,14 +135,6 @@ def resolve_chips(
                 link_status=link_status,
             )
         )
-    shown_state.apply(
-        uow.conn(),
-        [chip for chip in chips if chip.record_id is not None],
-        now,
-        id_of=lambda c: c.record_id or "",
-        type_of=lambda c: c.record_type or "",
-        put=lambda c, state: setattr(c, "status", state),
-    )
     return chips
 
 
@@ -158,13 +150,23 @@ def suggest_chips(
 
     ``patterns`` defaults to ``get_numbering().for_scope(scope)``. ``linked_to`` is both the record
     to test links against and the record to leave out of the result (a record is not suggested to
-    link to itself).
+    link to itself). ``status`` is the shown state (``tl_core.shown_state``).
     """
+    now = shown_state.utcnow()
     applicable = patterns if patterns is not None else get_numbering().for_scope(scope)
-    return resolve_chips(
+    chips = resolve_chips(
         uow,
         scope,
         detect_keys(text_, applicable),
         linked_to=linked_to,
         exclude_id=linked_to,
     )
+    shown_state.apply(
+        uow.conn(),
+        [chip for chip in chips if chip.record_id is not None],
+        now,
+        id_of=lambda c: c.record_id or "",
+        type_of=lambda c: c.record_type or "",
+        put=lambda c, state: setattr(c, "status", state),
+    )
+    return chips
