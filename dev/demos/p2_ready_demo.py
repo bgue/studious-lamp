@@ -261,6 +261,10 @@ def text(world: World) -> str:
         want = {"error": "invalid_argument", "message": NUL_MESSAGE}
         check(status == 422 and got == want, f"%00 in {path}: {status} {got}")
     ok("%00 as the project of travelers, assignments and a register: 422, fixed body")
+    for path in ("records", "records/count", "feed", "events"):
+        status, got = api.get(f"/{path}?scope=project:%00")
+        check(status == 422 and got == want, f"%00 in the query of {path}: {status} {got}")
+    ok("%00 in the project a query names, records, count, feed and events: the same")
     [(failed, _, said)] = agent_calls([("list_register", {"project": "\x00", "register": "welds"})])
     check(failed and "must not hold a null character" in said, f"MCP: {failed} {said}")
     ok("MCP list_register with a null character: the fixed refusal")
@@ -291,7 +295,7 @@ def text(world: World) -> str:
     check(said_cli[0] == said_cli[1], f"the CLI answers differ: {said_cli}")
     check(world.events() == before, "a refused void wrote events")
     ok("tl traveler void: the same text for both; nothing written")
-    return "%00 in a project is 422; a record id in a void reason is refused, hidden as never made"
+    return "%00 in a path or a query is 422; a record id in a void reason is refused, hidden or not"
 
 
 # --- clause 5: the check page ---------------------------------------------------------------------
