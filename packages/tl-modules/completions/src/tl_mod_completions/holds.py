@@ -11,14 +11,13 @@ one flag (``readable``): no id, key, type or number.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Final, NamedTuple
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
 from tl_core.modules import ModuleHookError
 from tl_mod_quality.api import OpenItems, open_category_a
-from tl_mod_quality.handlers.issue_shown import form_changed
 from tl_mod_quality.insp_rules import failed_questions
 from tl_mod_route.handlers.common import Fact, attempt_facts, facts_of
 from tl_mod_route.names import (
@@ -48,11 +47,11 @@ _LINKS = text(
     "SELECT to_id, COUNT(*) AS n FROM cur_links WHERE to_id IN :ids "
     "AND relation = 'belongs_to' AND source = 'module' AND status <> 'retracted' GROUP BY to_id"
 ).bindparams(bindparam("ids", expanding=True))
-_SHEET = text(
-    f"SELECT s.template_id, s.answers_json, r.status FROM {SUBMISSION_TABLE} s "
-    "JOIN cur_core_record r ON r.id = s.id WHERE s.id = :id AND r.voided = :no"
-)
+_SHEET = text(f"SELECT template_id, answers_json FROM {SUBMISSION_TABLE} WHERE id = :id")
 _FIELDS = text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id")
+_PLACES = text("SELECT event_id, seq FROM events WHERE event_id IN :ids").bindparams(
+    bindparam("ids", expanding=True)
+)
 # the check sheets of the ITR steps, for any number of travelers in a fixed number of statements
 _RECORDS = text(
     "SELECT stream_id, event_id, seq, payload FROM events "
@@ -221,8 +220,8 @@ def _counted(plan: Sequence[tagged.Planned]) -> list[tagged.Planned]:
 
 def _sheets(conn: Connection, counted: Sequence[tagged.Planned]) -> _Sheets:
     """Where the check sheets of the confirmed steps stand, for the members of every subsystem at
-    once: the newest fact of the attempt names the sheet. A waived step and a step with no sheet are
-    skipped (Q41)."""
+    once: every sheet cited in the attempt, against the newest fact that cites it. A waived step
+    and a fact with no sheet are skipped (Q41)."""
     steps = [
         (p.traveler.traveler_id, s.key, s.attempt)
         for p in counted
@@ -232,9 +231,10 @@ def _sheets(conn: Connection, counted: Sequence[tagged.Planned]) -> _Sheets:
     ]
     newest = newest_records(conn, [traveler for traveler, _, _ in steps])
     named = [
-        (step[0], found.sheet, found.seq)
+        (step[0], sheet, seq)
         for step in steps
-        if (found := newest.get(step)) is not None and found.sheet is not None
+        if (found := newest.get(step)) is not None
+        for sheet, seq in found.cited.items()
     ]
     hidden = confidentiality.hidden_among(conn, [sheet for _, sheet, _ in named], _LOWEST)
     unread = {traveler for traveler, sheet, _ in named if sheet in hidden}
@@ -248,11 +248,13 @@ def _sheets(conn: Connection, counted: Sequence[tagged.Planned]) -> _Sheets:
 
 
 class Recorded(NamedTuple):
-    """The newest fact of an attempt, as the traveler's own stream holds it."""
+    """The newest fact of an attempt, as the traveler's own stream holds it, and the sheets the
+    attempt cites."""
 
     event_id: str
     seq: int
     sheet: str | None
+    cited: Mapping[str, int]  # each sheet of any fact to the place of the newest fact citing it
 
 
 def newest_records(
@@ -260,13 +262,17 @@ def newest_records(
 ) -> dict[tuple[str, str, int], Recorded]:
     """``(traveler, step key, attempt)`` to its newest fact. The caller read each traveler."""
     newest: dict[tuple[str, str, int], Recorded] = {}
+    cited: dict[tuple[str, str, int], dict[str, int]] = {}
     for batch in _batches(sorted(set(travelers))):
         for row in conn.execute(_RECORDS, {"ids": batch, "kind": STEP_RECORDED}):
             body = row.payload
             body = json.loads(body) if isinstance(body, str | bytes) else body
             sheet = (body.get("evidence") or {}).get("submission_id")
             at = (str(row.stream_id), str(body["step_key"]), int(body["attempt"]))
-            newest[at] = Recorded(str(row.event_id), int(row.seq), sheet)
+            sheets = cited.setdefault(at, {})
+            if sheet is not None:
+                sheets[sheet] = int(row.seq)
+            newest[at] = Recorded(str(row.event_id), int(row.seq), sheet, sheets)
     return newest
 
 
@@ -314,19 +320,24 @@ def signed_steps(traveler: SubjectTraveler) -> list[str]:
 
 
 def _failed(conn: Connection, facts: Sequence[Fact]) -> bool:
-    """Whether the newest fact of an attempt does not show a walkdown without a failed answer: it
-    names no sheet, the sheet or its template cannot be read, the sheet stands returned or voided or
-    was sent again since, or an answer fails."""
-    sheet = facts[-1].submission_id if facts else None
-    if sheet is None or confidentiality.hidden_among(conn, [sheet], _LOWEST):
+    """Whether the facts of an attempt do not show a walkdown without a failed answer: the newest
+    fact names no sheet; one of the cited sheets cannot be read, stands returned or voided, or was
+    sent again since the newest fact that cites it; or the template of the newest fact's sheet
+    cannot be read, or that sheet has a failed answer."""
+    newest = facts[-1].submission_id if facts else None
+    cited = {f.submission_id: f.event_id for f in facts if f.submission_id is not None}
+    if newest is None or confidentiality.hidden_among(conn, list(cited), _LOWEST):
         return True
-    row = conn.execute(_SHEET, {"id": sheet, "no": False}).first()
-    if row is None or row.status not in SHEET_STANDS:
+    rows = conn.execute(_PLACES, {"ids": list(cited.values())})
+    places = {str(r.event_id): int(r.seq) for r in rows}
+    states = sheet_states(conn, list(cited))
+    if any(sheet_ended(*states[sheet], places[fact]) for sheet, fact in cited.items()):
         return True
+    row = conn.execute(_SHEET, {"id": newest}).one()
     if confidentiality.hidden_among(conn, [str(row.template_id)], _LOWEST):
         return True
     fields = conn.execute(_FIELDS, {"id": row.template_id}).scalar_one_or_none()
-    if fields is None or form_changed(conn, [facts[-1]]):
+    if fields is None:
         return True
     return bool(failed_questions(_json(fields), _json(row.answers_json)))
 

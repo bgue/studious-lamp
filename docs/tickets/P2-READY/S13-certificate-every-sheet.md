@@ -14,7 +14,7 @@ NEWEST fact of the attempt that cites it. Facts without a sheet do not count; wa
    the lowest viewer does not read any one of them. Hidden ids leave before their state is asked, as now.
 2. `holds._failed` (walkdown): failed when any cited sheet ended, or cannot be read, or has a failed answer that a later
    fact's sheet does not answer. **Decide simply:** every cited sheet must stand; the failed answers are read from the
-   newest cited sheet, as now. An attempt with no sheet at all fails, as now.
+   newest fact's sheet, as now. A newest fact with no sheet fails, as now.
 3. `attest.py` (the sign code): find what it covers. If it covers the newest record only, it covers every cited sheet's
    state too, so that a change between the preview and the signature is refused. A signature made before this change must
    still verify and must not read as "changed since": prove it with a test on an attestation stored in the old form.

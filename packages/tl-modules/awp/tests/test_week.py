@@ -7,8 +7,10 @@ from datetime import date
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.modules import ConfidentialSource, confidential_sources
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
 from tl_mod_awp import errors
@@ -156,6 +158,54 @@ def test_outcomes_are_checked_and_correctable_until_closed(ww: WeekWorld) -> Non
     refuses(errors.WeekStateError, lambda: ww.outcome(plan, a, "missed", "Weather"))
     with pytest.raises(ValidationError):
         ww.outcome(plan, a, "late")
+
+
+def test_an_outcome_tells_nothing_of_a_hidden_commitment(
+    ww: WeekWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hidden committed package, a hidden one outside the plan, an unknown id and a readable
+    one outside the plan answer the same words and write nothing; a cleared actor records."""
+    plan = ww.open()
+    committed, readable, outside = ww.issued(), ww.issued(), ww.issued()
+    ww.commit(plan, committed)
+    ww.commit(plan, readable)
+    hidden = ww.issued()
+    _restrict(ww, monkeypatch, committed, hidden)
+    before = (ww.snapshot(), _events(ww, plan))
+
+    for iwp in (committed, hidden, new_ulid(), outside):
+        # a bad reason would be told apart if any later rule ran first
+        for outcome, reason in (("done", None), ("missed", None), ("done", "Weather")):
+            got = refuses(
+                errors.WeekRuleError,
+                lambda i=iwp, o=outcome, r=reason: ww.outcome(plan, i, o, r),  # type: ignore[misc]
+            )
+            assert str(got) == "weekly plan: the package is not committed in this week"
+    assert (ww.snapshot(), _events(ww, plan)) == before
+
+    ww.outcome(plan, readable, "done")
+    with cf.use_viewer(cf.Viewer(actor="user:uma", level=1, account="user:uma")):
+        ww.outcome(plan, committed, "done")
+    assert {r["outcome"] for r in ww.commitments(plan)} == {"done"}
+
+
+def _restrict(ww: WeekWorld, monkeypatch: pytest.MonkeyPatch, *iwps: str) -> None:
+    """The packages are restricted: the lowest viewer cannot read them (a test source)."""
+    ids = [str(r["id"]) for r in ww.w.rows("SELECT id FROM cur_awp_iwp")]
+    with open_uow(ww.w.db) as uow:
+        conn = uow.conn()
+        conn.execute(text("CREATE TABLE wk_iwp_class (id TEXT PRIMARY KEY, cls TEXT)"))
+        for row_id in ids:
+            cls = "restricted" if row_id in iwps else "internal"
+            conn.execute(text("INSERT INTO wk_iwp_class VALUES (:i, :c)"), {"i": row_id, "c": cls})
+    source = ConfidentialSource(
+        record_types=frozenset({"awp.IWP"}),
+        table="wk_iwp_class",
+        id_column="id",
+        class_column="cls",
+    )
+    real = confidential_sources()
+    monkeypatch.setattr(cf, "confidential_sources", lambda: [*real, source])
 
 
 def miss_reasons_of(ww: WeekWorld) -> list[str]:

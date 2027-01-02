@@ -32,7 +32,7 @@ def listed(w: Any, name: str, *, all_statuses: bool = False) -> list[Any]:
 
 
 def count_line(n: int) -> str:
-    return present.web_summary(f"{n} proposals · from the oldest 500 filed")
+    return present.web_summary(f"{n} proposals · at most the oldest 500")
 
 
 def labels_for(w: Any, name: str) -> Any:
