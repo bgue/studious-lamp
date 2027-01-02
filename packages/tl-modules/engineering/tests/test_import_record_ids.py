@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from test_import_apply import HEADER, MAPPING, SCOPE
 from tl_adapters.db import DbTarget, open_uow
 from tl_core.text import MSG_RECORD_ID
 from tl_core.util import new_ulid
@@ -13,7 +14,6 @@ from tl_mod_engineering.imports.diff import plan_import
 from tl_mod_engineering.imports.mapping import read_rows
 from tl_mod_engineering.imports.model import ImportPlan
 from tl_mod_engineering.testing import seed_registry
-from test_import_apply import HEADER, MAPPING, SCOPE
 
 pytestmark = pytest.mark.usefixtures("fixture_schemas")
 ID = new_ulid()

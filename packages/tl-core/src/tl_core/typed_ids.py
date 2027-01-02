@@ -119,9 +119,7 @@ def _is_reference(kind: str, names: list[str]) -> bool:
     return False
 
 
-def _read_as(
-    kind: str, value: Mapping[str, Any], names: list[str]
-) -> tuple[str, list[str]] | None:
+def _read_as(kind: str, value: Mapping[str, Any], names: list[str]) -> tuple[str, list[str]] | None:
     """The command whose rows judge the field ``names``, and its path there. ``target_args`` of
     ``CreateFromFragment`` is the body of the command ``target_command`` names; ``None``, no name
     is a reference, when it is no mapping or no module proposes that command."""

@@ -43,8 +43,9 @@ def plan_import(conn: Connection, scope: str, rows: list[ImportRow]) -> ImportPl
 
     A row is **invalid** when it carries problems from the mapping, has no title, repeats a number
     an earlier row of the file has, would register a record id in a text, or breaks a rule of
-    ``RegisterDocument`` (``register_problems``); its reasons are added to its ``problems``. A valid row whose number the
-    scope already holds is **exists** (listed by number, once); the others are **new**.
+    ``RegisterDocument`` (``register_problems``); its reasons are added to its ``problems``. A valid
+    row whose number the scope already holds is **exists** (listed by number, once); the others are
+    **new**.
     """
     plan = ImportPlan()
     first_line: dict[str, int] = {}  # number to the line it first appeared on

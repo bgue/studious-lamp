@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from docworld import World
+from test_imports_apply import SCOPE, TEMPLATE, apply, loaded
 from tl_adapters.db import open_uow
 from tl_core.text import MSG_RECORD_ID
 from tl_core.util import new_ulid
@@ -11,7 +12,6 @@ from tl_mod_documents.imports.apply import ImportRefusedError
 from tl_mod_documents.imports.diff import plan_import
 from tl_mod_documents.imports.mapping import load_mapping, read_rows
 from tl_mod_documents.imports.model import ImportPlan
-from test_imports_apply import SCOPE, TEMPLATE, apply, loaded
 
 __all__ = ["loaded"]
 

@@ -609,6 +609,8 @@ def test_a_command_the_model_refuses_is_a_clean_refusal_of_the_publication(
     events = ready.scalar("SELECT COUNT(*) FROM events")
     monkeypatch.setattr(publish, patched, _refused_by_the_model)
     fields = {"derived_id": derived.id, "expected_content_rev": derived.content_rev}
+    command: Any
+    handler: Any
     command, handler = (
         (PublishDerivedTags, handle_publish_derived_tags)
         if patched == "apply_tag_plan"

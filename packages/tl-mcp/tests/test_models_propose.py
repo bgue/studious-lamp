@@ -252,9 +252,7 @@ def _punch(env: Env) -> str:
 def test_a_reference_in_target_args_files_and_a_person_accepts_it(agent: Env) -> None:
     subject = _punch(agent)
     plan = {"title": "Hold point", "subject_id": subject, "point": "hold"}
-    filed = file_punch(
-        agent, agent.open_model, target_command="PlanInspection", target_args=plan
-    )
+    filed = file_punch(agent, agent.open_model, target_command="PlanInspection", target_args=plan)
     assert accept(agent, filed, "user:dc").status == "accepted"
     source = agent.world.document("D-900")
     again = {"subject": "From a document", "from_record_id": source}
