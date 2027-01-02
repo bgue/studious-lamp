@@ -30,3 +30,16 @@ The two handlers (and `issue.py` for a preflight), their tests, `docs/runbooks/t
 
 ## Gate
 `just check`; `just gate packages/tl-modules/quality/tests packages/tl-modules/techreg/tests`.
+
+## Part B, round 2 (owner's yes to the protected test line: 2027-01-02)
+Base: this branch with p2/register merged in; `tests/confidentiality/test_techreg_rows.py` is changed (orchestrator).
+Left: the kit's conformance suites restrict as `lead`, who may no longer do so. `KitCase` names, per command,
+the actor that runs it (default `lead`): an actor cleared to read restricted records, with the module's
+`superuser`, used only where the command asks for it. `lead` stays uncleared, so the hidden-record rules keep
+their meaning; the rule that a hidden target answers as a missing one still runs as `lead`. A module that names
+nothing behaves as before, byte for byte. techreg names it for `SetItemClass`.
+No change in `classify.py` unless a red test proves a fault. Nothing in `tests/confidentiality` is edited further.
+Tests: `tests/kit` green with its own toy module for the new name (one test that fails without it), techreg
+`test_conformance.py` green. Gate: `tests/kit` (without the tmp retention option), all of techreg,
+`test_techreg_rows.py` and `test_techreg_sections.py`, on SQLite; techreg's conformance and class tests on
+Postgres; `just check`. Update the report's Blocked section.

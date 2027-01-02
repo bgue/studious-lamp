@@ -8,6 +8,9 @@ One case covers one record that is acted on: the one ``make`` makes. A module th
 records gives one case each, ``kit_tests(first, second)``. A value of ``answers`` may
 be a function of the :class:`~tl_testkit.kit.world.KitWorld`, for what only a run knows (the id
 of a record a command takes).
+
+Commands run as ``lead``, who reads no restricted record. A command that refuses such a person
+names ``CLEARED`` in ``KitCase.actors``.
 """
 
 from __future__ import annotations
@@ -55,7 +58,15 @@ from tl_tui import kit_ui
 from tl_tui.display import Labels
 
 from tl_testkit.kit.review import review_lines
-from tl_testkit.kit.world import LEAD, OTHER_SCOPE, READER, SCOPE, WORKER, KitWorld
+from tl_testkit.kit.world import (
+    CLEARED,
+    LEAD,
+    OTHER_SCOPE,
+    READER,
+    SCOPE,
+    WORKER,
+    KitWorld,
+)
 
 __all__ = ["KitCase", "RULES", "UNION", "check", "check_union", "kit_tests", "review_lines"]
 
@@ -98,6 +109,10 @@ class KitCase:
     before: Mapping[str, Callable[[KitWorld, str], None]] = field(
         default_factory=dict[str, Callable[[KitWorld, str], None]]
     )
+    #: command -> who runs it in place of ``lead``: ``CLEARED``, who reads restricted records and
+    #: holds the module's ``superuser``. Only for a command that refuses an uncleared person. The
+    #: refusals of ``not_found``, ``word_missing`` and the offers of others are asked as before
+    actors: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 class _Suite:
@@ -128,7 +143,7 @@ class _Suite:
         command: CommandIR,
         record_id: str,
         *,
-        who: str = LEAD,
+        who: str | None = None,  # the case's actor of the command
         scope: str = SCOPE,
         version: int | None = None,
         fields: dict[str, Any] | None = None,
@@ -138,6 +153,7 @@ class _Suite:
             given = {**given, command.target: record_id}
             if version is not None:
                 given["expected_version"] = version
+        who = who or self.case.actors.get(command.name, LEAD)
         return self.world.call(command.name, who=who, scope=scope, **given)
 
     def state(self, record_id: str) -> str:
@@ -424,6 +440,16 @@ def generated_lines(s: _Suite) -> None:
     )
 
 
+def _needs_its_actor(s: _Suite, command: CommandIR, record_id: str) -> None:
+    """A command of ``KitCase.actors`` is one the lead is refused: an entry not needed fails."""
+    if command.name not in s.case.actors:
+        return
+    exc = s.refusal(lambda: s.act(command, record_id, who=LEAD))
+    assert isinstance(exc, ForbiddenError), (
+        f"actors names {command.name}, which {LEAD} is not forbidden: {exc or 'it ran'}"
+    )
+
+
 def commands_work(s: _Suite) -> None:
     known = {c.name for c in s.kit.commands}
     named = {*s.case.answers, *(n for path in s.case.paths.values() for n in path)}
@@ -453,8 +479,15 @@ def commands_work(s: _Suite) -> None:
     keys |= {f"{c.name}{leg}" for c in s.acts() for leg in (_VERSION, _OFFERS)}
     stray = sorted(set(s.case.exempt) - keys - {r.name for r in s.kit.records})
     assert not stray, f"exempt names no record input or reference column, and no record: {stray}"
+    stray = sorted(
+        f"{name}: {who}"
+        for name, who in s.case.actors.items()
+        if name not in known or who != CLEARED
+    )
+    assert not stray, f"actors names no command, or a person who is not {CLEARED}: {stray}"
     s.acted()
     for command in s.creates():
+        _needs_its_actor(s, command, "")
         made = s.act(command, "")
         record = s.kit.record(command.record)
         assert s.record_of(made.stream_id) == record, f"{command.name} made another record"
@@ -469,6 +502,8 @@ def commands_work(s: _Suite) -> None:
     for command in s.acts():
         for state in command.states or ("",):
             record_id = s.reach(state, command.name)
+            if state == (command.states or ("",))[0]:
+                _needs_its_actor(s, command, record_id)
             before = s.world.version(record_id)
             try:
                 result = s.act(command, record_id, version=before)
@@ -557,7 +592,7 @@ def not_found(s: _Suite) -> None:
         def run(target: str, scope: str = SCOPE) -> tuple[str, str]:
             return _answer(
                 s,
-                lambda: s.act(command, target, scope=scope, fields=fields),  # noqa: B023
+                lambda: s.act(command, target, who=LEAD, scope=scope, fields=fields),  # noqa: B023
             )
 
         answers = {
@@ -627,7 +662,7 @@ def _input_not_found(s: _Suite, command: CommandIR, item: InputIR) -> None:
 
     def give(value: str, scope: str = SCOPE) -> tuple[str, str]:
         fields = {**s.fields(command.name), item.name: value}
-        return _answer(s, lambda: s.act(command, target, scope=scope, fields=fields))
+        return _answer(s, lambda: s.act(command, target, who=LEAD, scope=scope, fields=fields))
 
     answers = {"missing": give(new_ulid())}
     leg = f"{command.name}.{item.name}{_WRONG_TYPE}"
@@ -716,7 +751,8 @@ def offers(s: _Suite) -> None:
             ready = [n for n in s.case.before if n in _offers(s, s.reach(state, n), who)]
             for name in dict.fromkeys([*offered, *ready]):
                 fresh = s.reach(state, name)
-                exc = s.refusal(lambda: s.act(mine[name], fresh, who=who))  # noqa: B023
+                by = None if who == LEAD else who  # the lead's offer runs as the case says
+                exc = s.refusal(lambda: s.act(mine[name], fresh, who=by))  # noqa: B023
                 # without states no refusal can be told from one for the state: none passes
                 refused = (ForbiddenError, *state_errors) if record.states else (Exception,)
                 assert not isinstance(exc, refused), (
@@ -1456,7 +1492,7 @@ def _installed(case: KitCase, db: DbTarget, *, ledger: bool, partial: bool) -> I
             lines = review_lines(suite.kit)
             assert not lines, "the review lists still need:\n" + "\n".join(lines)
             create_schema(db)
-            suite.world.people()
+            suite.world.people(cleared=bool(case.actors))
         try:
             yield suite
         finally:

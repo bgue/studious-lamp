@@ -7,7 +7,7 @@ S8 p mrg f bc8ec2fe9 first text of an edited post
 S9 p mrg f 8a478a2b8 every cited sheet must stand
 S3 p disp f 2b88c5946 round 4: G1 HI, G2 MD, G3 LO; one protected line held (ADR-0103)
 S5 p mrg f 5516987a2 impact report counts travelers
-S6 p mrg f cab27d741 part A calibration; part B held (ADR-0103), p2/ready-s6b
+S6 p mrg f a19da43a9 part A calibration, part B who may restrict
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
 S4 p mrg f 41cc61315 check page links; every recorder

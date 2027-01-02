@@ -49,7 +49,7 @@ def _spool(register: Register, iso: str) -> str:
 
 
 def _restrict(register: Register, item: str) -> None:
-    register.call("SetItemClass", item=item, item_class="restricted", reason="client")
+    register.call("SetItemClass", who="ada", item=item, item_class="restricted", reason="client")
 
 
 def _refused(

@@ -2,7 +2,9 @@
 
 ``lead`` holds ``superuser`` in every module (so every word but ``admin``), ``worker`` is a plain
 user, ``reader`` holds only ``viewer`` in the module under test and ``ada`` is the administrator.
-None of the first three reads restricted records. Commands run as the API dispatcher runs them:
+None of the first three reads restricted records. ``CLEARED`` is a document controller, who does;
+where a case names that person as the actor of a command, they also hold ``superuser`` in the
+module under test. Commands run as the API dispatcher runs them:
 the access word, the intent, the handler as the person's viewer, one unit of work each.
 """
 
@@ -35,6 +37,7 @@ from tl_core.util import new_ulid
 SCOPE = "project:P123"
 OTHER_SCOPE = "project:P999"
 LEAD, WORKER, READER = "lead", "worker", "reader"
+CLEARED = "dora"
 _PASSWORD = "correct horse battery"
 #: The suite's own class table, for a record type that no source classes (``KitWorld._stand_in``).
 _STAND_IN, _WITHHELD = "kit_suite_classes", "kit_suite_withheld"
@@ -66,15 +69,17 @@ class KitWorld:
 
     # --- people -------------------------------------------------------------------------------
 
-    def people(self) -> None:
+    def people(self, *, cleared: bool = False) -> None:
         self._person("ada", ("admin",))
         self._person(LEAD, ("user",))
         self._person(WORKER, ("user",))
         self._person(READER, ("user",))
-        self._person("dora", ("user", "document_controller"))
+        self._person(CLEARED, ("user", "document_controller"))
         for spec in load_modules():
             self._grant(LEAD, spec.name, "superuser")
         self._grant(READER, self.module, "viewer")
+        if cleared:
+            self._grant(CLEARED, self.module, "superuser")
 
     def _person(self, name: str, roles: tuple[str, ...]) -> None:
         with open_uow(self.db) as uow:
