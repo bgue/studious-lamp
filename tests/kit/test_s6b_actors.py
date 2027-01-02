@@ -66,11 +66,19 @@ def test_a_module_that_names_nothing_is_refused(new_db: NewDb, ran: list[tuple[s
         check(CASE, "commands_work", new_db())
 
 
+def test_an_entry_the_lead_does_not_need_fails(new_db: NewDb) -> None:
+    """Without the toy guard the lead runs the command: the entry would only hide the lead."""
+    with pytest.raises(AssertionError, match=f"actors names {GUARDED}, which lead is not"):
+        check(NAMED, "commands_work", new_db())
+
+
 def test_only_the_named_command_runs_as_the_cleared_actor(
     new_db: NewDb, ran: list[tuple[str, str]]
 ) -> None:
     check(NAMED, "commands_work", new_db())
-    assert {a for c, a in ran if c == GUARDED} == {f"user:{CLEARED}"}
+    # the lead tries it once and is refused
+    assert [a for c, a in ran if c == GUARDED].count(f"user:{LEAD}") == 1
+    assert {a for c, a in ran if c == GUARDED} == {f"user:{LEAD}", f"user:{CLEARED}"}
     assert {a for c, a in ran if c == "DesignScaffold"} == {f"user:{LEAD}"}
 
 

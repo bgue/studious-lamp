@@ -440,6 +440,16 @@ def generated_lines(s: _Suite) -> None:
     )
 
 
+def _needs_its_actor(s: _Suite, command: CommandIR, record_id: str) -> None:
+    """A command of ``KitCase.actors`` is one the lead is refused: an entry not needed fails."""
+    if command.name not in s.case.actors:
+        return
+    exc = s.refusal(lambda: s.act(command, record_id, who=LEAD))
+    assert isinstance(exc, ForbiddenError), (
+        f"actors names {command.name}, which {LEAD} is not forbidden: {exc or 'it ran'}"
+    )
+
+
 def commands_work(s: _Suite) -> None:
     known = {c.name for c in s.kit.commands}
     named = {*s.case.answers, *(n for path in s.case.paths.values() for n in path)}
@@ -477,6 +487,7 @@ def commands_work(s: _Suite) -> None:
     assert not stray, f"actors names no command, or a person who is not {CLEARED}: {stray}"
     s.acted()
     for command in s.creates():
+        _needs_its_actor(s, command, "")
         made = s.act(command, "")
         record = s.kit.record(command.record)
         assert s.record_of(made.stream_id) == record, f"{command.name} made another record"
@@ -491,6 +502,8 @@ def commands_work(s: _Suite) -> None:
     for command in s.acts():
         for state in command.states or ("",):
             record_id = s.reach(state, command.name)
+            if state == (command.states or ("",))[0]:
+                _needs_its_actor(s, command, record_id)
             before = s.world.version(record_id)
             try:
                 result = s.act(command, record_id, version=before)
