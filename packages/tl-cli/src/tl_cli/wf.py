@@ -15,6 +15,7 @@ from typing import Annotated, NoReturn
 import typer
 from pydantic import ValidationError
 from tl_adapters.db import DbTarget, is_postgres, open_uow
+from tl_core import shown_state
 from tl_core.ledger import ConcurrencyError
 from tl_core.links.expected import ExpectedLinkError
 from tl_core.services.errors import GuardFailedError, ServiceError
@@ -89,14 +90,16 @@ def show(
     db: DbTarget = ctx.obj
     scope = f"project:{project}"
     roles = workflow_roles_of(db, role or (), local=not is_postgres(db))
+    now = shown_state.utcnow()
     with _service_errors(), open_uow(db, readonly=True) as uow:
         row = get_record(uow, scope, key)
         if row is None:
             _fail(f"no record with key {key!r} in project {project!r}")
         found = workflow_status(uow, row["id"], roles=roles)
+        shown = shown_state.shown_states(uow.conn(), [(row["id"], row["type"])], now)
     typer.echo(f"key: {found.key}")
     typer.echo(f"workflow: {found.workflow} v{found.workflow_version}")
-    typer.echo(f"state: {found.state}")
+    typer.echo(f"state: {shown.get(row['id'], found.state)}")
     typer.echo(f"entered_at: {found.entered_at}")
     typer.echo(f"version: {found.version}")
     for option in found.options:
