@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date
 from typing import Any
 
@@ -141,6 +142,15 @@ def test_the_record_page_shows_questions_by_their_words() -> None:
     assert any(ln.startswith("Note") and "Checked and filed." in ln for ln in lines)
     panel = plain_lines(t.submission_page(sub, TPL, FIELDS, panel=True))
     assert not any("Question topic" in ln for ln in panel)  # answers are for the record screen
+
+
+def test_a_record_answer_is_what_the_reader_may_see_never_the_id() -> None:
+    stored = "01HIDDENRECORDID000000000A"
+    sub = submission(3, TPL, "Accepted", "user:rob", [{"q": "topic", "value": stored}])
+    for seen in ("P123-ITM-0001", "not available"):
+        told = dataclasses.replace(sub, lookups={"topic": seen})
+        lines = "\n".join(plain_lines(t.submission_page(told, TPL, FIELDS, PEOPLE)))
+        assert seen in lines and stored not in lines
 
 
 def test_a_list_answer_reads_joined_and_none_is_a_dash() -> None:

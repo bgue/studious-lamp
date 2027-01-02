@@ -338,8 +338,9 @@ def form_show(
             typer.echo(f"note {detail.review_note}")
         if detail.void_reason:
             typer.echo(f"void reason {detail.void_reason}")
-        for a in detail.answers:
-            typer.echo(f"{a.get('q')}  {json.dumps(a.get('value'), ensure_ascii=False)}")
+        for a in detail.answers:  # a record answer: its key or "not available", never the id
+            value = detail.lookups.get(str(a.get("q")), a.get("value"))
+            typer.echo(f"{a.get('q')}  {json.dumps(value, ensure_ascii=False)}")
         return
 
     def tpl_of(conn: Connection, viewer: Viewer) -> views.TemplateDetail:

@@ -45,6 +45,7 @@ def test_seventeen_commands_one_proposable_row_and_four_hook_kinds() -> None:
     assert set(built.actions) == {"permits.Permit"}  # P2-UX1-H1
     assert not built.offline_drafts and not built.company_roles
     assert built.commands == "tl_mod_permits.module:COMMANDS"
+    assert dict(built.shown_states) == {PERMIT: "tl_mod_permits.shown_state:shown_states"}
     assert built.read_routers == ("tl_mod_permits.routes:router",)
     assert built.tools == ("tl_mod_permits.tools:register_tools",)
     assert built.cli_groups == (
@@ -57,6 +58,7 @@ def test_seventeen_commands_one_proposable_row_and_four_hook_kinds() -> None:
 def test_every_hook_ref_starts_with_the_modules_own_package() -> None:
     built = spec()
     refs = [built.commands, *built.read_routers, *built.tools, *built.cli_groups]
+    refs += built.shown_states.values()
     assert refs and all(str(r).startswith("tl_mod_permits") for r in refs)
 
 

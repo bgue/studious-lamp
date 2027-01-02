@@ -8,12 +8,13 @@ dictionaries and models only: clients never write SQL (brief 16, "Web readiness"
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, bindparam, text
 
-from tl_core import confidentiality
+from tl_core import confidentiality, shown_state
 from tl_core.links.provider import get_vocabulary
 from tl_core.services.errors import RecordNotFoundError, UnknownRelationError
 from tl_core.unlisted import not_unlisted
@@ -109,13 +110,21 @@ def _like(word: str) -> str:
     return f"%{escaped}%"
 
 
-def links_of(uow: UnitOfWork, record_id: str, *, include_retracted: bool = False) -> list[LinkView]:
+def links_of(
+    uow: UnitOfWork,
+    record_id: str,
+    *,
+    include_retracted: bool = False,
+    now: datetime | None = None,
+) -> list[LinkView]:
     """Every link of a record in both directions, each with the label as read from this record.
 
     Retracted links (declined suggestions included) are left out unless ``include_retracted``.
     Order: outbound before inbound, then the relation's place in the vocabulary (unknown codes
-    last), then the other record's key, then ``link_id``. Raises ``RecordNotFoundError``.
+    last), then the other record's key, then ``link_id``. ``other_status`` is the shown state at
+    ``now`` (``tl_core.shown_state``). Raises ``RecordNotFoundError``.
     """
+    now = now or shown_state.utcnow()
     conn = uow.conn()
     exists = conn.execute(text("SELECT 1 FROM cur_core_record WHERE id = :id"), {"id": record_id})
     if exists.first() is None:
@@ -160,6 +169,14 @@ def links_of(uow: UnitOfWork, record_id: str, *, include_retracted: bool = False
         )
         for row in rows
     ]
+    shown_state.apply(
+        conn,
+        views,
+        now,
+        id_of=lambda v: v.other_id,
+        type_of=lambda v: v.other_type,
+        put=lambda v, state: setattr(v, "other_status", state),
+    )
     codes = get_vocabulary().codes()
     rank = {code: index for index, code in enumerate(codes)}
     views.sort(
@@ -244,6 +261,7 @@ def search_linkable(
     lists everything. Keys that start with the first word come first, then by key. Optional filters
     on ``record_type`` and ``exclude_id`` (the record being linked from).
     """
+    now = shown_state.utcnow()
     words = query.split()
     params: dict[str, Any] = {"no": False, "scope": scope, "limit": limit}
     clauses = ["r.voided = :no", "r.scope IN (:scope, 'company')"]
@@ -276,4 +294,13 @@ def search_linkable(
     rows = uow.conn().execute(text(sql), params).mappings().all()
     # not the stored count, which includes links to records this reader may not read (ADR-0016)
     counts = link_counts(uow, [row["id"] for row in rows])
-    return [LinkTarget(**dict(row), link_total=counts[row["id"]].active) for row in rows]
+    targets = [LinkTarget(**dict(row), link_total=counts[row["id"]].active) for row in rows]
+    shown_state.apply(
+        uow.conn(),
+        targets,
+        now,
+        id_of=lambda t: t.id,
+        type_of=lambda t: t.type,
+        put=lambda t, state: setattr(t, "status", state),
+    )
+    return targets

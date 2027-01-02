@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import text
+from test_form_cli_distribution import Cli
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.services import proposals
@@ -189,6 +191,26 @@ def test_display_shows_the_key_then_not_available_after_a_reclass(world: World) 
     reclass(world, target, secret)
     assert detail(world, UMA, made.stream_id).lookups == {"target": NOT_AVAILABLE}
     assert detail(world, DORA, made.stream_id).lookups == {"target": "SCF-1"}
+
+
+def test_the_command_line_prints_what_the_reader_may_see_never_the_id(
+    world: World, tmp_path: Path
+) -> None:
+    form = make_form(world, "scaffold.Scaffold")
+    target = scaffold_about(world, world.record("awp.IWP", "IWP-1"), "SCF-1")
+    made = world.submit("uma", form, answers=answers(target))
+
+    def shown(who: str) -> str:
+        args = ("show", made.stream_id, "--submission", "--project", "P123")
+        result = Cli(world, tmp_path).run(*args, who=who)
+        assert result.exit_code == 0, result.output
+        assert target not in result.output
+        return result.output
+
+    assert 'target  "SCF-1"' in shown("uma")
+    reclass(world, target, world.hidden_record("restricted"))
+    assert f'target  "{NOT_AVAILABLE}"' in shown("uma")
+    assert 'target  "SCF-1"' in shown("dora")
 
 
 def test_display_says_not_available_for_a_voided_or_a_retired_or_a_gone_target(

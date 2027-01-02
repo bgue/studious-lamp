@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -17,13 +18,17 @@ from mcp_types import CallToolResult
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_api.auth import Forbidden
+from tl_core import confidentiality as cf
+from tl_core import shown_state
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
 from tl_core.schema_provider import use_provider
 from tl_core.services import proposals
+from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.proposals import AGENT_MARK
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
+from tl_mod_permits import shown_state as permit_shown
 from tl_mod_permits import tools as permit_tools
 from tl_mod_permits.handlers import common as common_handlers
 from tl_mod_permits.handlers import permit as permit_handlers
@@ -281,3 +286,79 @@ def test_a_misleading_text_stands_after_the_permit(env: McpHarness, world: Any) 
         'location "Pump room", holder "Rob", work "Weld repair, rack 12"'
         f"{AGENT_MARK}Cold work"
     )
+
+
+def test_the_general_tools_read_a_lapsed_permit_as_lapsed(
+    env: McpHarness, world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2-READY S1: get, search, links, trace and the record resource give the shown state; a
+    permit the reader may not see never reaches the hook, a page with none never calls it."""
+    monkeypatch.setattr(permit_handlers, "now", lambda: world.at)
+    monkeypatch.setattr(common_handlers, "now", lambda: world.at)
+    permit = world.active("general")
+    secret = world.request("dora", for_record_id=world.hidden_record())
+    hub = env.create_record("HUB-1", "HUB one", scope=f"project:{PROJECT}").stream_id
+    plain = env.create_record("PLAIN-1", "PLAIN one", scope=f"project:{PROJECT}").stream_id
+    for to_id in (permit, secret):
+        with cf.system_view(), open_uow(env.db) as uow:
+            handle_add_link(
+                uow,
+                AddLink(
+                    actor="user:sue",
+                    source="test",
+                    scope=f"project:{PROJECT}",
+                    from_id=hub,
+                    to_id=to_id,
+                ),
+            )
+    calls: list[list[str]] = []
+    real = permit_shown.shown_states
+
+    def spy(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
+        calls.append(list(record_ids))
+        return real(conn, record_ids, now)
+
+    monkeypatch.setattr(permit_shown, "shown_states", spy)
+    later = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(shown_state, "utcnow", lambda: later)
+    scope = f"project:{PROJECT}"
+    uma = "user:uma"
+
+    assert as_reader(env, uma, "get_record", record=permit)["status"] == "Lapsed"
+    found = as_reader(env, uma, "search_records", scope=scope, q="status:Active")
+    assert {r["id"]: r["status"] for r in found["records"]} == {permit: "Lapsed"}
+    links = as_reader(env, uma, "get_links", record=hub)["result"]
+    assert [(v["other_id"], v["other_status"]) for v in links] == [(permit, "Lapsed")]
+    root = as_reader(env, uma, "trace", record=hub)
+    assert [(c["record_id"], c["status"]) for c in root["children"]] == [(permit, "Lapsed")]
+    own_key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=permit))
+
+    def resource(record_key: str) -> dict[str, Any]:
+        server = build_server(env.factory, actor=uma)
+        contents: list[Any] = list(
+            asyncio.run(server.read_resource(f"tl://record/{scope}/{record_key}"))
+        )
+        return json.loads(contents[0].content)
+
+    seen = resource("HUB-1")
+    assert [(v["other_id"], v["other_status"]) for v in seen["links"]] == [(permit, "Lapsed")]
+    assert resource(own_key)["record"]["status"] == "Lapsed"
+    assert calls and secret not in {i for ids in calls for i in ids}
+
+    calls.clear()
+    refused_as(env, uma, "get_record", record=secret)
+    as_reader(env, uma, "get_record", record=plain)
+    as_reader(env, uma, "search_records", scope=scope, q="title~PLAIN")
+    as_reader(env, uma, "get_links", record=plain)
+    as_reader(env, uma, "trace", record=plain)
+    resource("PLAIN-1")
+    assert calls == []
+
+    def broken(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
+        raise ValueError("HOOK-TEXT")
+
+    monkeypatch.setattr(permit_shown, "shown_states", broken)
+    for tool, args in (("get_record", {"record": permit}), ("search_records", {"scope": scope})):
+        with pytest.raises(Exception) as caught:
+            as_reader(env, uma, tool, **args)
+        assert "HOOK-TEXT" not in str(caught.value) and "Active" not in str(caught.value)

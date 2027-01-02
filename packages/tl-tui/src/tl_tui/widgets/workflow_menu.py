@@ -23,14 +23,19 @@ from tl_core.services.workflow import TransitionOption, TransitionWorkflow, Work
 
 from tl_tui.client import ClientInterface
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.permit_text import dates_stored_state
 from tl_tui.text import timestamp
 
 
 def header_text(status: WorkflowStatus) -> str:
-    """Two lines: ``KEY  workflow vN`` and ``State: <label>  (since <time>)``."""
+    """Two lines: ``KEY  workflow vN`` and ``State: <label>  (since <time>)``. The ``since`` part
+    dates the stored state, so it is left out beside a derived state (a lapsed permit)."""
+    since = ""
+    if dates_stored_state(status.state_label):
+        since = f"  (since {timestamp(status.entered_at)})"
     return (
         f"{status.key}  {status.workflow} v{status.workflow_version}\n"
-        f"State: {status.state_label}  (since {timestamp(status.entered_at)})"
+        f"State: {status.state_label}{since}"
     )
 
 

@@ -10,6 +10,7 @@ import click
 import typer
 from pydantic import ValidationError
 from tl_adapters.db import DbTarget, open_uow
+from tl_core import shown_state
 from tl_core.intent import IntentInvalid, IntentReferenceUnknown
 from tl_core.ledger import ConcurrencyError, canonical_json
 from tl_core.services.commands import CreateRecord, VoidRecord
@@ -159,8 +160,11 @@ def show(
 ) -> None:
     """Show the current state of a record."""
     db: DbTarget = ctx.obj
+    now = shown_state.utcnow()
     with open_uow(db, readonly=True) as uow:
         row = get_record(uow, f"project:{project}", key)
+        if row is not None:
+            shown_state.apply_to_envelopes(uow.conn(), [row], now)
     if row is None:
         _fail(f"no record with key {key!r} in project {project!r}")
     for name in _SHOWN_FIELDS:

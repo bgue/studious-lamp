@@ -160,7 +160,8 @@ def submission_page(
 ) -> Page:
     """The submission as a page: identity ``<number> · <form>``, the state line, a panel's summary,
     then Review (who, when, the note or void reason) and Answers (each question's text, then the
-    answer)."""
+    answer). A ``record`` answer is shown as what the viewer may see of the record
+    (``detail.lookups``: its key, or ``not available``), never as the id it is stored by."""
     lab = _labels(labels)
     row = detail.row
     title = template.title if template and template.title else ""
@@ -185,7 +186,7 @@ def submission_page(
     for ans in detail.answers:
         q = str(ans.get("q"))
         text = texts.get(q, q)
-        value = answer_text(ans.get("value"))
+        value = answer_text(detail.lookups.get(q, ans.get("value")))
         note = ans.get("note")
         rows.append(
             DetailRow(text, f"{value} ({note})" if note else value, section=ANSWERS, panel=False)

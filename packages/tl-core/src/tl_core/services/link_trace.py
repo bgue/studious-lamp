@@ -13,7 +13,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 from sqlalchemy import bindparam, text
 
-from tl_core import confidentiality
+from tl_core import confidentiality, shown_state
 from tl_core.links.provider import get_vocabulary
 from tl_core.services.errors import RecordNotFoundError, UnknownRelationError
 from tl_core.uow import UnitOfWork
@@ -72,6 +72,7 @@ def trace(
     ``max_nodes`` records are included (breadth-first); ``more`` on a node counts linked records
     that are missing below it. Raises ``RecordNotFoundError``.
     """
+    now = shown_state.utcnow()
     root_row = uow.conn().execute(_RECORD_SQL, {"id": record_id}).mappings().first()
     if root_row is None:
         raise RecordNotFoundError(f"no record {record_id!r}")
@@ -158,4 +159,12 @@ def trace(
     for node in nodes.values():
         linked = {str(row["id"]) for row in neighbours(node.record_id)}
         node.more = len(linked - set(nodes))
+    shown_state.apply(
+        uow.conn(),
+        nodes.values(),
+        now,
+        id_of=lambda n: n.record_id,
+        type_of=lambda n: n.type,
+        put=lambda n, state: setattr(n, "status", state),
+    )
     return root

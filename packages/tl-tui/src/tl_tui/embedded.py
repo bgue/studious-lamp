@@ -44,7 +44,7 @@ from tl_api.routes.requisitions import (
     WorkOrderList,
 )
 from tl_api.thread_runner import thread_runner
-from tl_core import confidentiality
+from tl_core import confidentiality, shown_state
 from tl_core.actions import ActionOffer, Holds, Level, RecordActions, allowed_actions
 from tl_core.addable import AddableProperties, addable_properties
 from tl_core.auth import accounts as account_services
@@ -518,8 +518,9 @@ class EmbeddedClient:
         offset: int = 0,
         order_by: list[tuple[str, Literal["asc", "desc"]]] | None = None,
     ) -> list[dict[str, Any]]:
+        now = shown_state.utcnow()
         with self._uow(True) as uow:
-            return queries.list_records(
+            rows = queries.list_records(
                 uow,
                 scope,
                 status=status,
@@ -529,6 +530,8 @@ class EmbeddedClient:
                 offset=offset,
                 order_by=order_by,
             )
+            shown_state.apply_to_envelopes(uow.conn(), rows, now)
+            return rows
 
     def query_records(
         self,
@@ -546,8 +549,11 @@ class EmbeddedClient:
             limit=limit,
             offset=offset,
         )
+        now = shown_state.utcnow()
         with self._uow(True) as uow:
-            return run_query(uow, spec)
+            rows = run_query(uow, spec)
+            shown_state.apply_to_envelopes(uow.conn(), rows, now)
+            return rows
 
     def count_records(self, scope: str, q: str) -> int:
         spec = QuerySpec(scope=scope, where=parse(q))
@@ -555,12 +561,20 @@ class EmbeddedClient:
             return count_query(uow, spec)
 
     def get_record(self, scope: str, key: str) -> dict[str, Any] | None:
+        now = shown_state.utcnow()
         with self._uow(True) as uow:
-            return queries.get_record(uow, scope, key)
+            row = queries.get_record(uow, scope, key)
+            if row is not None:
+                shown_state.apply_to_envelopes(uow.conn(), [row], now)
+            return row
 
     def get_record_by_id(self, record_id: str) -> dict[str, Any] | None:
+        now = shown_state.utcnow()
         with self._uow(True) as uow:
-            return queries.get_record_by_id(uow, record_id)
+            row = queries.get_record_by_id(uow, record_id)
+            if row is not None:
+                shown_state.apply_to_envelopes(uow.conn(), [row], now)
+            return row
 
     def locations(
         self,

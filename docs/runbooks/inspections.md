@@ -134,6 +134,10 @@ Texts are copied from the handlers (`packages/tl-modules/quality/src/tl_mod_qual
 | `that record names a subject that itself names a subject; plan the inspection against the work itself` | The subject sits two hops from another record | Plan against the work record itself |
 | A refusal of the `--point` value (the allowed points are `hold`, `witness`, `review` and `surveillance`) | Bad `--point` | Fix the option |
 
+## Instruments and failed calibration
+- The forms runner and the screens send no instruments with a result, only `tl insp record --instrument` and the API do: a result recorded elsewhere is not checked against calibration.
+- A failed calibration is always recorded and blocks the instrument. When no route can start a calibration issue, none is raised and no screen says so: raise it by hand once a route is in force (`quality-issues.md`).
+
 ## Readiness
 The check `inspections_planned` runs for each IWP (`tl awp readiness show <IWP-KEY> --project P123`). It is `n_a` when no inspection
 names the IWP and `quality.inspections.required_for_iwp` is off (the default). With the setting on, it is `blocked` until one is planned.

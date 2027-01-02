@@ -14,7 +14,7 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from tl_core import confidentiality
+from tl_core import confidentiality, shown_state
 from tl_core.ledger import NewEvent
 from tl_core.modules import bound_psets, core_refusal, require_generic
 from tl_core.services.commands import Command, CommandResult
@@ -120,6 +120,7 @@ def workflow_status(
     results are the same ones ``TransitionWorkflow`` would act on, so a client can show why an
     action is blocked before the user tries it.
     """
+    now = shown_state.utcnow()
     row = _load(uow, record_id)
     definition = _definition(row, f"record {row.key or record_id}")
     state = _current_state(row, definition)
@@ -141,13 +142,14 @@ def workflow_status(
         )
     entered = uow.conn().execute(_STATE_SQL, {"id": record_id}).first()
     labels = {s.name: s.label or s.name for s in definition.states}
+    shown = shown_state.shown_states(uow.conn(), [(record_id, row.type)], now).get(record_id)
     return WorkflowStatus(
         record_id=record_id,
         key=row.key,
         workflow=definition.id,
         workflow_version=definition.version,
         state=state,
-        state_label=labels[state],
+        state_label=labels[state] if shown is None else labels.get(shown, shown),
         entered_at=entered.entered_at if entered is not None else row.created_at,
         version=row.version,
         options=options,

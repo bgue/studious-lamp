@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from tl_core import shown_state
 from tl_core.links.provider import get_vocabulary
 from tl_core.services import link_queries, psets, queries
 from tl_core.services.errors import RecordNotFoundError
@@ -27,11 +28,13 @@ def record_resource(ctx: McpContext, *, scope: str, key: str) -> str:
     Links are the active, stale, broken and suggested ones (``links_of`` without retracted).
     Raises ``RecordNotFoundError``.
     """
+    now = shown_state.utcnow()  # one moment for the record and its links
     with ctx.factory(True) as uow:
         found = queries.get_record(uow, scope, key)
         if found is None:
             raise RecordNotFoundError(f"no record with key {key!r} in scope {scope!r}")
-        links = link_queries.links_of(uow, found["id"])
+        shown_state.apply_to_envelopes(uow.conn(), [found], now)
+        links = link_queries.links_of(uow, found["id"], now=now)
         return dump({"record": found, "links": [link.model_dump(mode="json") for link in links]})
 
 

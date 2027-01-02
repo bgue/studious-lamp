@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
+from tl_core import shown_state
 from tl_core.intent import redact_for_viewer
 from tl_core.ledger import Event
 from tl_core.query import And, Compare, Expr, QuerySpec, count_query, parse, run_query
@@ -114,9 +115,11 @@ def list_records(
         offset=offset,
         order_by=order_by,
     )
+    now = shown_state.utcnow()
     try:
         with ctx.backend(True) as uow:
             rows = run_query(uow, spec)
+            shown_state.apply_to_envelopes(uow.conn(), rows, now)
     except ValueError as exc:  # an unknown order column
         raise ApiError(422, "invalid_argument", str(exc)) from exc
     return [RecordOut(**row) for row in rows]
@@ -153,8 +156,11 @@ def lookup_record(
     response: Response,
 ) -> RecordOut:
     """The record with this key in this scope (voided ones included). 404 when there is none."""
+    now = shown_state.utcnow()
     with ctx.backend(True) as uow:
         row = queries.get_record(uow, scope, key)
+        if row is not None:
+            shown_state.apply_to_envelopes(uow.conn(), [row], now)
     if row is None:
         raise RecordNotFoundError(f"no record with key {key!r} in scope {scope!r}")
     response.headers["ETag"] = f'"{row["version"]}"'
@@ -164,8 +170,11 @@ def lookup_record(
 @router.get("/records/{record_id}", operation_id="get_record")
 def get_record(ctx: Ctx, actor: Reader, record_id: str, response: Response) -> RecordOut:
     """One record by id. The `ETag` header is the stream version (brief 11.1)."""
+    now = shown_state.utcnow()
     with ctx.backend(True) as uow:
         row = queries.get_record_by_id(uow, record_id)
+        if row is not None:
+            shown_state.apply_to_envelopes(uow.conn(), [row], now)
     if row is None:
         raise RecordNotFoundError(f"no record {record_id!r}")
     response.headers["ETag"] = f'"{row["version"]}"'

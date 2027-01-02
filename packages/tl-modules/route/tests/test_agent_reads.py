@@ -114,7 +114,10 @@ def test_the_preview_and_the_due_list_stay_closed_to_an_agent(
 
 
 def test_a_null_character_is_no_key(get: Any, world: WalkWorld) -> None:
-    for url in ("/travelers/a%00", "/assignments/a%00"):
+    for url in (
+        "/travelers/a%00",
+        "/assignments/a%00",
+        "/travelers?subject_key=%00",
+        "/assignments?assignee=%00",
+    ):
         assert get(url).status_code == 422, url
-    for url in ("/travelers?subject_key=%00", "/assignments?assignee=%00"):
-        assert get(url).json() == {"rows": [], "total": 0}, url

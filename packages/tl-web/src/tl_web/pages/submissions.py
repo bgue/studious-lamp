@@ -15,7 +15,6 @@ record answer is shown as the record's key (or ``not available``), never as the 
 
 from __future__ import annotations
 
-import dataclasses
 from typing import TYPE_CHECKING, Any
 
 from fastapi import Request, Response
@@ -29,7 +28,7 @@ from tl_web.webroute import web_router
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from tl_mod_forms.views import SubmissionDetail, SubmissionRow, TemplateRow
+    from tl_mod_forms.views import SubmissionRow, TemplateRow
 
 router = web_router()
 
@@ -135,11 +134,8 @@ class SubmissionWebLog(WebLog["SubmissionRow"]):
         detail = self.client.get_form_submission(self.project, row.key or row.id)
         template = self._templates().get(detail.row.template_id or "")
         fields = self._fields(template, detail.row.template_version)
-        shown = dataclasses.replace(
-            detail, answers=[self._shown_answer(a, detail) for a in detail.answers]
-        )
         return present.form_runner_text.submission_page(
-            shown,
+            detail,
             template,
             fields,
             self.labels,
@@ -166,15 +162,6 @@ class SubmissionWebLog(WebLog["SubmissionRow"]):
                 raise
             return ()
         return tuple(body.get("fields") or ())
-
-    @staticmethod
-    def _shown_answer(answer: dict[str, Any], detail: SubmissionDetail) -> dict[str, Any]:
-        """A record answer is shown as what the viewer may see of the record (its key, or
-        ``not available``), not as the id it is stored by."""
-        q = str(answer.get("q"))
-        if q in detail.lookups:
-            return {**answer, "value": detail.lookups[q]}
-        return answer
 
     def summary_text(self) -> str:
         return self._summary
