@@ -247,8 +247,15 @@ def _judge(conn: Connection, rows: Sequence[OutboxRow], owners: Sequence[str]) -
         }
     )
     found: dict[confidentiality.Viewer, set[str]] = {}
+    # and what the post events name by their own tags, for every audience (P2-READY S8)
+    tagged = {
+        i
+        for row in rows
+        if row.stream_type == confidentiality.POST_STREAM_TYPE
+        for i in confidentiality.named_record_ids(row.stream_type, row.data["detail"])
+    }
     for who in audiences:
-        confidentiality.hidden_among(conn, record_ids, who)
+        confidentiality.hidden_among(conn, sorted({*record_ids, *tagged}), who)
         found[who] = confidentiality.hidden_event_streams(conn, streams, who)
     for who in viewers.values():
         confidentiality.hidden_among(conn, named, who)
@@ -462,13 +469,23 @@ class Dispatcher:
         if judged is None:
             judged = _judge(conn, [row], [sub.owner])
         owner = judged.owners[sub.owner]
-        if row.stream_type in confidentiality.SCANNED_STREAM_TYPES:  # a counter or a proposal
-            stored = conn.execute(_EVENT_PAYLOAD, {"event_id": row.event_id}).scalar_one_or_none()
-            for who in (owner, confidentiality.RESTRICTED_ONLY):
-                if stored is not None and confidentiality.names_hidden_record(
-                    conn, row.stream_type, stored, who
-                ):
-                    return False
+        # what the event itself names: a counter or a proposal by its stored payload, a post event
+        # by its own tags, whatever the post tags today (the outbox row holds them)
+        judged_payload: Any = None
+        if row.stream_type in confidentiality.SCANNED_STREAM_TYPES:
+            judged_payload = conn.execute(
+                _EVENT_PAYLOAD, {"event_id": row.event_id}
+            ).scalar_one_or_none()
+        elif row.stream_type == confidentiality.POST_STREAM_TYPE:
+            judged_payload = row.data["detail"]
+
+        def names_hidden(who: confidentiality.Viewer) -> bool:
+            return judged_payload is not None and confidentiality.names_hidden_record(
+                conn, row.stream_type, judged_payload, who
+            )
+
+        if names_hidden(owner) or names_hidden(confidentiality.RESTRICTED_ONLY):
+            return False
         if confidentiality.is_hidden(conn, row.subject_id, owner) or confidentiality.is_hidden(
             conn, row.subject_id, confidentiality.RESTRICTED_ONLY
         ):
@@ -478,9 +495,11 @@ class Dispatcher:
         for who in (owner, confidentiality.RESTRICTED_ONLY):
             if judged.stream_hidden(conn, who, row):
                 return False
-        thin = confidentiality.is_hidden(
-            conn, row.subject_id, confidentiality.LOWEST
-        ) or judged.stream_hidden(conn, confidentiality.LOWEST, row)
+        thin = (
+            confidentiality.is_hidden(conn, row.subject_id, confidentiality.LOWEST)
+            or judged.stream_hidden(conn, confidentiality.LOWEST, row)
+            or names_hidden(confidentiality.LOWEST)
+        )
         requested = "thin" if thin else sub.payload_mode
         with confidentiality.use_viewer(owner):
             body = self.render_body(uow, row, requested)

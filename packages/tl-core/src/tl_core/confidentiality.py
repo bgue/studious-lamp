@@ -811,6 +811,29 @@ def payload_record_ids(payload: Any) -> set[str]:
     return set(_ULID.findall(raw))
 
 
+#: A feed post (``tl_core.services.feed``). Its events are hidden with the tags the post has today
+#: (``hidden_event_streams``) and each also with the tags of its own payload (P2-READY S8).
+POST_STREAM_TYPE: Final = "core.ActivityPost"
+#: The stream types whose events are also judged one by one, by what their payload names.
+PAYLOAD_JUDGED_TYPES: Final = SCANNED_STREAM_TYPES | {POST_STREAM_TYPE}
+
+
+def named_record_ids(stream_type: str, payload: Any) -> set[str]:
+    """The ids an event of ``stream_type`` names, for the reader to be allowed to read: of a post
+    only the records its own record tags resolved to (never the body, which would tell what a typed
+    id is), of a scanned stream type every id-shaped token, of any other type none."""
+    if stream_type in SCANNED_STREAM_TYPES:
+        return payload_record_ids(payload)
+    if stream_type != POST_STREAM_TYPE:
+        return set()
+    data = json.loads(payload) if isinstance(payload, str) else payload
+    return {
+        str(tag["record_id"])
+        for tag in data.get("tags") or ()
+        if tag.get("kind") == "record" and tag.get("record_id")
+    }
+
+
 def hidden_answer_templates(
     conn: Connection, ids: Iterable[str], viewer: Viewer | None = None
 ) -> set[str]:
@@ -846,10 +869,11 @@ def names_hidden_record(
     conn: Connection, stream_type: str, payload: Any, viewer: Viewer | None = None
 ) -> bool:
     """True when an event of a scanned stream type names a record the viewer must not read, or
-    (a proposal) a form template whose answer class the viewer must not read."""
-    if stream_type not in SCANNED_STREAM_TYPES or hidden_sql(viewer) is None:
+    (a proposal) a form template whose answer class the viewer must not read; for a post event,
+    when one of its own record tags does."""
+    if hidden_sql(viewer) is None:
         return False
-    ids = sorted(payload_record_ids(payload))
+    ids = sorted(named_record_ids(stream_type, payload))
     if not ids:
         return False
     if hidden_among(conn, ids, viewer):
@@ -889,7 +913,8 @@ def hidden_event_ids(
 ) -> set[str]:
     """The ``event_id`` of each event (any object with ``event_id``, ``stream_id``,
     ``stream_type`` and ``payload``) the viewer must not read: it is of a hidden stream, or it is
-    of a scanned stream type and names a hidden record."""
+    of a scanned stream type and names a hidden record, or of a post and one of its own record tags
+    does."""
     who = viewer if viewer is not None else current_viewer()
     items = list(events)
     if who.system or not items:
@@ -899,12 +924,12 @@ def hidden_event_ids(
         return drafts
     streams = hidden_event_streams(conn, [(e.stream_id, e.stream_type) for e in items], who)
     hidden = {e.event_id for e in items if e.stream_id in streams} | drafts
-    # the events of a scanned stream type that name records: ask about all those records at once
-    # (what ``names_hidden_record`` asks of one event), then judge each event by its own ids
+    # the events that name records: ask about all those records at once (what
+    # ``names_hidden_record`` asks of one event), then judge each event by its own ids
     named = {
-        e.event_id: payload_record_ids(e.payload)
+        e.event_id: named_record_ids(e.stream_type, e.payload)
         for e in items
-        if e.event_id not in hidden and e.stream_type in SCANNED_STREAM_TYPES
+        if e.event_id not in hidden and e.stream_type in PAYLOAD_JUDGED_TYPES
     }
     every = sorted({i for found in named.values() for i in found})
     if not every:
