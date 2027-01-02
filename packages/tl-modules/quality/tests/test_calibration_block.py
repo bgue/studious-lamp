@@ -40,6 +40,7 @@ from tl_core.kit import reads, registry
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.text import holds_record_id
 from tl_core.util import new_ulid
 from tl_mcp.server import build_server
 from tl_mod_assign.testing import FIXTURES, RtWorld
@@ -860,6 +861,25 @@ def test_an_id_in_the_title_does_not_keep_a_failed_instrument_in_use(world: RtWo
     traveler = traveler_of(world, str(issue["id"]))
     title = str(world.scalar("SELECT title FROM cur_core_record WHERE id = :i", i=traveler))
     assert title.endswith(": P123-CAL-0001")
+
+
+def test_a_title_that_the_cut_turns_into_an_id_does_not_stop_a_failure(world: RtWorld) -> None:
+    """A traveler's title is cut to 200 characters: the cut leaves 26 of a longer code, which reads
+    as a record id though the instrument's title holds none."""
+
+    def failed(item: str) -> str:
+        fail(world, item)
+        status = world.scalar("SELECT status FROM cur_core_record WHERE id = :i", i=item)
+        assert status == "Failed"
+        (issue,) = [row for row in cal_issues(world) if row["about_id"] == item]
+        found = traveler_of(world, str(issue["id"]))
+        return str(world.scalar("SELECT title FROM cur_core_record WHERE id = :i", i=found))
+
+    before = len(failed(instrument(world, title="x"))) - 1  # what stands before the title
+    title = "x" * (200 - before - 27) + " " + "0A" * 20
+    assert not holds_record_id(title)
+    assert holds_record_id(title[: 200 - before])
+    assert failed(instrument(world, serial="TW-2", title=title)).endswith(": P123-CAL-0002")
 
 
 def test_the_severity_given_is_the_issues(world: RtWorld) -> None:

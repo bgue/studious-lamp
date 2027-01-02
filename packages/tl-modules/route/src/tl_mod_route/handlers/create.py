@@ -236,12 +236,14 @@ def create_traveler(
         steps.append(line)
     # a traveler's events hold no record id in free text, and a subject's title may: its key
     # stands in, as a refusal here would stop a failed calibration from blocking the instrument
-    about = subject.key if holds_record_id(subject.title) else subject.title
+    title = f"{route.title}: {subject.title}"[:MAX_TITLE]
+    if holds_record_id(title):  # asked of the cut title: a cut can leave what reads as an id
+        title = f"{route.title}: {subject.key}"[:MAX_TITLE]
     made = create_module_record(
         uow,
         cmd,
         record_type=TRAVELER,
-        title=f"{route.title}: {about}"[:MAX_TITLE],
+        title=title,
         key=None,
     )
     traveler_id = made.stream_id
