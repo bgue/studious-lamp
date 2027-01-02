@@ -115,7 +115,7 @@ def test_a_hidden_permit_is_missing_for_record_show_and_wf_show(
     hidden = world.request("dora", for_record_id=world.hidden_record())
     key = key_of(world, hidden)
     env = {"TL_ENV": "dev", "TL_DB": str(world.db), "TL_SESSION_FILE": str(tmp_path / "s.json")}
-    sign_in(env, "uma", PASSWORD)  # the lowest viewer: the restricted permit is not for her
+    sign_in(env, "uma", PASSWORD)  # the lowest viewer: may not read the restricted permit
     for argv in (("record", "show"), ("wf", "show")):
         result = runner.invoke(
             app, ["--db", str(world.db), *argv, "--project", PROJECT, key], env=env
