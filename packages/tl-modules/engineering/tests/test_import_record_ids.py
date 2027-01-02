@@ -47,8 +47,10 @@ def numbers(db: DbTarget) -> list[str]:
     [
         (f"47-FV-1002,Skid {ID},CV,,,", "SERVICE"),
         (f"47-FV-{ID},Skid,CV,,,", "TAG NO"),
-        (f"47-FV-1002,Skid,CV,,{ID},", "MFR"),
-        (f"47-FV-1002,Skid,CV,,,{ID}", "WITNESS"),
+        # a character that JSON escapes stands right before the id
+        (f"47-FV-1002,Skid \u2013{ID},CV,,,", "SERVICE"),
+        (f"47-FV-1002,Skid\u00a0{ID},CV,,,", "SERVICE"),
+        (f"47-FV-1002,Skid\t{ID},CV,,,", "SERVICE"),
     ],
 )
 def test_a_row_with_an_id_is_invalid_in_the_plan_and_only_it_is_skipped(
@@ -72,3 +74,15 @@ def test_a_new_value_of_an_existing_tag_is_judged_and_an_unchanged_one_is_not(
     assert [(r.line, r.problems) for r in plan.invalid] == [(2, [f"SERVICE: {MSG_RECORD_ID}"])]
     assert plan.changed == []
     assert plan_of(ledger, "47-FV-1001,Feed,CV,,,\n").unchanged == ["47-FV-1001"]
+
+
+def test_an_id_in_a_value_is_written_as_the_command_writes_it(ledger: DbTarget) -> None:
+    """Only the title is copied into checked streams; the plan refuses no more than the command."""
+    plan = plan_of(ledger, f"47-FV-1001,Skid,CV,,{ID},\n47-FV-1002,Skid,CV,,,{ID}\n")
+    assert plan.invalid == [] and apply(ledger, plan) == 2
+
+
+def test_an_id_after_a_line_break_in_a_cell_is_found(ledger: DbTarget) -> None:
+    plan = plan_of(ledger, f'47-FV-1001,Feed,CV,,,\n47-FV-1002,"Skid\n{ID}",CV,,,\n')
+    assert [r.problems for r in plan.invalid] == [[f"SERVICE: {MSG_RECORD_ID}"]]
+    assert apply(ledger, plan, skip=True) == 1

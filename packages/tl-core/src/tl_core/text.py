@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Final
+from collections.abc import Mapping, Sequence
+from typing import Final, cast
 
 FORBIDDEN_TEXT: Final = re.compile(
     r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]"
@@ -54,6 +55,20 @@ _DIRECTION: Final = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]"
 
 def record_ids_in(value: str) -> list[str]:
     return _RECORD_ID.findall(value)
+
+
+def holds_record_id(value: object) -> bool:
+    """Whether a text of ``value`` (a cell, or a list or mapping of them) holds a record id. Each
+    text is read as it is: in JSON an escape before an id (``\\n``, ``\\u2013``) ends in a letter
+    or digit and would hide it."""
+    if isinstance(value, str):
+        return _RECORD_ID.search(value) is not None
+    if isinstance(value, Mapping):
+        items = cast("Mapping[object, object]", value).items()
+        return any(holds_record_id(part) for item in items for part in item)
+    if isinstance(value, (list, tuple)):
+        return any(holds_record_id(part) for part in cast("Sequence[object]", value))
+    return False
 
 
 def refuse_record_ids(value: str) -> str:

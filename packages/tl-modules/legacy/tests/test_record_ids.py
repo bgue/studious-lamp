@@ -26,18 +26,15 @@ def tag_file(bad: str = "Service two") -> bytes:
 
 
 def doc_file(bad: str) -> bytes:
-    rows = [
-        f"{number},{title},ISOMETRIC,PIPING,,,,,,,"
-        for number, title in (("ISO-0901", "One"), ("ISO-0902", bad), ("ISO-0903", "Three"))
-    ]
+    rows = [f"{number},A title,ISOMETRIC,PIPING,,,,,,," for number in ("ISO-0901", bad, "ISO-0903")]
     return ("\n".join([DOC_HEADER, *rows]) + "\n").encode()
 
 
 @pytest.mark.parametrize(
     ("loader", "data", "column"),
     [
-        ("test-tags", tag_file(f"Skid {ID}"), "SERVICE"),
-        ("test-docs", doc_file(f"See {ID}"), "TITLE"),
+        ("test-tags", tag_file(f"Skid \u2013{ID}"), "SERVICE"),
+        ("test-docs", doc_file(f"ISO-{ID}"), "DOC NO"),
     ],
 )
 def test_the_plan_names_the_line_and_the_load_writes_the_other_two(

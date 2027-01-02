@@ -33,6 +33,7 @@ from tl_core.services import agent_scope, proposals
 from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.queries import get_record
+from tl_core.text import holds_record_id
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 from tl_mcp.context import McpContext
@@ -151,12 +152,10 @@ def get_traveler_impl(ctx: McpContext, *, project: str, key: str) -> route_views
 
 
 def refuse_ids(*values: object) -> None:
-    """Refuse a value shaped like a record id, before anything is looked up. A stored command that
+    """Refuse a value that holds a record id, before anything is looked up. A stored command that
     carries the id of a hidden record is not readable, one with a never-made id is: the filing
     would tell them apart."""
-    found: set[str] = set()
-    proposals._carried_ids(list(values), found)  # pyright: ignore[reportPrivateUsage]
-    if found:
+    if holds_record_id(values):
         raise RouteRuleError(MSG_ID_VALUE)
 
 

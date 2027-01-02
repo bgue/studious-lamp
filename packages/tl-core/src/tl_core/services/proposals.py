@@ -450,22 +450,10 @@ def _view(row: Any, conn: Connection | None = None) -> ProposalView:
     )
 
 
-_ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
-
-
-def _carried_ids(value: Any, found: set[str], depth: int = 0) -> None:
-    """Record-id shaped strings anywhere in a proposed command (bounded depth and count)."""
-    if depth > 8 or len(found) > 200:
-        return
-    if isinstance(value, str):
-        if _ULID.fullmatch(value):
-            found.add(value)
-    elif isinstance(value, dict):
-        for item in cast("dict[str, Any]", value).values():
-            _carried_ids(item, found, depth + 1)
-    elif isinstance(value, list):
-        for item in cast("list[Any]", value):
-            _carried_ids(item, found, depth + 1)
+def _carried_ids(value: Any, found: set[str]) -> None:
+    """The ids a proposed command names anywhere, a locator's too, with no bound on their number:
+    the reading the events of a proposal are judged by (``payload_record_ids``)."""
+    found |= confidentiality.payload_record_ids(value)
 
 
 def _readable(conn: Connection, views: list[ProposalView]) -> list[ProposalView]:

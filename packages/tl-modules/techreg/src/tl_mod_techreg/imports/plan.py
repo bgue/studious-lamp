@@ -21,7 +21,7 @@ from tl_core.kit.errors import KitRuleError
 from tl_core.numbering.pattern import Pattern
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.records import RESERVED_KEY_CHARS
-from tl_core.text import MSG_RECORD_ID, record_ids_in
+from tl_core.text import MSG_RECORD_ID, holds_record_id
 from tl_mod_awp.progress.sources import MSG_TAKEN
 from tl_schema.effective import EffectiveSchema
 
@@ -289,7 +289,7 @@ def _id_problems(written: Mapping[str, Any], mapping: RegisterMapping) -> tuple[
     return tuple(
         f"{mapping.header(name)}: {MSG_RECORD_ID}"
         for name, value in written.items()
-        if value is not None and record_ids_in(json.dumps(value))
+        if holds_record_id(value)
     )
 
 

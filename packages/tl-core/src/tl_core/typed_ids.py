@@ -67,6 +67,10 @@ _OF: Final[Mapping[str, frozenset[tuple[str, ...]]]] = {
     "OfferAssignment": frozenset({("reassigned_from",)}),
     "RaiseIssue": frozenset({("owner_ref",)}),  # a person's account or a party, both looked up
 }
+#: Events whose ``changes`` hold ``[before, after]`` per field. The handler copies the value before
+#: from the record, where an earlier event of the same stream put it, so only the value after is
+#: new: an id written before this rule was there can be corrected or cleared.
+_PAIRS: Final = frozenset({"Item.Revised"})
 #: A ``_id`` name no handler looks up: the caller chooses it.
 _NOT_REFERENCES: Final = frozenset({"post_id"})
 
@@ -127,9 +131,9 @@ def _read_as(kind: str, value: Mapping[str, Any], names: list[str]) -> tuple[str
         return kind, names
     target = value.get("target_command")
     known = {row.model.__name__ for row in module_proposables().values()} - {kind}
-    if len(names) < 2 or not isinstance(value.get("target_args"), Mapping) or target not in known:
+    if len(names) < 2 or not isinstance(value.get("target_args"), Mapping):
         return None
-    return str(target), names[1:]
+    return (target, names[1:]) if isinstance(target, str) and target in known else None
 
 
 def walk_typed_ids(
@@ -155,7 +159,10 @@ def walk_typed_ids(
                     raise _refuse(names)
                 todo.append((inner, (*path, str(key))))
         elif isinstance(item, (list, tuple, set, frozenset)):
-            todo.extend((inner, (*path, n)) for n, inner in enumerate(cast("list[Any]", item)))
+            parts = list(enumerate(cast("list[Any]", item)))
+            if kind in _PAIRS and path[:1] == ("changes",) and len(path) == 2 and len(parts) == 2:
+                parts = parts[1:]
+            todo.extend((inner, (*path, n)) for n, inner in parts)
         elif item is not None and not isinstance(item, (bool, int, float)):
             text = str(item)
             ids = [i for i in record_ids_in(text) if i not in server_ids]

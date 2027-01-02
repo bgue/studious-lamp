@@ -35,9 +35,7 @@ def plan_of(world: World, body: str) -> ImportPlan:
     ("bad", "column"),
     [
         (row(f"ISO-{ID}"), "DOC NO"),
-        (row("ISO-0902", title=f"See {ID}"), "TITLE"),
-        (row("ISO-0902", originator=ID), "ORIGINATOR"),
-        (row("ISO-0902", rev=ID), "REV"),
+        (row(f"ISO-\u2013{ID}"), "DOC NO"),
     ],
 )
 def test_a_row_with_an_id_is_invalid_in_the_plan_and_only_it_is_skipped(
@@ -49,3 +47,10 @@ def test_a_row_with_an_id_is_invalid_in_the_plan_and_only_it_is_skipped(
         apply(loaded, plan)
     assert loaded.scalar("SELECT COUNT(*) FROM cur_documents_document") == 0
     assert len(apply(loaded, plan, skip_invalid=True)) == 2
+
+
+def test_an_id_in_another_text_is_written_as_the_command_writes_it(loaded: World) -> None:
+    """Only the number is copied into transmittals; the plan refuses no more than the command."""
+    body = row("ISO-0901", title=f"See {ID}") + row("ISO-0902", originator=ID)
+    plan = plan_of(loaded, body)
+    assert plan.invalid == [] and len(apply(loaded, plan)) == 2

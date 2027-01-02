@@ -7,12 +7,11 @@ the file only changes what it states.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from tl_core.text import MSG_RECORD_ID, record_ids_in
+from tl_core.text import MSG_RECORD_ID, holds_record_id
 
 from tl_mod_engineering.imports.model import (
     ExistingTag,
@@ -62,19 +61,17 @@ def row_changes(row: ImportRow, existing: ExistingTag) -> list[FieldChange]:
     return changes
 
 
-def _new_values(row: ImportRow) -> dict[str, Any]:
-    """The values a new tag would be written with, by field as ``row_changes`` names them."""
-    psets = {f"psets.{p}.{k}": v for p, values in row.psets.items() for k, v in values.items()}
-    return {"number": row.number, "class": row.class_code, "service": row.service, **psets}
+#: The texts a tag's command refuses a record id in: its title, copied into checked streams.
+_TITLE_FIELDS = ("number", "service")
 
 
 def _id_problems(row: ImportRow, written: Mapping[str, Any]) -> list[str]:
-    """The columns of a row whose new text holds a record id: applying the row would be refused.
+    """The columns of a new title that holds a record id: applying the row would be refused.
     The column is the file's header when the cell is found, else the field."""
     return [
         f"{next((h for h, cell in row.raw.items() if cell == value), name)}: {MSG_RECORD_ID}"
         for name, value in written.items()
-        if value is not None and record_ids_in(json.dumps(value))
+        if name in _TITLE_FIELDS and holds_record_id(value)
     ]
 
 
@@ -92,8 +89,8 @@ def plan_import(
     * A valid row whose number an ended tag (``ended``: number to state, ``Superseded`` or
       ``Deleted``) still holds is ``invalid`` too, with the problem ``key '<number>' is already used
       by a <state> tag``: a number is never reused, so apply would refuse it.
-    * A row that would write a record id (a new tag's number, class, service or values; a changed
-      value of an existing tag) is ``invalid``, with the column and ``MSG_RECORD_ID``.
+    * A row that would write a record id into a tag's title (the number or the service of a new tag,
+      a changed service) is ``invalid``, with the column and ``MSG_RECORD_ID``.
     * A valid row whose number no tag has is ``new``.
     * A valid row whose number matches an existing tag is ``changed`` when ``row_changes`` finds
       anything, else its number is ``unchanged``.
@@ -140,7 +137,9 @@ def plan_import(
             continue
         tag = by_number.get(row.number)
         changes = [] if tag is None else row_changes(row, tag)
-        written = _new_values(row) if tag is None else {c.field: c.new for c in changes}
+        written = {c.field: c.new for c in changes}
+        if tag is None:
+            written = {"number": row.number, "service": row.service}
         problems = _id_problems(row, written)
         if problems:
             plan.invalid.append(replace(row, problems=problems))

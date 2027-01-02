@@ -860,8 +860,10 @@ def hidden_answer_templates(
             f"WHERE s.{_TEMPLATE_ID} IN :_cf_ids AND NOT ({_allowed(on_template, who)})"
         )
         statement = text(sql).bindparams(bindparam("_cf_ids", expanding=True))
-        rows = conn.execute(statement, {"_cf_ids": wanted, **params_for(sql, who)})
-        found.update(str(row[0]) for row in rows)
+        for start in range(0, len(wanted), 500):
+            chunk = wanted[start : start + 500]
+            rows = conn.execute(statement, {"_cf_ids": chunk, **params_for(sql, who)})
+            found.update(str(row[0]) for row in rows)
     return found
 
 

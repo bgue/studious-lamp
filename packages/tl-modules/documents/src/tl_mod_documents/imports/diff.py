@@ -19,30 +19,19 @@ from tl_mod_documents.imports.model import ImportPlan, ImportRow
 
 
 def _id_problems(row: ImportRow) -> list[str]:
-    """The columns of a new row whose text holds a record id: registering it would be refused.
-    The column is the file's header when the cell is found, else the field."""
-    written = {
-        "number": row.number,
-        "title": row.title,
-        "doc_type": row.doc_type,
-        "discipline": row.discipline,
-        "originator": row.originator,
-        "revision": row.legacy_revision,
-        "status": row.legacy_status,
-        "date": row.legacy_date,
-    }
-    return [
-        f"{next((h for h, cell in row.raw.items() if cell == value), name)}: {MSG_RECORD_ID}"
-        for name, value in written.items()
-        if value is not None and record_ids_in(value)
-    ]
+    """A new row whose number holds a record id: registering it would be refused (the number is
+    copied into transmittals). The column is the file's header when the cell is found."""
+    if not record_ids_in(row.number):
+        return []
+    header = next((h for h, cell in row.raw.items() if cell == row.number), "number")
+    return [f"{header}: {MSG_RECORD_ID}"]
 
 
 def plan_import(conn: Connection, scope: str, rows: list[ImportRow]) -> ImportPlan:
     """What importing ``rows`` into ``scope`` would do, row by row, in file order.
 
     A row is **invalid** when it carries problems from the mapping, has no title, repeats a number
-    an earlier row of the file has, would register a record id in a text, or breaks a rule of
+    an earlier row of the file has, would register a number with a record id, or breaks a rule of
     ``RegisterDocument`` (``register_problems``); its reasons are added to its ``problems``. A valid
     row whose number the scope already holds is **exists** (listed by number, once); the others are
     **new**.

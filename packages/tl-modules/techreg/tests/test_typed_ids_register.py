@@ -6,9 +6,11 @@ with one never made, and compares the answer, and the events she could tell them
 
 from __future__ import annotations
 
+import json
 from typing import Any, cast
 
 import pytest
+from tl_adapters import _unit
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.integration.contract import InvokeAction
@@ -262,7 +264,7 @@ def test_the_import_preview_marks_a_row_with_an_id_invalid(world: ItemWorld, hid
         rows = [
             {"line": 2, "cells": {"Key": "L-100", "Welder": "W1", "Rev": "A"}},
             {"line": 3, "cells": {"Key": "L-101", "Welder": f"see {ident}", "Rev": "A"}},
-            {"line": 4, "cells": {"Key": "L-5", "Welder": f"see {ident}", "Rev": "A"}},
+            {"line": 4, "cells": {"Key": "L-5", "Welder": f"see \u2013{ident}", "Rev": "A"}},
         ]
         with open_uow(world.db, readonly=True) as uow:
             conn = uow.conn()
@@ -277,3 +279,44 @@ def test_the_import_preview_marks_a_row_with_an_id_invalid(world: ItemWorld, hid
             )  # fmt: skip
         assert str(caught.value) == MSG_INVALID_ROWS and not world.has("L-100")
     assert seen[0] == seen[1] == [(n, (f"Welder: {MSG_RECORD_ID}",)) for n in (3, 4)]
+
+
+@pytest.mark.parametrize("new", ["W1", None])
+def test_a_value_from_before_the_rule_is_corrected_by_act_and_by_import(
+    world: ItemWorld, monkeypatch: pytest.MonkeyPatch, new: str | None
+) -> None:
+    old = {"weld": {"welder": f"see {new_ulid()}"}}
+    items = [world.item(key, LINE) for key in ("L-1", "L-2")]
+
+    def welder(item: str) -> Any:
+        found = world.rows("SELECT psets_json FROM cur_core_record WHERE id = :i", i=item)[0][
+            "psets_json"
+        ]
+        psets = json.loads(found) if isinstance(found, str) else found
+        return psets.get("weld", {}).get("welder")
+
+    with monkeypatch.context() as before:
+        before.setattr(_unit, "refuse_typed_ids", lambda *_a: None)
+        for item in items:
+            world.run("ada", "ReviseRegisterItem", item=item, revision="A", values=old)
+            assert welder(item) == old["weld"]["welder"]
+    world.run(
+        "ada", "ReviseRegisterItem", item=items[0], revision="A", values={"weld": {"welder": new}}
+    )
+    assert welder(items[0]) == new
+    if new is None:
+        return  # a blank cell of a file changes nothing
+    columns = [{"column": "Key", "to": "key"}, {"column": "Welder", "to": "psets.weld.welder"},
+               {"column": "Rev", "to": "revision"}]  # fmt: skip
+    mapping = {"name": "lines", "item_type": LINE, "columns": columns}
+    rows = [{"line": 2, "cells": {"Key": "L-2", "Welder": new, "Rev": "A"}}]
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        with cf.use_viewer(cf.viewer_for_actor(conn, "user:ada")):
+            plan = make_plan(conn, SCOPE, PACK, parse_mapping(mapping), rows).plan
+    assert len(plan.changed) == 1 and not plan.invalid
+    world.run(
+        "ada", "ApplyRegisterImport", pack=PACK, mapping=mapping, rows=rows,
+        plan_digest=plan.digest(), skip_invalid=False, run="r1",
+    )  # fmt: skip
+    assert welder(items[1]) == new

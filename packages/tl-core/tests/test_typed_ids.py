@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from tl_core import confidentiality
 from tl_core.services import proposals
 from tl_core.services.errors import ServiceError
-from tl_core.text import MSG_RECORD_ID
+from tl_core.text import MSG_RECORD_ID, holds_record_id
 from tl_core.typed_ids import TypedIdError, refuse_typed_ids, walk_typed_ids
 from tl_core.util import new_ulid
 
@@ -279,3 +279,29 @@ def test_an_id_the_server_made_that_names_no_record_passes_in_a_text() -> None:
         walk_typed_ids("PostToFeed", body)
     with pytest.raises(TypedIdError):
         walk_typed_ids("PostToFeed", {"body": f"{event} {ID}"}, server_ids=frozenset({event}))
+
+
+@pytest.mark.parametrize("target", [["RaisePunchItem"], {"RaisePunchItem": 1}, 3, None])
+def test_a_target_command_that_is_no_name_gives_no_reference(target: Any) -> None:
+    body = {"target_command": target, "target_args": {"subject_id": ID}}
+    with pytest.raises(TypedIdError):
+        walk_typed_ids("CreateFromFragment", body)
+
+
+def test_a_text_is_read_as_it_is_at_any_depth() -> None:
+    for before in ("", " ", "\n", "\t", "\u2013", "\u00a0", "\u201c"):
+        assert holds_record_id(f"see{before or ' '}{ID}") and holds_record_id([{"a": before + ID}])
+    assert holds_record_id({ID: 1})
+    assert not holds_record_id([None, 3, "x" + ID, {"a": "see"}])
+
+
+def test_a_value_from_before_the_rule_can_be_corrected_and_not_written_again() -> None:
+    old, name = f"see {ID}", "psets.weld.welder"
+    for new in ("W1", None):
+        passes({"changes": {name: [old, new]}}, event="Item.Revised")
+    refused({"changes": {name: ["W1", old]}}, name, event="Item.Revised")
+    refused({"changes": {name: [old, f"and {ID}"]}}, name, event="Item.Revised")
+    refused({"changes": {name: [old]}}, name, event="Item.Revised")
+    refused({"changes": {name: [None, [old, "W1"]]}}, name, event="Item.Revised")
+    refused({"values": {name: [old, "W1"]}}, name, event="Item.Revised")
+    refused({"changes": {name: [old, "W1"]}}, name, event="Item.Created")
