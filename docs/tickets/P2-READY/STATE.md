@@ -1,19 +1,19 @@
 # P2-READY STATE  r=2 base=b78c5ab05 C=C0 ck=- gate=n/a wt=/home/user/wt/site-ready-plan
 
 ## BOARD
-S2 p blk f e5740e79a full run: only the two protected lines red; held (ADR-0103)
+S2 p mrg f 2635146fa feed cards, per reader
 S7 p mrg f e5bf07a10 links of hidden posts
 S8 p mrg f bc8ec2fe9 first text of an edited post
 S9 p mrg f 8a478a2b8 every cited sheet must stand
-S3 p disp f 2b88c5946 round 4: G1 HI, G2 MD, G3 LO; one protected line held (ADR-0103)
+S3 p mrg f 43f577340 typed record ids refused
 S5 p mrg f 5516987a2 impact report counts travelers
 S6 p mrg f a19da43a9 part A calibration, part B who may restrict
 T2 t mrg l - done on, every step
 T3 t mrg f f7c2488f8 null character 422
 S4 p mrg f 41cc61315 check page links; every recorder
-S1 p todo f - spec ready; after S2 S3 mrg
-T1 t todo f - spec ready; after S1
-T4 p todo f - spec ready; last
+S1 p disp f e931d78aa reviewed; full run with T1
+T1 t disp f acdc7775e reviewed; full run
+T4 p disp f - building
 
 ## DEC
 D1 2027-01-01 feed counted per reader at read, no schema change; README Decisions
