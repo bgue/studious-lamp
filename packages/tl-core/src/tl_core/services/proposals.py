@@ -233,6 +233,10 @@ _BY_ID_SQL = text(_COLUMNS + " WHERE proposal_id = :proposal_id")
 _BUDGET_SQL = text("SELECT COUNT(*) FROM cur_proposals WHERE agent = :agent AND created_day = :day")
 
 
+#: The least rows ``list_proposals`` reads at a time once it has met a hidden proposal.
+_LIST_BATCH = 500
+
+
 class _DryRun(Exception):
     """Raised at the end of ``precheck`` so its unit of work rolls back."""
 
@@ -501,17 +505,27 @@ def list_proposals(
     limit: int = 200,
 ) -> list[ProposalView]:
     """Proposals of ``scope``, oldest first (the review order). ``status`` None lists every
-    status; ``agent`` narrows to one proposer. At most ``limit`` (default 200)."""
-    clauses = ["scope = :scope"]
-    params: dict[str, Any] = {"scope": scope, "limit": limit}
+    status; ``agent`` narrows to one proposer. The oldest ``limit`` (default 200) that the
+    viewer may read: the rows are read by ``seq`` in batches and cut after the filter."""
+    clauses = ["scope = :scope", "seq > :after"]
+    params: dict[str, Any] = {"scope": scope}
     if status is not None:
         clauses.append("status = :status")
         params["status"] = status
     if agent is not None:
         clauses.append("agent = :agent")
         params["agent"] = agent
-    sql = f"{_COLUMNS} WHERE {' AND '.join(clauses)} ORDER BY seq ASC LIMIT :limit"
-    return _readable(conn, [_view(row, conn) for row in conn.execute(text(sql), params).all()])
+    sql = text(f"{_COLUMNS} WHERE {' AND '.join(clauses)} ORDER BY seq ASC LIMIT :batch")
+    shown: list[ProposalView] = []
+    # the first batch is what was asked for: with nothing hidden it is the only one
+    after, batch = 0, limit
+    while len(shown) < limit:
+        rows = conn.execute(sql, {**params, "after": after, "batch": batch}).all()
+        shown += _readable(conn, [_view(row, conn) for row in rows])
+        if len(rows) < batch:
+            break
+        after, batch = rows[-1].seq, max(limit, _LIST_BATCH)
+    return shown[:limit]
 
 
 def proposals_today(conn: Connection, agent: str, *, now: datetime | None = None) -> int:

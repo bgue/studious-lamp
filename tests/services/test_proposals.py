@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from tl_adapters.db import (
     DbTarget,
     create_schema,
@@ -15,7 +15,9 @@ from tl_adapters.db import (
     open_uow,
     rebuild_projections,
 )
+from tl_core import confidentiality
 from tl_core.ledger import ConcurrencyError, Event
+from tl_core.modules import ConfidentialSource, confidential_sources
 from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
 from tl_core.services.commands import CreateRecord
@@ -747,3 +749,84 @@ def test_every_string_of_an_agents_command_and_its_summary_is_checked(world: Wor
 def test_a_persons_title_with_a_joiner_does_not_block_a_line() -> None:
     line = proposals.program_summary(["Submit ", proposals.quoted("a\u200db")], None)
     assert line == 'Submit "a\\u200db"'
+
+
+# --- the list is cut after the viewer's filter -------------------------------------------------
+
+
+def _restrict(world: World, monkeypatch: pytest.MonkeyPatch, *hidden: str) -> None:
+    """``hidden`` records are restricted: the lowest viewer cannot read them (a test source)."""
+    with open_uow(world.db) as uow:
+        conn = uow.conn()
+        conn.execute(text("CREATE TABLE list_class (id TEXT PRIMARY KEY, cls TEXT)"))
+        for row in conn.execute(text("SELECT id FROM cur_core_record")).all():
+            cls = "restricted" if str(row[0]) in hidden else "internal"
+            conn.execute(text("INSERT INTO list_class VALUES (:i, :c)"), {"i": row[0], "c": cls})
+    source = ConfidentialSource(
+        record_types=frozenset({"core.Record"}),
+        table="list_class",
+        id_column="id",
+        class_column="cls",
+    )
+    real = confidential_sources()
+    monkeypatch.setattr(confidentiality, "confidential_sources", lambda: [*real, source])
+
+
+def _queue(world: World, record_id: str, count: int, agent: str = AGENT) -> list[str]:
+    command = psets_cmd(record_id, 1).model_copy(update={"actor": agent})
+    return [world.submit(command, "update_psets", agent=agent).proposal_id for _ in range(count)]
+
+
+def _listed(world: World, **kw: Any) -> list[str]:
+    with open_uow(world.db, readonly=True) as uow:
+        return [p.proposal_id for p in proposals.list_proposals(uow.conn(), P1, **kw)]
+
+
+def test_the_list_holds_the_oldest_the_reader_may_see(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(proposals, "_LIST_BATCH", 2)
+    secret, shown = world.create("P123-REC-0001"), world.create("P123-REC-0002")
+    _queue(world, secret, 5)  # older than every readable one, and more than one batch
+    first = _queue(world, shown, 2)
+    _queue(world, secret, 3)
+    theirs = _queue(world, shown, 1, "agent:other")
+    readable = first + theirs
+    _restrict(world, monkeypatch, secret)
+    assert _listed(world, limit=1) == readable[:1]
+    assert _listed(world, limit=2) == readable[:2]
+    assert _listed(world) == readable
+    assert _listed(world, status=None, limit=2) == readable[:2]
+    assert _listed(world, agent="agent:other", limit=1) == theirs
+    assert _listed(world, agent=AGENT) == first
+
+
+def test_a_list_of_only_hidden_proposals_is_empty(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(proposals, "_LIST_BATCH", 2)
+    secret = world.create("P123-REC-0001")
+    _queue(world, secret, 5)
+    _restrict(world, monkeypatch, secret)
+    assert _listed(world, limit=1) == []
+    assert _listed(world, status=None) == []
+
+
+@pytest.mark.parametrize("limit", [2, 3, 200])
+def test_a_reader_with_nothing_hidden_costs_one_statement_for_the_rows(
+    world: World, limit: int
+) -> None:
+    made = _queue(world, world.create("P123-REC-0001"), 3)
+    seen: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        if "FROM cur_proposals" in statement:
+            seen.append(statement)
+
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        event.listen(conn, "before_cursor_execute", note)
+        got = proposals.list_proposals(conn, P1, limit=limit)
+        event.remove(conn, "before_cursor_execute", note)
+    assert [p.proposal_id for p in got] == made[:limit]
+    assert len(seen) == 1
