@@ -11,6 +11,7 @@ are asked of each day, as a plain person, a controller and an agent.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -250,7 +251,11 @@ def test_todays_trail_gives_the_shown_state_and_an_older_one_the_state_of_the_da
     records past the viewer's filter, and never for a day gone by."""
     asked: list[set[str]] = []
 
-    def hook(_conn: Any, records: Any, _now: Any) -> dict[str, str]:
+    noon = datetime(2026, 10, 30, 12, tzinfo=UTC)
+    monkeypatch.setattr(shown_state, "utcnow", lambda: noon)
+
+    def hook(_conn: Any, records: Any, now: Any) -> dict[str, str]:
+        assert now == noon
         asked.append({record_id for record_id, _ in records})
         return {story.rfi: "Lapsed"}
 

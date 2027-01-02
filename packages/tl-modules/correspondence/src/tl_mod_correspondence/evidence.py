@@ -340,6 +340,7 @@ def evidence_trail(
     read (the same message), and ``EvidenceDateError`` for a bad date or one before the item
     existed.
     """
+    now = shown_state.utcnow()
     day, cutoff = cutoff_of(conn, scope, as_of)
     zone = sitetime.zone_of(conn, scope)
     limit_depth, limit_nodes = max(0, min(depth, MAX_DEPTH)), max(1, min(max_nodes, MAX_NODES))
@@ -413,12 +414,12 @@ def evidence_trail(
         frontier = following
         if stop or not frontier:
             break
-    if day == site_today(conn, scope).isoformat():
-        _show_states(conn, nodes)
+    if now <= cutoff:  # the trail of today, not of a day gone by
+        _show_states(conn, nodes, now)
     return EvidenceTrail(scope=scope, as_of=day, root_id=root.id, nodes=nodes, truncated=truncated)
 
 
-def _show_states(conn: Connection, nodes: list[EvidenceNode]) -> None:
+def _show_states(conn: Connection, nodes: list[EvidenceNode], now: datetime) -> None:
     """The state every other read gives (ADR-0102): a permit past its time reads Lapsed. For
     today's trail only: the hook judges the record of now, not the one of a day gone by."""
 
@@ -428,7 +429,7 @@ def _show_states(conn: Connection, nodes: list[EvidenceNode]) -> None:
     shown_state.apply(
         conn,
         nodes,
-        shown_state.utcnow(),
+        now,
         id_of=lambda node: node.record_id,
         type_of=lambda node: node.type,
         put=put,
