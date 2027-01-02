@@ -71,6 +71,7 @@ from tl_core.threads.errors import (
 from tl_core.threads.parser import CommandLineParser
 from tl_core.threads.targets import TargetRegistry, load_targets
 from tl_core.threads.visibility import ThreadRecord, readable_record
+from tl_core.typed_ids import refuse_id_in
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 
@@ -404,6 +405,7 @@ class ThreadPlanner:
         """The preview a person sees. An agent has none: it proposes a dispatch instead."""
         if not actor.startswith("user:"):
             raise DispatchForbiddenError("only a person previews a dispatch; an agent proposes one")
+        refuse_id_in("text", text)  # as the dispatch does, before any lookup
         made = self.plan(
             uow, record_id=record_id, text=text, actor=actor, holds=holds, runner=runner
         )

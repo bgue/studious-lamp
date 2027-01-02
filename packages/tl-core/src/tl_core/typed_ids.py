@@ -25,6 +25,7 @@ from typing import Any, Final, cast
 
 from tl_core.confidentiality import SCANNED_STREAM_TYPES
 from tl_core.locators.fragment import FragmentError, ModelFragment, parse_fragment
+from tl_core.modules import module_proposables
 from tl_core.services.errors import ServiceError
 from tl_core.text import MSG_RECORD_ID, record_ids_in
 
@@ -38,7 +39,6 @@ _TYPED: Final = frozenset(
 #: The same for an open dictionary of one command whose name is an ordinary one elsewhere.
 _OPEN_IN: Final[Mapping[str, frozenset[str]]] = {
     "ChangeSetting": frozenset({"value"}),
-    "CreateFromFragment": frozenset({"target_args"}),
     "RequestPermit": frozenset({"request_pin"}),
     "UpdateRecord": frozenset({"changes"}),
 }
@@ -119,6 +119,21 @@ def _is_reference(kind: str, names: list[str]) -> bool:
     return False
 
 
+def _read_as(
+    kind: str, value: Mapping[str, Any], names: list[str]
+) -> tuple[str, list[str]] | None:
+    """The command whose rows judge the field ``names``, and its path there. ``target_args`` of
+    ``CreateFromFragment`` is the body of the command ``target_command`` names; ``None``, no name
+    is a reference, when it is no mapping or no module proposes that command."""
+    if kind != "CreateFromFragment" or names[:1] != ["target_args"]:
+        return kind, names
+    target = value.get("target_command")
+    known = {row.model.__name__ for row in module_proposables().values()} - {kind}
+    if len(names) < 2 or not isinstance(value.get("target_args"), Mapping) or target not in known:
+        return None
+    return str(target), names[1:]
+
+
 def walk_typed_ids(
     kind: str,
     value: Mapping[str, Any],
@@ -158,7 +173,10 @@ def walk_typed_ids(
                     continue
             whole = ids == [text]
             dotted = ".".join(str(p) for p in path)
-            if not whole or not (dotted in references or _is_reference(kind, names)):
+            read = _read_as(kind, value, names) if whole else None
+            if not whole or not (
+                dotted in references or (read is not None and _is_reference(*read))
+            ):
                 raise _refuse(names)
             found.add(text)
     return found
