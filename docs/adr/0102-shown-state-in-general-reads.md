@@ -26,7 +26,11 @@ workflow panel, webhook bodies) said Active.
   events, rules, enrichers and the lake keep the stored state.
 - One statement more per read that holds a hooked type; none otherwise.
 - Module views that print another record's status and text-channel replies are not covered.
-- `workflow_status` keeps `state` and `options` stored; only `state_label` reads Lapsed.
+- `workflow_status` keeps `state` and `options` stored; only `state_label` reads Lapsed. The
+  `state` of `GET /records/{id}/actions` is the stored one too: it goes with the actions offered.
+- A fault of a hook is a server error with a fixed text. In the webhook dispatcher it holds back
+  all deliveries until it is mended, like any read that fails there: nothing is lost or sent with
+  the wrong state, and the worker shows the error.
 
 ## Alternatives
 - A second field for the shown state.

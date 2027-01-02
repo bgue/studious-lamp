@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import Connection
+from sqlalchemy.exc import SQLAlchemyError
 
 from tl_core.modules import ModuleHookError, ModuleSpec, load_modules
 from tl_core.util import utcnow
@@ -44,8 +45,10 @@ def shown_states(
 ) -> dict[str, str]:
     """``{id: shown state}`` for the ``(id, type)`` pairs whose stored state is out of date at
     ``now``. The ids must already be past the viewer's filter. With no hooked type among them
-    nothing is imported and no statement runs. A ref that does not resolve raises
-    ``ModuleHookError``; an error of the hook is not caught."""
+    nothing is imported and no statement runs. A ref that does not resolve and an error of the
+    hook raise ``ModuleHookError`` with a fixed text: the cause may hold record data, and a
+    ``ValueError`` of it would read as the caller's mistake. An error of the database is raised
+    as it is."""
     by_type: dict[str, dict[str, None]] = {}
     for record_id, record_type in records:
         by_type.setdefault(record_type, {})[record_id] = None
@@ -58,8 +61,13 @@ def shown_states(
             if not ids:
                 continue
             hook = _resolve(spec, record_type)
-            for start in range(0, len(ids), CHUNK):
-                found.update(hook(conn, ids[start : start + CHUNK], now))
+            try:
+                for start in range(0, len(ids), CHUNK):
+                    found.update(hook(conn, ids[start : start + CHUNK], now))
+            except SQLAlchemyError:
+                raise
+            except Exception as exc:
+                raise ModuleHookError(f"module {spec.name!r}: hook 'shown_states' failed") from exc
     return found
 
 

@@ -353,3 +353,12 @@ def test_the_general_tools_read_a_lapsed_permit_as_lapsed(
     as_reader(env, uma, "trace", record=plain)
     resource("PLAIN-1")
     assert calls == []
+
+    def broken(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
+        raise ValueError("HOOK-TEXT")
+
+    monkeypatch.setattr(permit_shown, "shown_states", broken)
+    for tool, args in (("get_record", {"record": permit}), ("search_records", {"scope": scope})):
+        with pytest.raises(Exception) as caught:
+            as_reader(env, uma, tool, **args)
+        assert "HOOK-TEXT" not in str(caught.value) and "Active" not in str(caught.value)

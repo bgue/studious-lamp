@@ -9,6 +9,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from tl_core import shown_state
 from tl_core.modules import ModuleHookError, ModuleSpec, use_modules
 
@@ -89,12 +90,26 @@ def test_a_type_the_module_does_not_own_is_an_error(monkeypatch: pytest.MonkeyPa
             shown_state.shown_states(NoConn(), [("a", "core.Record")], NOW)  # type: ignore[arg-type]
 
 
-def test_a_hook_error_is_not_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("fault", [LookupError("row a"), ValueError("row a")])
+def test_a_hook_error_is_an_error_with_a_fixed_text(
+    monkeypatch: pytest.MonkeyPatch, fault: Exception
+) -> None:
     def hook(conn: Any, record_ids: Sequence[str], now: datetime) -> dict[str, str]:
-        raise LookupError("boom")
+        raise fault
 
     _install(monkeypatch, hook=hook)
-    with use_modules((_spec("tl_mod_fake:hook"),)), pytest.raises(LookupError):
+    with use_modules((_spec("tl_mod_fake:hook"),)), pytest.raises(ModuleHookError) as caught:
+        shown_state.shown_states(NoConn(), [("a", TYPE)], NOW)  # type: ignore[arg-type]
+    assert str(caught.value) == "module 'fake': hook 'shown_states' failed"
+    assert caught.value.__cause__ is fault
+
+
+def test_a_database_error_of_the_hook_stays_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hook(conn: Any, record_ids: Sequence[str], now: datetime) -> dict[str, str]:
+        raise OperationalError("SELECT 1", {}, Exception("gone"))
+
+    _install(monkeypatch, hook=hook)
+    with use_modules((_spec("tl_mod_fake:hook"),)), pytest.raises(OperationalError):
         shown_state.shown_states(NoConn(), [("a", TYPE)], NOW)  # type: ignore[arg-type]
 
 

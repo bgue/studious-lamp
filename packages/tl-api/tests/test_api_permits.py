@@ -541,10 +541,16 @@ def test_the_workflow_label_reads_lapsed_and_the_state_stays(
 def test_a_broken_hook_is_an_error_and_never_the_stored_state(
     shown: Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A ``ValueError`` of it must not read as a mistake of the caller, in the list either."""
+
     def broken(conn: Any, record_ids: Any, now: datetime) -> dict[str, str]:
-        raise RuntimeError("hook failed")
+        raise ValueError("HOOK-TEXT")
 
     monkeypatch.setattr(permit_shown, "shown_states", broken)
-    response = shown.rig.client("uma").get(f"/records/{shown.ids['active']}")
-    assert response.status_code == 500
-    assert "Active" not in response.text
+    for path, params in (
+        (f"/records/{shown.ids['active']}", {}),
+        ("/records", {"scope": f"project:{PROJECT}"}),
+    ):
+        response = shown.rig.client("uma").get(path, params=params)
+        assert response.status_code == 500, (path, response.text)
+        assert "Active" not in response.text and "HOOK-TEXT" not in response.text
