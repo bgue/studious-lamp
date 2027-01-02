@@ -15,7 +15,6 @@ from tl_mod_route.subject_reads import WorkEver, live_step_states, work_ever_con
 from tl_mod_techreg import errors as e
 
 from .s4b_world import CONTROLLER, INTERNAL_READER, Target, Views, pack_text, views_world
-from .test_travelers import NAME
 
 MESSAGE = "the item has confirmed work; replace it instead"
 
@@ -171,7 +170,7 @@ def test_a_traveler_is_voided_after_its_pack_version_is_retired(world: Views) ->
     with open_uow(world.db, readonly=True) as uow, cf.system_view():
         assert live_step_states(uow.conn(), [weld])[weld].route is None  # the premise
     void_traveler(world, traveler)
-    again = world.traveler(weld, route_package=f"{NAME}@1.2.0")
+    again = world.traveler(weld)  # the name takes 1.2.0, now in force
     assert again != traveler
 
 

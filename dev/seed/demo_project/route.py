@@ -214,7 +214,7 @@ def build(world: World, rng: random.Random) -> None:
                 handle_create_traveler,
                 CreateTraveler,
                 subject_id=str(item["id"]),
-                route_package=PACKAGE,
+                route_package=PACKAGE.partition("@")[0],
                 route_id=ROUTE_ID,
                 route_version=ROUTE_VERSION,
             )

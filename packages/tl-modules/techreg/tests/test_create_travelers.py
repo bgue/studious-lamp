@@ -18,6 +18,8 @@ from tl_core.services.errors import (
 )
 from tl_core.util import new_ulid
 from tl_mod_assign.walk_world import count_statements
+from tl_mod_route import errors as route_errors
+from tl_mod_route.handlers import create as route_create
 from tl_mod_techreg import errors as e
 from tl_mod_techreg.handlers import travelers as act
 from tl_testkit.kit.world import LEAD
@@ -246,3 +248,21 @@ def test_the_statements_of_the_walk_do_not_grow_with_the_items_of_a_level(
                     assert len(act.plan_travelers(conn, register.scope, under)) == items
         counts.append(len(statements))
     assert counts[0] == counts[1], counts
+
+
+def test_a_version_adopted_during_the_act_makes_no_traveler_at_all(
+    register: Register, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another process adopts between the plan and the second traveler. The route version was
+    chosen from the first pack, so the act stops: never two versions, never a wrong route."""
+    iso = register.iso()
+    for _ in range(3):
+        register.weld(iso)
+    answers = iter([PACK, f"{base.NAME}@1.2.0"])
+    monkeypatch.setattr(route_create, "adopted_package", lambda scope, name: next(answers))
+    before = register.event_count()
+    with pytest.raises(route_errors.RouteRuleError) as caught:
+        _make(register, iso)
+    assert str(caught.value).endswith(f": {route_errors.MSG_ROUTE_NOT_IN_FORCE}")
+    assert register.event_count() == before
+    assert register.rows("SELECT id FROM cur_route_traveler") == []

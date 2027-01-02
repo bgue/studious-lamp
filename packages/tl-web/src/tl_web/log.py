@@ -131,6 +131,14 @@ def action_views(
     return views
 
 
+def panel_path(number: str) -> str:
+    """``number`` as the end of a panel address. A ``.`` or ``..`` between slashes would be
+    resolved by the browser and lead to another page, so the slashes of such a number are quoted.
+    A number that is only ``.`` or ``..`` cannot be quoted: its row answers "Not found"."""
+    dotted = {".", ".."}.intersection(number.split("/"))
+    return quote(number, safe="" if dotted else "/")
+
+
 class WebLog[Row]:
     """The base of every web log. One instance serves one request."""
 
@@ -141,6 +149,7 @@ class WebLog[Row]:
     OWN_KEYS: ClassVar[frozenset[str]] = frozenset()  # action keys the log binds itself
     TEMPLATE: ClassVar[str] = "log.html"
     HIDE_FORBIDDEN: ClassVar[bool] = False  # True: a ForbiddenError answers as the one 404 page
+    SEL_OR_NOTHING: ClassVar[bool] = False  # True: a ``sel`` that is not found selects no row
 
     def __init__(self, request: Request, project: str, *, technical: bool = False) -> None:
         self.request = request
@@ -227,7 +236,8 @@ class WebLog[Row]:
         return None
 
     def panel_links(self, row: Row) -> list[tuple[str, str]]:
-        """The links (url, label) under the panel of ``row``; none by default."""
+        """The links (url, label) of ``row``'s panel, shown in the action bar before Open (the
+        panel scrolls); none by default."""
         return []
 
     def page_context(self) -> dict[str, Any]:
@@ -263,7 +273,7 @@ class WebLog[Row]:
         return f"/web/p/{self.project}/{self.SLUG}"
 
     def _panel_url(self, number: str) -> str:
-        quoted = quote(number, safe="/")
+        quoted = panel_path(number)
         query = self.kept_query() | ({"mode": TECHNICAL} if self.technical else {})
         return f"{self.page_url()}/panel/{quoted}" + (f"?{urlencode(query)}" if query else "")
 
@@ -355,7 +365,7 @@ class WebLog[Row]:
         flex = present.log_text.flex_index(names)
         drop = set(self.drop_order())
         selected = next((r for r, _ in kept if self.row_record(r)[0] == sel), None)
-        if selected is None and kept:
+        if selected is None and kept and not (sel and self.SEL_OR_NOTHING):
             selected = kept[0][0]
         columns = [
             {"name": names[i], "cls": _column_class(names[i], flex == i, names[i] in drop)}

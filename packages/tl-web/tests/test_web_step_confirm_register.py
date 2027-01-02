@@ -156,7 +156,7 @@ def test_a_confirm_earns_and_a_void_with_new_travelers_ends_changed(
             )
         )
     weld = welds[0]
-    route = {"route_package": PACK, "route_id": "cs-butt-weld", "route_version": 1}
+    route = {"route_package": NAME, "route_id": "cs-butt-weld", "route_version": 1}
     traveler = str(world.call("CreateTraveler", subject_id=weld, **route).stream_id)
     world.call("RecordStep", who=WORKER, traveler_id=traveler, step_key="fitup")
     assert earned() == "0.0"

@@ -35,7 +35,8 @@ from tl_mod_completions.errors import (
 )
 from tl_mod_completions.handlers import create as completions_create
 from tl_mod_completions.traveler_subject import SYSTEM_SUBJECT
-from tl_mod_route.errors import MSG_SYSTEM_TRAVELER, RouteRuleError
+from tl_mod_route.errors import MSG_ROUTE_NOT_IN_FORCE, MSG_SYSTEM_TRAVELER, RouteRuleError
+from tl_mod_route.handlers import create as route_create
 from tl_mod_route.readiness import WHY_LINKED
 from tl_mod_route.route_source import resolve_route
 from tl_schema.packages import StepInspection
@@ -201,7 +202,7 @@ def test_the_route_commands_neither_make_nor_void_a_turnover_traveler(
     subsystem = world.subsystem(system)
     traveler = world.traveler_of(subsystem)
     route = {
-        "route_package": "co.acme.completions@1.0.0",
+        "route_package": "co.acme.completions",
         "route_id": "subsystem-turnover",
         "route_version": 1,
     }
@@ -272,3 +273,14 @@ def test_the_route_is_the_highest_version_of_the_one_package_that_has_it(
     monkeypatch.setattr(completions_create, "get_provider", lambda: Provider("co.a", "co.b"))
     with pytest.raises(KitRuleError, match=MSG_TWO_ROUTES):
         completions_create.adopted_route(SCOPE)
+
+
+def test_a_version_adopted_during_the_act_makes_no_subsystem(
+    world: CompletionsWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The signed step was looked for in the version the act began with, so no other is used."""
+    system = world.system()
+    monkeypatch.setattr(
+        route_create, "adopted_package", lambda scope, name: "co.acme.completions@1.1.0"
+    )
+    _refused(world, RouteRuleError, MSG_ROUTE_NOT_IN_FORCE, kind="subsystem", parent_id=system)

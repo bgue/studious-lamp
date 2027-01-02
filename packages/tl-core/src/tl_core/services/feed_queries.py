@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import String, bindparam, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.sql.elements import BindParameter
 
@@ -76,6 +76,7 @@ _LINKED_IDS_SQL = text(
     "ON c.id = CASE WHEN l.from_id = :id THEN l.to_id ELSE l.from_id END "
     "WHERE (l.from_id = :id OR l.to_id = :id) AND l.status IN ('active', 'stale', 'broken')"
 )
+_TAGGED_SQL = text("SELECT record_id FROM cur_feed_tags WHERE item_id = :id AND kind = 'record'")
 _TAGS_SQL = text(
     "SELECT item_id, kind, tag_text, namespace, record_id, start_pos, end_pos, seq "
     "FROM cur_feed_tags WHERE item_id IN :ids ORDER BY item_id, start_pos, seq, tag_row_id"
@@ -96,7 +97,13 @@ def _unique(values: Iterable[str | None]) -> tuple[str, ...]:
 
 
 def _about_ids(conn: Connection, record_id: str, include_linked: bool) -> list[str]:
-    """The record itself, plus with ``include_linked`` the records one link away from it."""
+    """The record itself, plus with ``include_linked`` the records one link away from it.
+
+    For a record, or a feed item about a record, that the viewer may not read the answer is empty,
+    so it reads like an unknown id (ADR-0016)."""
+    tagged = conn.execute(_TAGGED_SQL, {"id": record_id}).scalars().all()
+    if confidentiality.hidden_among(conn, [record_id, *tagged]):
+        return []
     found = [record_id]
     if include_linked:
         rows = conn.execute(_LINKED_IDS_SQL, {"id": record_id}).all()
@@ -210,7 +217,7 @@ def list_feed(
         params["before_seq"] = before_seq
     if record_id is not None:
         params["record_ids"] = _about_ids(conn, record_id, include_linked)
-        bindings.append(bindparam("record_ids", expanding=True))
+        bindings.append(bindparam("record_ids", expanding=True, type_=String))  # may be empty
         clauses.append(
             "i.item_id IN (SELECT t.item_id FROM cur_feed_tags t "
             "WHERE t.kind = 'record' AND t.record_id IN :record_ids)"

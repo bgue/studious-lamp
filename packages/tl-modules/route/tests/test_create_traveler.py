@@ -16,7 +16,7 @@ from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.routes import route_hash
 from tl_core.services.errors import ProposalAccessError, RecordNotFoundError
-from tl_mod_assign.testing import FIXTURES, PACKAGE, RtWorld
+from tl_mod_assign.testing import FIXTURES, PACKAGE, PACKAGE_NAME, RtWorld
 from tl_mod_route import errors as e
 from tl_mod_route.commands import CreateTraveler
 from tl_schema.registry import load_package
@@ -204,9 +204,9 @@ def test_an_unknown_route_and_a_company_scope_are_refused(world: RtWorld) -> Non
     item = world.scope_item()
     with pytest.raises(e.RouteRuleError, match=e.MSG_ROUTE_UNKNOWN):
         world.traveler(item=item, route_id="nope")
-    with pytest.raises(e.RouteRuleError, match=e.MSG_ROUTE_UNKNOWN):
-        world.traveler(item=item, route_package="co.acme.routes@9.9.9")
-    with pytest.raises(e.RouteRuleError, match=e.MSG_ROUTE_UNKNOWN):
+    with pytest.raises(e.RouteRuleError, match=e.MSG_ROUTE_NOT_IN_FORCE):
+        world.traveler(item=item, route_package="co.acme.nothing")
+    with pytest.raises(e.RouteRuleError, match=e.MSG_ROUTE_NOT_IN_FORCE):
         world.traveler(item=item, route_package="not a key")
 
 
@@ -223,7 +223,7 @@ def test_inputs_may_not_shadow_the_item_and_stay_scalar(world: RtWorld) -> None:
                 "source": "t",
                 "scope": SCOPE,
                 "subject_id": item,
-                "route_package": PACKAGE,
+                "route_package": PACKAGE_NAME,
                 "route_id": "x",
                 "route_version": 1,
                 "inputs": {"a": {"b": 1}},
@@ -235,7 +235,7 @@ def test_inputs_may_not_shadow_the_item_and_stay_scalar(world: RtWorld) -> None:
             source="t",
             scope=SCOPE,
             subject_id=item,
-            route_package=PACKAGE,
+            route_package=PACKAGE_NAME,
             route_id="x",
             route_version=1,
             inputs={f"k{i}": 1 for i in range(21)},
@@ -294,7 +294,7 @@ def test_a_body_cannot_name_a_stamp(world: RtWorld) -> None:
                     "source": "t",
                     "scope": SCOPE,
                     "subject_id": "x",
-                    "route_package": PACKAGE,
+                    "route_package": PACKAGE_NAME,
                     "route_id": "x",
                     "route_version": 1,
                     field: "user:ada",
@@ -311,7 +311,7 @@ def test_a_company_scope_is_refused(world: RtWorld) -> None:
         source="t",
         scope="company",
         subject_id="x",
-        route_package=PACKAGE,
+        route_package=PACKAGE_NAME,
         route_id="concrete-pour",
         route_version=1,
     )

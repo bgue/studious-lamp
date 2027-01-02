@@ -332,29 +332,25 @@ def test_the_traveler_and_its_gate_inspection_are_hidden_with_the_subject(
     assert hidden() == [True, True]
 
 
-def test_a_modules_subject_takes_only_the_version_in_force_and_a_scope_item_any_published(
+def test_the_name_takes_the_version_in_force_for_a_modules_subject_and_a_scope_item(
     demo: RtWorld, schema_dir: Path
 ) -> None:
     _route(schema_dir)
     data = yaml.safe_load((schema_dir / f"{PACKAGE}.yaml").read_text(encoding="utf-8"))
     data["version"] = "0.9.0"  # published, and not the one in force
     older = f"{data['package']}@0.9.0"
-    path = schema_dir / f"{older}.yaml"
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-    thing = _thing(demo)
-    events = demo.count("events")
-    with pytest.raises(e.RouteRuleError) as seen:
-        demo.traveler(item=thing, route_package=older)
-    assert str(seen.value) == e.MSG_ROUTE_NOT_IN_FORCE
-    assert demo.count("events") == events
-    assert demo.traveler(item=thing)
-    # the built-in scope item: the older version of its own route is still taken
-    original = dict(data, version="0.8.0")
-    original["routes"] = yaml.safe_load(
-        (FIXTURES / "packages" / f"{PACKAGE}.yaml").read_text(encoding="utf-8")
-    )["routes"]
-    scoped = f"{data['package']}@0.8.0"
-    (schema_dir / f"{scoped}.yaml").write_text(
-        yaml.safe_dump(original, sort_keys=False), encoding="utf-8"
+    (schema_dir / f"{older}.yaml").write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
     )
-    assert demo.traveler(route_package=scoped)
+    original = yaml.safe_load(
+        (FIXTURES / "packages" / f"{PACKAGE}.yaml").read_text(encoding="utf-8")
+    )
+    data["routes"] = [*data["routes"], {**original["routes"][0], "id": "concrete-pour-item"}]
+    data["version"] = "1.0.0"  # the one in force carries the scope item's route too
+    (schema_dir / f"{PACKAGE}.yaml").write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
+    )
+    thing = demo.traveler(item=_thing(demo))
+    item = demo.traveler(route_id="concrete-pour-item")
+    for made in (thing, item):
+        assert demo.traveler_row(made)["route_package"] == PACKAGE

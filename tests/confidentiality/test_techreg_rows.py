@@ -1185,8 +1185,9 @@ def test_an_actor_who_cannot_read_the_replaced_item_gets_no_new_answer(world: It
     new = _replaced(world, old, "A-2")
     _raise(world, old)
     assert hidden(world, old, CONTROLLER)
-    _raise(world, new, "con")
-    assert hidden(world, new, CONTROLLER)
+    with pytest.raises(ForbiddenError):  # the answer of any item, not "restrict the old one first"
+        _raise(world, new, "con")
+    assert not hidden(world, new, CONTROLLER)
 
 
 def test_the_replaced_items_are_read_in_bulk(world: ItemWorld) -> None:

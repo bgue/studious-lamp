@@ -274,7 +274,7 @@ def make_travelers(world: World) -> None:
         api.ok(
             "CreateTraveler",
             subject_id=world.item(key_of(number)),
-            route_package=PACK_2,
+            route_package=PACKAGE,
             route_id=ROUTE_ID,
             route_version=1,
         )
@@ -403,7 +403,7 @@ def refuse(world: World) -> str:
             "CreateTraveler",
             {
                 "subject_id": str(item["id"]),
-                "route_package": PACK_2,
+                "route_package": PACKAGE,
                 "route_id": ROUTE_ID,
                 "route_version": 1,
             },

@@ -3,7 +3,9 @@
 One link per list the reader may open, most with the number of rows of the page it links. Each
 count comes from the read that page itself makes, as the reader, so a hidden record is in no count.
 A list whose read is refused (``ForbiddenError``) has no entry; a register entry shows only when
-``list_registers`` names its slug. Each list is read once. Any other error is not caught.
+``list_registers`` names its slug. The six office lists (proposals, weekly plans, look-ahead,
+commercial register, form submissions, tags) have no count: each links when its read is not
+refused. Each list is read once. Any other error is not caught.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from tl_api.auth import PRINCIPAL_KEY
 from tl_api.routes.route import site_today
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
+from tl_mod_permits.names import ACTIVE
 
 from tl_web.app import PROJECT_ID, render
 from tl_web.pages import channels, inspections, permits
@@ -65,7 +68,9 @@ def _entries(request: Request, project: str) -> list[tuple[str, str]]:
         add(f"{base}/inspections?mine=true&day=today", "Inspections today", _items(len(rows), cut))
     live = _read(lambda: permits.listed(client, project, everything=False))
     if live is not None:
-        add(f"{base}/permits", "Live permits", _items(len(live[0]), live[1]))
+        rows, cut = live  # lapsed and suspended permits are live rows too: say how many are Active
+        active = sum(row.state == ACTIVE for row in rows)
+        add(f"{base}/permits", "Live permits", f"{_items(len(rows), cut)} ({active} active)")
     registers = _read(lambda: client.list_registers(project)) or []
     held = {r.slug for r in registers}
     for slug, list_name, label in REGISTERS:
@@ -84,6 +89,29 @@ def _entries(request: Request, project: str) -> list[tuple[str, str]]:
         add(f"{base}/travelers", "Travelers")
     if registers:
         add(f"{base}/registers", "Registers")
+    office = (
+        (
+            f"{base}/proposals",
+            "Proposals",
+            lambda: client.list_proposals(f"project:{project}", limit=1),
+        ),
+        (f"{base}/weeks", "Weekly plans", lambda: client.list_weekly_plans(project, limit=1)),
+        (f"{base}/look-ahead", "Look-ahead", lambda: client.list_schedules(project)),
+        (
+            f"{base}/commercial",
+            "Commercial register",
+            lambda: client.list_commercial(project, limit=1),
+        ),
+        (
+            f"{base}/submissions",
+            "Form submissions",
+            lambda: client.list_form_submissions(project, limit=1),
+        ),
+        (f"{base}/tags", "Tags", lambda: client.list_tags(project, limit=1)),
+    )
+    for url, label, read in office:
+        if _read(read) is not None:
+            add(url, label)
     add(f"/web/forms/my?project={project}", "My forms")
     add(channels.PAGE, "Text and chat")
     return found

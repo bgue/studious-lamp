@@ -103,7 +103,7 @@ class World(KitWorld):
         made = self.call(
             "CreateTraveler",
             subject_id=weld,
-            route_package=PACK,
+            route_package=NAME,
             route_id="cs-butt-weld",
             route_version=1,
         )

@@ -70,6 +70,12 @@ PAGE_MODULES = (
     "tl_web.pages.inspections",
     "tl_web.pages.permits",
     "tl_web.pages.feed",
+    "tl_web.pages.proposals",
+    "tl_web.pages.weeks",
+    "tl_web.pages.look_ahead",
+    "tl_web.pages.commercial",
+    "tl_web.pages.submissions",
+    "tl_web.pages.tags",
 )
 
 

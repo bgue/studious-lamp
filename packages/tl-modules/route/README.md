@@ -17,6 +17,10 @@ moves the IWP's earned percent. Online only, a person assignee only.
 | `ReconfigureTraveler` | `route.traveler.reconfigure` | move an unfinished traveler to another version of its route |
 | `VoidTraveler` | `route.traveler.void` | void an unfinished traveler |
 
+`CreateTraveler.route_package` is the package name alone (`co.acme.routes`). The traveler takes, and keeps, the version the
+project has in force (adopted, or of the schema directory); `name@version` and a package that is not in force are refused. A
+running traveler keeps its version whatever is adopted later.
+
 An agent may **propose** `CreateTraveler`, `RecordStep` and `SetTravelerLocation` (MCP `propose_traveler`, `propose_step_record`,
 `propose_traveler_location`); a person with the command's word accepts and is the one who did it. Nothing else of this module.
 A proposed record keeps the time and the attempt the agent saw; `Step.Recorded.proposal` names the proposal and its proposer,

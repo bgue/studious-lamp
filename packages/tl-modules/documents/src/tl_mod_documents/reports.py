@@ -148,6 +148,8 @@ def document_register(
         params["state"] = state
     linker_visible, linker_params = confidentiality.not_hidden("l.from_id")
     params.update(linker_params)
+    post_visible, post_params = confidentiality.not_hidden_item("l.from_id")  # a hidden post
+    params.update(post_params)
     sql = (
         "SELECT d.key AS key, d.title AS title, d.doc_type AS doc_type, "
         "d.discipline AS discipline, d.status AS status, "
@@ -160,7 +162,7 @@ def document_register(
         f"(SELECT MAX(r.code) FROM {REVISION_VIEW} r WHERE r.document_id = d.id "
         "AND COALESCE(r.status, 'Draft') IN ('Draft', 'In Review')) AS open_code, "
         "(SELECT COUNT(*) FROM cur_links l WHERE l.to_id = d.id AND l.status = 'stale' "
-        f"AND {linker_visible}) AS stale_links "
+        f"AND {linker_visible} AND {post_visible}) AS stale_links "
         f"FROM {DOCUMENT_VIEW} d WHERE {' AND '.join(where)} ORDER BY d.key LIMIT :limit"
     )
     return [

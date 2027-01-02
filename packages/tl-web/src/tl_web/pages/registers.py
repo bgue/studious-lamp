@@ -29,7 +29,7 @@ from tl_core.auth.types import Principal
 
 from tl_web import present
 from tl_web.app import PROJECT_ID, render
-from tl_web.log import TECHNICAL, WebLog
+from tl_web.log import TECHNICAL, WebLog, panel_path
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
@@ -195,7 +195,7 @@ class RegisterWebLog(WebLog[Row]):
         return self._summary
 
     def _panel_url(self, number: str) -> str:
-        return f"{self.page_url()}/panel/{quote(number, safe='/')}{self._query()}"
+        return f"{self.page_url()}/panel/{panel_path(number)}{self._query()}"
 
     # --- create ---------------------------------------------------------------------------------
 

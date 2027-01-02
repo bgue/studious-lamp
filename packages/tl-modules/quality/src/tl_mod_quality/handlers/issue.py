@@ -40,7 +40,7 @@ from tl_mod_route.handlers.create import (
     require_record_type,
 )
 from tl_mod_route.names import TRAVELER_TABLE
-from tl_mod_route.route_source import route_of
+from tl_mod_route.route_source import route_of, split_package
 from tl_schema.registry import PackageError
 
 from tl_mod_quality import MODULE
@@ -303,11 +303,12 @@ def handle_raise_issue(uow: UnitOfWork, cmd: RaiseIssue) -> CommandResult:
             correlation_id=cmd.correlation_id,
             causation_id=cmd.causation_id,
             subject_id=made.stream_id,
-            route_package=package,
+            route_package=split_package(package)[0],
             route_id=route.id,
             route_version=route.version,
         ),
         plan=plan_for_issue,
+        planned_package=package,
     )
     events.extend(traveler.events)
     version = raised.new_version

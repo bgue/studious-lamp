@@ -25,6 +25,7 @@ TOOLS = ("list_travelers", "get_traveler", "list_assignments", "get_assignment")
 BELOW = ("agent:bot", "user:rob", "user:vera")
 CLEARED = ("user:dora", "user:ada")
 NO_WORD = "agent:nobody"
+NUL_TEXT = "a name must not hold a null character"
 
 
 @pytest.fixture
@@ -154,13 +155,13 @@ def test_the_filters_narrow_the_lists(env: McpHarness, world: WalkWorld) -> None
     assert total("list_assignments", on="2026-12-09") == 0
 
 
-def test_a_null_character_is_no_key(env: McpHarness, world: WalkWorld) -> None:
-    for listing, getting, noun, shown, _ in cases(world):
+def test_a_null_character_is_refused_before_any_lookup(env: McpHarness, world: WalkWorld) -> None:
+    """In a key or a project, for a reader with the word and for one without it (P2-READY T3)."""
+    for listing, getting, _, shown, _ in cases(world):
         for project, key in (("P123", "a\x00"), ("P1\x00", shown)):
-            said = one(env, "agent:bot", getting, key, project)
-            assert said.endswith(f"no {noun} {key}"), said
-        assert json.loads(reply(env, "agent:bot", listing, project="P1\x00"))["total"] == 0
-        assert "needs the" in one(env, NO_WORD, getting, "a\x00")
+            for who in ("agent:bot", NO_WORD):
+                assert NUL_TEXT in one(env, who, getting, key, project), (getting, who)
+        assert NUL_TEXT in reply(env, "agent:bot", listing, project="P1\x00"), listing
     for tool, name in (("list_travelers", "subject_key"), ("list_assignments", "assignee")):
         said = reply(env, "agent:bot", tool, project="P123", **{name: "a\x00"})
         assert json.loads(said) == {"rows": [], "total": 0}
