@@ -566,6 +566,8 @@ def test_the_hidden_events_are_materialized_in_every_feed_statement(items: Items
 def test_a_card_of_5000_events_counts_in_full_and_names_twenty(items: Items) -> None:
     # an event type no projector folds: the 5000 streams are no rows of any table
     kind, change = "ScopeItem.Revised", {"changes": {}, "feed_policy": "none"}
+    # only a record is listed, so twenty more records share the card
+    more = [items.world.forge_item(f"P123-COR-01{n:02d}", subject=f"More {n}") for n in range(20)]
     items.world.forge_item_event(items.ids["a"], kind, change)
     with open_uow(items.world.db) as uow:
         for _ in range(5000):
@@ -580,7 +582,9 @@ def test_a_card_of_5000_events_counts_in_full_and_names_twenty(items: Items) -> 
                 correlation_id="c",
             )
     items.world.forge_item_event(items.ids["sec"], kind, change)
-    for viewer, count in ((BOB, 5001), (CTL, 5002)):
+    for record_id in more:
+        items.world.forge_item_event(record_id, kind, change)
+    for viewer, count in ((BOB, 5021), (CTL, 5022)):
         started = time.monotonic()
         with cf.use_viewer(viewer):
             page = feed(items.world.db, item_type="card")

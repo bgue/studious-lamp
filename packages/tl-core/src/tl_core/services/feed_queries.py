@@ -19,7 +19,9 @@ from sqlalchemy.sql.elements import BindParameter
 from tl_core import confidentiality
 from tl_core.feed.cards import POLICY_EVENT_TYPES, card_id_for, render_card_summary
 from tl_core.feed.types import FeedItem, ParsedTag, TagKind
+from tl_core.projection.feed import NAMED_TAG
 from tl_core.services.errors import PostNotFoundError
+from tl_core.unlisted import not_unlisted
 from tl_core.uow import UnitOfWork
 
 CARD_SUBJECTS_SHOWN = 20  # record ids a card item lists, in the order the events touched them
@@ -85,21 +87,25 @@ _TAGS_SQL = text(
 ).bindparams(bindparam("ids", expanding=True))
 # Per card, over its events the viewer may read (``{ctes}`` and ``{readable}`` leave the others
 # out): how many records and events, the latest event, and the first records the events touched.
-# The counting is the database's: an import puts thousands of events on one card. A post at one end
-# of a link is counted in its event but is no record: its id is not listed, and a card of links
-# between posts alone still gives a row, without a record.
+# The counting is the database's: an import puts thousands of events on one card. Only a record is
+# listed: a post at one end of a link and an id of a payload that names a file or an event are
+# counted in their event, and a card without a listed record still gives a row. ``records`` leaves
+# out the ids only the payload or the stream of a scanned event gave (``NAMED_TAG``), so the words
+# of a card count what they counted before those were tagged.
 _CARD_SQL = (
-    "WITH {ctes}_tl_ok AS (SELECT t.item_id, t.record_id, t.seq FROM cur_feed_tags t {readable}"
-    "t.kind = 'record' AND t.item_id IN :ids), "
-    "_tl_item AS (SELECT item_id, COUNT(DISTINCT record_id) AS records, "
-    "COUNT(DISTINCT seq) AS events, MIN(seq) AS earliest, MAX(seq) AS latest "
-    "FROM _tl_ok GROUP BY item_id), "
+    "WITH {ctes}_tl_ok AS (SELECT t.item_id, t.record_id, t.seq, t.start_pos, t.end_pos "
+    "FROM cur_feed_tags t {readable}t.kind = 'record' AND t.item_id IN :ids), "
+    "_tl_item AS (SELECT item_id, "
+    "COUNT(DISTINCT CASE WHEN start_pos < :named THEN record_id END) AS records, "
+    "COUNT(DISTINCT seq) AS events, MIN(seq) AS earliest, MAX(seq) AS latest, "
+    "MAX(start_pos) AS scanned FROM _tl_ok GROUP BY item_id), "
     "_tl_record AS (SELECT item_id, record_id, ROW_NUMBER() OVER (PARTITION BY item_id "
-    "ORDER BY MIN(seq), record_id) AS n FROM _tl_ok WHERE NOT EXISTS (SELECT 1 FROM "
-    "cur_feed_items p WHERE p.item_id = _tl_ok.record_id AND p.item_type = 'post') "
+    "ORDER BY MIN(seq), MIN(end_pos), record_id) AS n FROM _tl_ok WHERE EXISTS (SELECT 1 FROM "
+    "cur_core_record c WHERE c.id = _tl_ok.record_id AND {listed}) "
     "GROUP BY item_id, record_id) "
-    "SELECT i.item_id, r.record_id, i.records, i.events, i.earliest, i.latest FROM _tl_item i "
-    "LEFT JOIN _tl_record r ON r.item_id = i.item_id AND r.n <= :shown ORDER BY i.item_id, r.n"
+    "SELECT i.item_id, r.record_id, i.records, i.events, i.earliest, i.latest, i.scanned "
+    "FROM _tl_item i LEFT JOIN _tl_record r ON r.item_id = i.item_id AND r.n <= :shown "
+    "ORDER BY i.item_id, r.n"
 )
 _EVENTS_SQL = text("SELECT seq, event_id, recorded_at FROM events WHERE seq IN :seqs").bindparams(
     bindparam("seqs", expanding=True)
@@ -167,6 +173,7 @@ class _Readable:
     events: int
     earliest: int  # seq
     latest: int  # seq
+    scanned: bool  # an event of a scanned stream is among them
     record_ids: list[str] = field(default_factory=list[str])  # at most CARD_SUBJECTS_SHOWN
 
 
@@ -182,13 +189,18 @@ def _readable_cards(conn: Connection, card_ids: Sequence[str]) -> dict[str, _Rea
             "LEFT JOIN _tl_ev e ON e.item_id = t.item_id AND e.seq = t.seq "
             "WHERE e.item_id IS NULL AND "
         )
+    listed, unlisted = not_unlisted("c.type")
     sql = _CARD_SQL.replace("{ctes}", ctes).replace("{readable}", readable)
+    sql = sql.replace("{listed}", listed)
     statement = text(sql).bindparams(bindparam("ids", expanding=True))
-    values = {**params, "ids": list(card_ids), "shown": CARD_SUBJECTS_SHOWN}
+    values = {**params, **unlisted, "ids": list(card_ids), "shown": CARD_SUBJECTS_SHOWN}
+    values["named"] = NAMED_TAG
     found: dict[str, _Readable] = {}
     for row in conn.execute(statement, values):
         if row.item_id not in found:
-            found[row.item_id] = _Readable(row.records, row.events, row.earliest, row.latest)
+            found[row.item_id] = _Readable(
+                row.records, row.events, row.earliest, row.latest, row.scanned > 0
+            )
         if row.record_id is not None:
             found[row.item_id].record_ids.append(row.record_id)
     return found
@@ -252,11 +264,13 @@ def _as_read(item: FeedItem, row: Any, card: _Readable, events: dict[int, Any]) 
     )
     if row.event_type in POLICY_EVENT_TYPES and row.event_count == 1:
         return item
-    count = card.events if row.event_type.startswith(_COUNTED_BY_EVENT) else card.records
+    by_event = row.event_type.startswith(_COUNTED_BY_EVENT) or not card.records
+    words = card.events if by_event else card.records
     return replace(
         item,
-        event_count=count,
-        summary=render_card_summary(row.actor, row.event_type, count),
+        # a card with an event of a scanned stream counts what ``/events`` gives this reader
+        event_count=card.events if card.scanned else words,
+        summary=render_card_summary(row.actor, row.event_type, words),
     )
 
 

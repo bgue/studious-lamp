@@ -21,7 +21,8 @@ old unique index until it is dropped (a migration).
 It must see every event, in ``seq`` order, for its cards to equal those of a rebuild; ``rebuild``
 replays the whole ledger, so they do. Beside its own tables it reads only which records a file,
 link, enrichment value or action invocation belongs to, which never changes once written, so
-rebuilding it alone is safe.
+rebuilding it alone is safe. The card of an event of a scanned stream names what the event's own
+payload names (``_card_tags``), so the class filter hides the event on the card as ``/events`` does.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 from tl_schema.ddl_loader import statements
 
+from tl_core.confidentiality import SCANNED_STREAM_TYPES, named_record_ids
 from tl_core.feed.cards import (
     OpenCard,
     card_id_for,
@@ -72,6 +74,12 @@ _STREAM_RECORDS_SQL: dict[str, Any] = {
     ),
     "Link": text("SELECT from_id, to_id FROM cur_links WHERE link_id = :id"),
 }
+#: ``start_pos`` of a card's record tag (a post's is a place in its body): a tag of an event the
+#: class rules judge one by one, by what it names (``SCANNED_STREAM_TYPES``), is ``SCANNED`` when
+#: the subject rules give the record and ``NAMED`` when only the stream or the payload does. Any
+#: other card tag is 0. The reader counts and words the card by these (``services.feed_queries``).
+SCANNED_TAG = 1
+NAMED_TAG = 2
 _INSERT_TAG_SQL = text(
     "INSERT INTO cur_feed_tags (tag_row_id, item_id, scope, kind, tag_text, tag_key, namespace, "
     "record_id, start_pos, end_pos, seq) VALUES (:tag_row_id, :item_id, :scope, :kind, "
@@ -299,6 +307,23 @@ class FeedProjector:
         rows = conn.execute(query, {"id": event.stream_id}).all()
         return list(dict.fromkeys(str(value) for row in rows for value in row if value))
 
+    def _card_tags(self, conn: Connection, event: Event) -> list[tuple[str, int, int]]:
+        """``(id, mark, place)`` per record tag ``event`` adds to its card, without repeats.
+
+        The event of a scanned stream is hidden from a reader when any record it names is
+        (``/events``), so its card names them all: the subjects, then the stream's own record, then
+        every id of the payload (sorted; ids that are no record are left out when read). Only the
+        event is read, so a rebuild of any projectors gives the same rows."""
+        subjects = self._subjects(conn, event)
+        if event.stream_type not in SCANNED_STREAM_TYPES:
+            return [(record_id, 0, 0) for record_id in subjects]
+        named = sorted(named_record_ids(event.stream_type, event.payload))
+        ids = dict.fromkeys([*subjects, event.stream_id, *named])
+        return [
+            (record_id, SCANNED_TAG if record_id in subjects else NAMED_TAG, place)
+            for place, record_id in enumerate(ids)
+        ]
+
     def _cards(self, conn: Connection, event: Event) -> None:
         found = conn.execute(_OPEN_CARD_SQL, {"scope": event.scope, "seq": event.seq}).first()
         open_card = (
@@ -361,7 +386,7 @@ class FeedProjector:
                     "version": None,
                 },
             )
-        for record_id in self._subjects(conn, event):
+        for record_id, mark, place in self._card_tags(conn, event):
             params = _tag_params(
                 card_id,
                 event.scope,
@@ -370,8 +395,8 @@ class FeedProjector:
                 key=record_id,
                 namespace=None,
                 record_id=record_id,
-                start=0,
-                end=0,
+                start=mark,
+                end=place,  # the order of the ids of one event
                 seq=event.seq,
                 row=event.seq,  # one row per card, record and event: readers count per event
             )
