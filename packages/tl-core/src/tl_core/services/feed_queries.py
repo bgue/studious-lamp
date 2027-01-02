@@ -86,7 +86,8 @@ _TAGS_SQL = text(
 # Per card, over its events the viewer may read (``{ctes}`` and ``{readable}`` leave the others
 # out): how many records and events, the latest event, and the first records the events touched.
 # The counting is the database's: an import puts thousands of events on one card. A post at one end
-# of a link is counted in its event but is no record: its id is not listed.
+# of a link is counted in its event but is no record: its id is not listed, and a card of links
+# between posts alone still gives a row, without a record.
 _CARD_SQL = (
     "WITH {ctes}_tl_ok AS (SELECT t.item_id, t.record_id, t.seq FROM cur_feed_tags t {readable}"
     "t.kind = 'record' AND t.item_id IN :ids), "
@@ -97,8 +98,8 @@ _CARD_SQL = (
     "ORDER BY MIN(seq), record_id) AS n FROM _tl_ok WHERE NOT EXISTS (SELECT 1 FROM "
     "cur_feed_items p WHERE p.item_id = _tl_ok.record_id AND p.item_type = 'post') "
     "GROUP BY item_id, record_id) "
-    "SELECT r.item_id, r.record_id, i.records, i.events, i.earliest, i.latest FROM _tl_record r "
-    "JOIN _tl_item i ON i.item_id = r.item_id WHERE r.n <= :shown ORDER BY r.item_id, r.n"
+    "SELECT i.item_id, r.record_id, i.records, i.events, i.earliest, i.latest FROM _tl_item i "
+    "LEFT JOIN _tl_record r ON r.item_id = i.item_id AND r.n <= :shown ORDER BY i.item_id, r.n"
 )
 _EVENTS_SQL = text("SELECT seq, event_id, recorded_at FROM events WHERE seq IN :seqs").bindparams(
     bindparam("seqs", expanding=True)
@@ -188,7 +189,8 @@ def _readable_cards(conn: Connection, card_ids: Sequence[str]) -> dict[str, _Rea
     for row in conn.execute(statement, values):
         if row.item_id not in found:
             found[row.item_id] = _Readable(row.records, row.events, row.earliest, row.latest)
-        found[row.item_id].record_ids.append(row.record_id)
+        if row.record_id is not None:
+            found[row.item_id].record_ids.append(row.record_id)
     return found
 
 
