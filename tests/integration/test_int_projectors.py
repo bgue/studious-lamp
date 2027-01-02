@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_core.integration import streams as s
 from tl_core.integration.projectors import OPERATIONAL_TABLES
 from tl_core.ledger import NewEvent
@@ -537,3 +537,101 @@ def test_the_layer_event_sets_are_disjoint_and_complete() -> None:
     assert sum(len(p) for p in parts) == len(s.INTEGRATION_EVENT_TYPES) == 33
     assert s.INTEGRATION_WEBHOOK_EVENT_TYPES <= s.INTEGRATION_EVENT_TYPES
     assert s.INTEGRATION_INTERNAL_EVENT_TYPES.isdisjoint(s.INTEGRATION_WEBHOOK_EVENT_TYPES)
+
+
+def test_action_and_enrichment_cards_name_their_records(db: DbTarget) -> None:
+    """P2-READY S2: the payload names them, or the invocation's or the value's own row does."""
+    one, two = new_ulid(), new_ulid()
+    targets = [
+        {"id": rid, "key": None, "record_type": "core.Record", "version": 1} for rid in (one, two)
+    ]
+    invocation, value = new_ulid(), new_ulid()
+    append(
+        db,
+        invocation,
+        s.ACTION_INVOCATION_STREAM_TYPE,
+        0,
+        s.ACTION_REQUESTED,
+        {
+            "invocation_id": invocation,
+            "action": "a",
+            "action_version": 1,
+            "definition_id": new_ulid(),
+            "targets": targets,
+            "parameters": {},
+            "invoked_by": ACTOR,
+        },
+    )
+    done = {"invocation_id": invocation, "attempt": 1}
+    append(db, invocation, s.ACTION_INVOCATION_STREAM_TYPE, 1, s.ACTION_RUNNING, done)
+    append(
+        db,
+        invocation,
+        s.ACTION_INVOCATION_STREAM_TYPE,
+        2,
+        s.ACTION_COMPLETED,
+        done | {"result": {}, "http_status": 200},
+    )
+    append(
+        db,
+        value,
+        s.ENRICHMENT_STREAM_TYPE,
+        0,
+        s.ENRICHMENT_PROPOSED,
+        {
+            "value_id": value,
+            "target": targets[0],
+            "property_path": "enrich.x.y",
+            "value": "ISO",
+            "enricher": "x",
+            "enricher_version": "1.0.0",
+            "confidence": 0.9,
+            "inputs": [],
+            "model_ref": None,
+            "produced_at": "2026-10-17T00:00:00.000000Z",
+            "acceptance_state": "proposed",
+        },
+    )
+    append(
+        db,
+        value,
+        s.ENRICHMENT_STREAM_TYPE,
+        1,
+        s.ENRICHMENT_ACCEPTED,
+        {"value_id": value, "by": ACTOR, "automatic": False},
+    )
+    link = new_ulid()
+    append(
+        db,
+        link,
+        "core.Link",
+        0,
+        "Link.Added",
+        {"from_ref": one, "to_ref": two, "relation": "references", "source": "manual"},
+    )
+    append(db, link, "core.Link", 1, "Link.Retracted", {"reason": "wrong"})
+
+    def tags() -> list[tuple[str, set[str]]]:
+        found: dict[int, set[str]] = {}
+        kinds: dict[int, str] = {}
+        for r in rows(db, "cur_feed_tags"):
+            found.setdefault(r["seq"], set()).add(r["record_id"])
+        with open_uow(db, readonly=True) as uow:
+            for seq, kind in uow.conn().execute(text("SELECT seq, event_type FROM events")):
+                kinds[seq] = kind
+        return [(kinds[seq], found[seq]) for seq in sorted(found)]
+
+    live = tags()
+    assert live == [
+        (s.ACTION_REQUESTED, {one, two}),
+        (s.ACTION_RUNNING, {one, two}),
+        (s.ACTION_COMPLETED, {one, two}),
+        (s.ENRICHMENT_PROPOSED, {one}),
+        (s.ENRICHMENT_ACCEPTED, {one}),
+        ("Link.Added", {one, two}),
+        ("Link.Retracted", {one, two}),  # its payload names neither end
+    ]
+    rebuild_projections(db, types=["feed"])
+    assert tags() == live
+    rebuild_projections(db)
+    assert tags() == live
