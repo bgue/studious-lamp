@@ -4,7 +4,7 @@
 #   1  a permit past its time reads Lapsed on the API, MCP, search, `tl record show`, `tl wf show`;
 #   2  a burst with a hidden act is a card of 2; a hidden-only burst of Action events shows no card;
 #   3  a plain step recorded with "Done on" yesterday is dated yesterday;
-#   4  %00 in a project answers 422; a record id in a void reason is refused, hidden as never made;
+#   4  %00 in a project answers 422; a record id in a void reason is refused, hidden or not;
 #   5  the check page links to the sheet and photos; no sheet link for a reader without access;
 #   6  a route change shows its travelers in the impact report; a failed calibration with no route
 #      in force is recorded.

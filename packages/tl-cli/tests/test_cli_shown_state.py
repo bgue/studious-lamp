@@ -128,17 +128,16 @@ def test_wf_show_of_a_record_that_is_not_a_permit_is_unchanged(
     new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("TL_SCHEMA_DIR", raising=False)
-    db = new_db()
-    assert runner.invoke(app, ["--db", str(db), "init"], env={"TL_ENV": "dev"}).exit_code == 0
+    # the ledger goes in TL_DB: conftest signs a person in there on Postgres
+    env = {"TL_ENV": "dev", "TL_DB": str(new_db())}
+    assert runner.invoke(app, ["init"], env=env).exit_code == 0
     made = runner.invoke(
-        app,
-        ["--db", str(db), "record", "create", "--project", PROJECT, "--title", "Plain"],
-        env={"TL_ENV": "dev"},
+        app, ["record", "create", "--project", PROJECT, "--title", "Plain"], env=env
     )
     assert made.exit_code == 0, made.output
     key = next(x.split()[1] for x in made.stdout.splitlines() if x.startswith("key "))
     monkeypatch.setattr(shown_state, "utcnow", lambda: FAR)
 
-    result = run(db, "wf", "show", "--project", PROJECT, key)
+    result = runner.invoke(app, ["wf", "show", "--project", PROJECT, key], env=env)
     assert result.exit_code == 0, result.output
     assert line_of(result.output, "state") == "Draft"
