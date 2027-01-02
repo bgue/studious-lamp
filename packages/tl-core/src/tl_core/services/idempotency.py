@@ -179,7 +179,12 @@ def shown_events(
     hidden record is redacted where ``PAYLOAD_REFS`` covers the reference, else dropped. A replay
     passes none: it answers a stream the viewer cannot see as an absent one.
     """
-    from tl_core.confidentiality import filter_events, names_hidden_record, payload_record_ids
+    from tl_core.confidentiality import (
+        POST_STREAM_TYPE,
+        filter_events,
+        names_hidden_record,
+        payload_record_ids,
+    )
     from tl_core.intent import redact_for_viewer
 
     seen = {event.event_id for event in filter_events(conn, events, viewer)}
@@ -190,6 +195,8 @@ def shown_events(
         """``event`` (redacted) is of ``own`` and no longer names a hidden record."""
         if event.stream_id != own:
             return False
+        if event.stream_type == POST_STREAM_TYPE:  # by its own record tags
+            return not names_hidden_record(conn, event.stream_type, event.payload, viewer)
         others = sorted(payload_record_ids(event.payload) - {itself})
         return not names_hidden_record(conn, event.stream_type, others, viewer)
 
